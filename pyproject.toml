@@ -111,6 +111,9 @@ module = [
   "google.*",
   "langchain_core.*",
   "langgraph.*",
+  # psycopg is the optional ``postgres`` extra; the common type check runs
+  # without it, so treat it like the other optional native integrations.
+  "psycopg.*",
 ]
 ignore_missing_imports = true
 
