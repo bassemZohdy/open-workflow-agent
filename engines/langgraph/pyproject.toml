@@ -28,7 +28,7 @@ packages = ["src/open_workflow_agent_langgraph"]
 [tool.hatch.build.hooks.custom]
 
 [tool.uv]
-constraint-dependencies = ["filelock>=4.2.1,<5"]
+constraint-dependencies = ["filelock>=4.3.0,<5"]
 override-dependencies = ["pillow>=13.0.0,<14"]
 
 [tool.uv.sources]

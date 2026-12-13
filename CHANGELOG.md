@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Cleared the fixable dependency advisories reported by the security audit:
+  LiteLLM `1.101.3` (core moves from `1.98.0` to match the root), PyPDF
+  `6.21.4`, FileLock `>=4.3.0` (locks resolve `4.3.3`), OpenTelemetry API
+  `1.45.2` (ADK's exact API/SDK override moves with it), pyasn1 `0.6.5`, and in
+  ADK Authlib `1.9.11` and joserfc `1.7.7`. orjson `3.12.0` advisories have no
+  fixed release yet and remain warnings under the existing audit policy.
+
+### Fixed
+
+- The common runtime type check no longer fails on the optional `psycopg`
+  imports in native memory storage when the `postgres` extra is not installed.
+
 ### Documentation
 
 - Added readiness plans for a future Microsoft Agent Framework production
