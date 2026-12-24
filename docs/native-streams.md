@@ -6,6 +6,47 @@ build containing this source; it is not yet in a published runtime image.
 Default installations advertise no native-stream capability. The existing
 sanitized lifecycle and A2A streams keep their separate contracts.
 
+The additional `langgraph.streams.tasks@1.0.0` profile opts into native task
+lifecycle observations. It requires the base stream profile above and the same
+installation, ownership and authorization controls. Without its required
+declaration, task events are not collected.
+
+The separate `langgraph.streams.checkpoints@1.0.0` profile observes root
+checkpoint references. It requires the base stream profile, the
+`langgraph.state.read@1.0.0` profile, and the configured native state reader.
+It does not expose native IDs, checkpoint contents or nested-scope checkpoints.
+
+The separate `langgraph.streams.debug@1.0.0` profile observes a bounded,
+timestamped projection of native task and root-checkpoint debug events. It
+requires the base stream profile. It does not expose native step numbers,
+identifiers, task inputs or outputs, exceptions, checkpoint contents or
+nested-scope checkpoint events.
+
+The separate `langgraph.streams.custom@1.0.0` profile uses the native SDK's
+custom writer for workflow-declared diagnostic events. It requires the base
+stream profile. These observations are separate from Open Workflow business
+event delivery and do not publish to the event bus.
+
+The separate `langgraph.streams.messages@1.0.0` profile reports model text while
+a completion is still running, through the SDK's native messages stream. It
+requires the base stream profile. See [model message text](#model-message-text).
+
+The separate `langgraph.streams.subgraphs@1.0.0` profile projects native
+updates from directly nested `do` scopes. It requires the base stream profile.
+It also admits up to three nested `for` tasks, each with a literal `in` array of
+at most 32 items and no `while` condition. For nested loops, a conservative
+recursive bound on descendant occurrences must not exceed 64 for any loop.
+Loop bodies may contain `set`, `call`, `wait`, permitted inner `for` tasks and
+the protected tasks described below; other child scopes inside loops are rejected.
+Direct `try` and `catch` bodies, including inside the supported loops, may
+contain `set`, `call`, `wait` and `raise` tasks. A body outside loops may also
+contain at most two direct supported literal loops, each retaining its 32-item
+limit (at most 64 direct loop occurrences per body). Retries, deeper child scopes and
+alternating loop/protected nesting are not admitted.
+Dynamic or larger loops, unsupported child scopes and fork child scopes are
+rejected at admission. Each event identifies the public child scope and task,
+without exposing SDK checkpoint identifiers.
+
 Mount [the configuration](../examples/native-stream.yaml) and [workflow](../examples/native-stream-workflow.yaml)
 at the configured paths, provide `OWA_NATIVE_STREAM_TOKEN` through deployment
 secrets, and retain the normal SQLite `/data` volume. PostgreSQL is optional.
@@ -42,11 +83,109 @@ document:
           required: true
 ```
 
+To observe native task lifecycle events as well, require both profiles:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tasks, version: '1.0.0', required: true}
+```
+
 The official OWS schema is unchanged. Optional/absent declarations produce no
 native data observations. Unsupported required versions are rejected before
 invocation admission; adding deployment settings does not reinterpret existing
 workflow definitions. Only the enabled native installation advertises the
 capability and `features.nativeStreaming` contract.
+
+To include checkpoint observations, explicitly install `native_state: {}` and
+add these required declarations alongside the base stream declaration:
+
+```yaml
+        - {name: langgraph.state.read, version: '1.0.0', required: true}
+        - {name: langgraph.streams.checkpoints, version: '1.0.0', required: true}
+```
+
+To include debug observations, require `langgraph.streams.debug@1.0.0` in
+addition to the base stream declaration. The debug profile does not require
+state-read access and does not emit checkpoint references.
+
+To include supported child updates, require `langgraph.streams.subgraphs@1.0.0`
+alongside the base stream declaration. Child updates carry workflow data and use
+the same original-owner authorization and bounded retention as other data
+observations. Namespace projection accepts up to 32 nested scopes; an invalid
+or deeper SDK event ends observation while workflow execution continues.
+
+To include custom observations, require `langgraph.streams.custom@1.0.0` and
+declare one to 64 root task bindings in `nativeExtensionData`:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.custom, version: '1.0.0', required: true}
+      nativeExtensionData:
+        langgraph.streams.custom@1.0.0:
+          events:
+            - {task: /do/0, name: prepared, data: {from: task_output}}
+            - {task: /do/1, name: finished, data: {literal: {phase: done}}}
+```
+
+Each binding emits after its root task completes. `task` is the root sequence
+index, `name` is a lowercase identifier, and `data` selects either the complete
+task output or a literal JSON value. Literal strings are not evaluated as jq.
+These data-bearing events use the same owner and stream permission boundary as
+values and updates; task output may contain sensitive application data. The
+emission precedes native checkpoint confirmation, can repeat on recovery, and
+is not a durable business event. Oversized data or a failed native writer ends
+observation without failing the workflow.
+
+### Model message text
+
+Require both profiles to receive model text as it is produced:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+```
+
+Each event identifies the public scope and task and carries
+`data: {"message": ..., "index": ..., "text": ...}`. `message` is a random
+identifier for one model completion, not a provider or SDK identifier. `index`
+starts at zero and increases by one, so a reader can detect a missing fragment.
+Concatenate `text` in index order. An agent task can produce several messages,
+one for each model round, including rounds that request tools. Messages from
+nested scopes and concurrent fork branches keep their own task references.
+
+With the LiteLLM provider, a declared workflow requests provider streaming while
+its observation is retained. Other workflows keep the nonstreaming request. The
+streamed response is assembled and passes the same size, tool and shape checks
+as a nonstreaming response before the workflow can use it. A response that ends
+without a finish marker, fails in transit or times out is an uncertain outcome:
+it is not used as a partial answer or sent again automatically. The fake
+provider publishes each text answer as one fragment.
+
+Only answer text is published. Prompts, tool names and arguments, refusals,
+reasoning content, usage and provider metadata are not. Known credential values
+are replaced even when they are split across fragments, so a short tail of text
+can be held back until the message ends. Text can be visible before the complete
+response is validated, and a message that later fails has no end marker; use the
+task or update observations to learn the outcome. A child invocation started by
+`run.workflow` never reports its text to the parent's stream.
+
+A long answer can produce more fragments than the default `max_events` of 256
+retains, and it shares that limit with the other modes. Raise `max_events`,
+`max_bytes` and `queue_size` within their bounds when readers need to replay a
+whole answer. Resuming, recovering or replaying a workflow does not repeat the
+text of a retained model call.
 
 | Deployment setting | Default | Bound |
 | --- | --- | --- |
@@ -67,14 +206,30 @@ Responses keep their slot until closed, including after their log is evicted.
 
 ## Stream and replay behavior
 
-`mode` selects `values`, `updates` or `all` (default). Other modes are rejected.
+`mode` selects `values`, `updates`, `tasks`, `checkpoints`, `debug`, `custom`,
+`subgraphs`, `messages` or `all` (default).
+Other modes are rejected.
 Each `native.observation` SSE event contains an immutable JSON envelope with
 schema `owa/native-observation/v1`, event ID, invocation ID, mode, public OWS
 scope/task reference and task `data`. The adapter excludes its native snapshot,
 routing, receipts, counters, variables, context, graph IDs and checkpoints.
 Task data can contain sensitive application values; this stream has a different
-permission boundary from sanitized lifecycle diagnostics. Messages, debug,
-checkpoint, task, custom and JavaScript tool stream modes remain unsupported.
+permission boundary from sanitized lifecycle diagnostics. A task event contains
+only its public scope and task reference and `data: {"status": ...}`. Status is
+`started`, `completed`, `faulted` or `interrupted`; SDK task identifiers, input,
+output, exceptions, triggers and interrupt payloads are not exposed. These are
+observations, not a durable execution journal, and retries or resumed tasks can
+produce additional events. A checkpoint event contains only an opaque root
+`reference` and no task reference. It can be supplied to the state-read endpoint,
+which independently verifies owner, authorization and retained native evidence.
+An emitted reference is an observation, not proof of a committed or retained
+checkpoint; the read may be unavailable. A debug event carries a timestamp and
+either a public task reference with lifecycle status or an opaque root
+checkpoint occurrence without a checkpoint reference. A custom event carries
+its declared name and selected data with the public task reference. A subgraph
+event carries `data: {"mode": "updates", "data": ...}` for a child task.
+A message event carries one ordered text fragment. JavaScript tool stream modes
+remain unsupported.
 
 Events follow native emission order and are observations, not proof that a
 checkpoint or business effect committed. The single SDK stream drives normal

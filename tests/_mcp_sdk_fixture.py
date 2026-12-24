@@ -134,8 +134,18 @@ async def sdk_http_fixture(
                 body.extend(frame.get("body", b""))
             return frame
 
-        await app(scope, recorded_receive, send)
-        calls.append({"body": json.loads(body), "headers": dict(scope["headers"])})
+        recorded = False
+
+        async def recorded_send(message):
+            # Record before responding: a network client may observe the response
+            # and inspect the calls before this server thread runs again.
+            nonlocal recorded
+            if not recorded:
+                recorded = True
+                calls.append({"body": json.loads(body), "headers": dict(scope["headers"])})
+            await send(message)
+
+        await app(scope, recorded_receive, recorded_send)
 
     if not network:
         async with manager.run():

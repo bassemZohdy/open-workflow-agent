@@ -68,7 +68,7 @@ jobs:
 
   windows-expressions:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
-    name: Windows jq expression and admission tests
+    name: Windows jq expression and common service tests
     runs-on: windows-latest
     # Independent jobs keep both selections required without making one
     # consume the other's bounded time for process-stop/recovery acceptance.
@@ -85,9 +85,9 @@ jobs:
         run: uv python install "${{ env.PYTHON_VERSION }}"
       - name: Sync locked expression environment
         run: uv sync --locked
-      - name: Verify native jq cleanup, data semantics and shared admission
+      - name: Verify native jq cleanup and common services
         run: >-
-          uv run --locked pytest -q
+          uv run --locked pytest -vv --durations=20
           tests/core/test_expressions.py
           tests/core/test_workflow.py
           tests/core/test_sandbox_validation.py
@@ -99,6 +99,29 @@ jobs:
           tests/core/test_provider_model_spi.py
           tests/core/test_provider_service_composition.py
           tests/core/test_event_transport.py
+
+  windows-admission:
+    if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    name: Windows shared workflow admission and semantics
+    runs-on: windows-latest
+    # Keep every shared witness required in a separate bounded job; source
+    # verification and contract execution no longer consume the jq lane's budget.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.26"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install "${{ env.PYTHON_VERSION }}"
+      - name: Sync locked expression environment
+        run: uv sync --locked
+      - name: Verify shared admission and data semantics
+        run: >-
+          uv run --locked pytest -vv --durations=20
           tests/contract/test_jq_portability.py
           tests/contract/test_data_pipeline.py
           tests/contract/test_scoped_flow.py
@@ -659,7 +682,8 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
-          # The replay suites run in the dedicated PostgreSQL replay job.
+          # Ignored native replay, branch, lineage and stream suites run whole, on both
+          # stores, in dedicated PostgreSQL CI jobs; a guard test enforces that.
           # The hosted ADK profile reached 95% at the 30-minute cap; leave room
           # for the remaining native/shared cases and real JavaScript OS-stop proofs.
           timeout --signal=TERM --kill-after=30s 60m \
@@ -681,8 +705,23 @@ jobs:
             --ignore=../../tests/contract/test_a2a_sdk_malformed_streaming_admission.py \
             --ignore=../../tests/contract/test_a2a_initial_delivery.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
+            --ignore=../../tests/langgraph/test_state_branch_api.py \
+            --ignore=../../tests/langgraph/test_state_branch_example.py \
+            --ignore=../../tests/langgraph/test_state_branch_revocation.py \
+            --ignore=../../tests/langgraph/test_native_lineage_state_views.py \
+            --ignore=../../tests/langgraph/test_native_lineage_nested.py \
+            --ignore=../../tests/langgraph/test_native_lineage_channels.py \
+            --ignore=../../tests/langgraph/test_native_lineage_command.py \
+            --ignore=../../tests/langgraph/test_native_lineage_send.py \
+            --ignore=../../tests/langgraph/test_native_lineage_branch_projection.py \
             --ignore=../../tests/langgraph/test_native_lineage_replay_integration.py \
-            --ignore=../../tests/langgraph/test_native_replay_later_checkpoint.py
+            --ignore=../../tests/langgraph/test_native_replay_later_checkpoint.py \
+            --ignore=../../tests/langgraph/test_native_stream_api.py \
+            --ignore=../../tests/langgraph/test_native_stream_messages.py \
+            --ignore=../../tests/langgraph/test_native_lineage_generations.py \
+            --ignore=../../tests/langgraph/test_native_lineage_state_updates.py \
+            --ignore=../../tests/langgraph/test_native_lineage_send_forward.py \
+            --ignore=../../tests/langgraph/test_native_lineage_child_catchup.py
       - name: Portable Profile CTK subset
         shell: bash
         run: |

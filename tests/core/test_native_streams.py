@@ -10,6 +10,21 @@ import pytest
 from open_workflow_agent.native_streams import NativeStreamLimits, NativeStreamLog
 
 
+@pytest.mark.parametrize(
+    ("scope", "task", "data"),
+    [
+        ("/do", "/do/0/a", {"mode": "updates", "data": {}}),
+        ("/do/0/a/do", "/do/1/b", {"mode": "updates", "data": {}}),
+        ("/do/0/a/do", "/do/0/a/do/0/b", {"mode": "values", "data": {}}),
+        ("/do/0/a/do", "/do/0/a/do/0/b", {"mode": "updates", "data": {}, "private": 1}),
+    ],
+)
+def test_subgraph_observation_rejects_invalid_public_projection(scope, task, data):
+    log = NativeStreamLog("invocation-a")
+    with pytest.raises(ValueError):
+        log.append("subgraphs", data, scope=scope, task_reference=task)
+
+
 def test_replay_and_live_registration_share_an_order_without_mutable_values():
     log = NativeStreamLog("invocation-a")
     data = {"notes": ["first"]}
@@ -182,3 +197,93 @@ def test_invalid_or_inconsistent_resource_bounds_are_rejected(settings):
 def test_unpublished_modes_and_nonpublic_references_are_rejected(mode, scope, reference):
     with pytest.raises(ValueError):
         NativeStreamLog("invocation-a").append(mode, {}, scope=scope, task_reference=reference)
+
+
+@pytest.mark.parametrize(
+    "data", [{}, {"status": "completed", "input": "secret"}, {"status": []}, {"status": "unknown"}]
+)
+def test_task_stream_rejects_non_status_payloads(data):
+    with pytest.raises(ValueError):
+        NativeStreamLog("invocation-a").append(
+            "tasks", data, scope="/do", task_reference="/do/0/task"
+        )
+
+
+@pytest.mark.parametrize(
+    "data,scope,reference",
+    [
+        ({}, "/do", None),
+        ({"reference": "a" * 64, "input": "secret"}, "/do", None),
+        ({"reference": "not-opaque"}, "/do", None),
+        ({"reference": "A" * 64}, "/do", None),
+        ({"reference": "a" * 64}, "/do/0/nested", None),
+        ({"reference": "a" * 64}, "/do", "/do/0/task"),
+    ],
+)
+def test_checkpoint_stream_accepts_only_opaque_root_references(data, scope, reference):
+    with pytest.raises(ValueError):
+        NativeStreamLog("invocation-a").append(
+            "checkpoints", data, scope=scope, task_reference=reference
+        )
+
+
+@pytest.mark.parametrize(
+    "data,scope,reference",
+    [
+        ({"type": [], "timestamp": "2026-01-01T00:00:00Z"}, "/do", None),
+        ({"type": "checkpoint", "timestamp": "bad"}, "/do", None),
+        ({"type": "checkpoint", "timestamp": "2026-01-01T00:00:00"}, "/do", None),
+        ({"type": "checkpoint", "timestamp": "2026-01-01T00:00:00Z", "id": "secret"}, "/do", None),
+        ({"type": "checkpoint", "timestamp": "2026-01-01T00:00:00Z"}, "/do/0/nested", None),
+        ({"type": "task", "timestamp": "2026-01-01T00:00:00Z", "status": "started"}, "/do", None),
+        (
+            {"type": "task", "timestamp": "2026-01-01T00:00:00Z", "status": [], "input": "secret"},
+            "/do",
+            "/do/0/task",
+        ),
+    ],
+)
+def test_debug_stream_rejects_private_payloads_or_invalid_timestamps(data, scope, reference):
+    with pytest.raises(ValueError):
+        NativeStreamLog("invocation-a").append("debug", data, scope=scope, task_reference=reference)
+
+
+@pytest.mark.parametrize(
+    "data,scope,reference",
+    [
+        ({}, "/do", "/do/0/task"),
+        ({"name": "ok", "data": 1, "native": "secret"}, "/do", "/do/0/task"),
+        ({"name": "bad/name", "data": 1}, "/do", "/do/0/task"),
+        ({"name": "ok", "data": 1}, "/do", None),
+        ({"name": "ok", "data": 1}, "/do/0/nested", "/do/0/task"),
+    ],
+)
+def test_custom_stream_rejects_unbound_or_malformed_envelopes(data, scope, reference):
+    with pytest.raises(ValueError):
+        NativeStreamLog("invocation-a").append(
+            "custom", data, scope=scope, task_reference=reference
+        )
+
+
+MESSAGE = {"message": "a" * 32, "index": 0, "text": "part"}
+
+
+@pytest.mark.parametrize(
+    "data,reference",
+    [
+        (MESSAGE, None),
+        ("part", "/do/0/answer"),
+        ({**MESSAGE, "message": "A" * 32}, "/do/0/answer"),
+        ({**MESSAGE, "message": None}, "/do/0/answer"),
+        ({**MESSAGE, "index": -1}, "/do/0/answer"),
+        ({**MESSAGE, "index": True}, "/do/0/answer"),
+        ({**MESSAGE, "text": ""}, "/do/0/answer"),
+        ({**MESSAGE, "text": ["part"]}, "/do/0/answer"),
+        ({**MESSAGE, "tool_calls": []}, "/do/0/answer"),
+    ],
+)
+def test_message_stream_rejects_malformed_or_extra_provider_fields(data, reference):
+    log = NativeStreamLog("inv")
+    log.append("messages", MESSAGE, scope="/do", task_reference="/do/0/answer")
+    with pytest.raises(ValueError, match="native"):
+        log.append("messages", data, scope="/do", task_reference=reference)

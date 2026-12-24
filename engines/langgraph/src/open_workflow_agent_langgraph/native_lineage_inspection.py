@@ -9,23 +9,67 @@ from __future__ import annotations
 import hashlib
 import json
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from open_workflow_agent.config import NativeStateConfig
-from open_workflow_agent.effects import EffectJournal, ReceiptDependency
+from open_workflow_agent.effects import EffectIdentity, EffectJournal, ReceiptDependency
+from open_workflow_agent.lineage_registry import LineageRegistry, RemappedReceipt, lineage_identity
+from open_workflow_agent.persistence import ExecutionHandle
 from open_workflow_agent.state_lineage import StateLineageRequest, lineage_error
+from open_workflow_agent.state_updates import PREFIX as STATE_UPDATE_PREFIX
 
 from .graph import LangGraphScopeExecutor, _json_identity
-from .native_lineage_fork import TABLE
+from .native_lineage_fork import TABLE, verify_fork_schedule
 from .native_lineage_preflight import NativeLineagePreflight
 from .native_state_controls import _proof_connection
 from .native_state_mutations import _checkpoint
 from .native_state_storage import guard_checkpoint_sync
 from .native_state_transition import projection
 
+if TYPE_CHECKING:
+    from open_workflow_agent.services import RuntimeServices
+
+
+def lineage_registry_for_target(
+    services: RuntimeServices,
+    handle: ExecutionHandle,
+    bounds: NativeStateConfig,
+    *,
+    available_bytes: int | None = None,
+) -> LineageRegistry | None:
+    """Reconstruct verified lineage without acquiring ownership or writing state."""
+    journal = services.effect_journal
+    identity = lineage_identity(handle)
+    indexed = journal.connection.execute(
+        "SELECT 1 FROM workflow_effect_invocations WHERE identity=?", (identity.key,)
+    ).fetchone()
+    if indexed is None and journal.get(identity) is None:
+        return None
+    proof_bounds = bounds
+    if available_bytes is not None:
+        if available_bytes < 1024:
+            raise lineage_error("native_proof_budget")
+        proof_bounds = NativeStateConfig.model_validate(
+            {
+                **bounds.model_dump(),
+                "max_native_bytes": min(available_bytes, bounds.max_native_bytes),
+            }
+        )
+    database = services.engine_database_path("langgraph", create_namespace=False)
+    registry = LineageRegistry(
+        journal,
+        services.invocations,
+        services.execution_authorizations,
+        lambda request, digest: inspect_native_lineage(database, request, proof_bounds) == digest,
+    )
+    registry.read(handle)
+    return registry
+
 
 def selected_business_receipts(
-    preflight: NativeLineagePreflight, journal: EffectJournal
+    preflight: NativeLineagePreflight,
+    journal: EffectJournal,
+    inherited: dict[str, RemappedReceipt] | None = None,
 ) -> tuple[ReceiptDependency, ...]:
     """Extract only verified business dependencies present in the selected basis.
 
@@ -54,13 +98,55 @@ def selected_business_receipts(
                     or identity.operation in {"emit", "listen"}
                 ):
                     continue
-                dependency.verify(journal)
+                RemappedReceipt.capture(preflight.request, dependency).verify(
+                    preflight.request, journal, inherited
+                )
                 previous = selected.setdefault(identity.key, dependency)
                 if previous != dependency or len(selected) > 64:
                     raise lineage_error("source_receipts_invalid")
         return tuple(selected[key] for key in sorted(selected))
     except Exception:
         raise lineage_error("source_receipts_unavailable") from None
+
+
+def selected_control_receipts(
+    preflight: NativeLineagePreflight, journal: EffectJournal
+) -> tuple[ReceiptDependency, ...]:
+    """Retain attested source controls as dependencies, without copying them to the target."""
+    try:
+        preflight.verify_basis(preflight.input_json, preflight.snapshots)
+        root = next(
+            item for item in preflight.snapshots if (item.reference, item.occurrence) == ("/do", 1)
+        )
+        bindings = json.loads(json.loads(root.native_json)["receipt_bindings"])
+        if bindings.get("version") not in {3, 5}:
+            return ()
+        controls = bindings["controls"]
+        if (
+            journal._state_updates is None
+            or not isinstance(controls, list)
+            or not 1 <= len(controls) <= 64
+        ):
+            raise lineage_error("source_control_unavailable")
+        dependencies = []
+        for index, control in enumerate(controls):
+            identity = EffectIdentity(
+                preflight.request.source_invocation_id,
+                preflight.request.workflow_fingerprint,
+                "/do",
+                (("/do", 1),),
+                STATE_UPDATE_PREFIX + control,
+            )
+            request = journal._state_updates.completed_request(identity)
+            if request.previous_controls != tuple(controls[:index]):
+                raise lineage_error("source_control_changed")
+            receipt = journal.get(identity)
+            if receipt is None:
+                raise lineage_error("source_control_unavailable")
+            dependencies.append(ReceiptDependency.capture(identity, receipt))
+        return tuple(dependencies)
+    except Exception:
+        raise lineage_error("source_control_unavailable") from None
 
 
 def inspect_native_lineage(
@@ -159,6 +245,7 @@ def inspect_native_lineage(
                     or type(item.metadata.get("step")) is not int
                 ):
                     raise lineage_error("fork_proof_changed")
+                verify_fork_schedule(item.checkpoint)
                 packets.append(
                     [
                         reference,

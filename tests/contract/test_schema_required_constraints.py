@@ -7,7 +7,15 @@ JavaScript validator or any proposed multi-runtime test, and does not verify the
 """
 
 import pytest
-from schema_constraint_support import BRIDGE, enclosing, gen, valid
+from schema_constraint_support import (
+    BRIDGE,
+    MASKED_SELECTOR,
+    SNAPSHOT_DIFFERS,
+    declares_row_value,
+    enclosing,
+    gen,
+    valid,
+)
 
 SELECTOR = (
     "tests/contract/test_schema_required_constraints.py::test_required_property_removal_is_rejected"
@@ -21,6 +29,8 @@ def _enclosing(row):
 def _evaluate(row):
     """Return (instance, None) when the row is credited, else (None, reason)."""
     sub = _enclosing(row)
+    if not declares_row_value(row, sub):
+        return None, SNAPSHOT_DIFFERS
     instance = gen(sub)
     if not isinstance(instance, dict) or not valid(sub, instance):
         return None, "no valid instance could be generated for the enclosing subschema"
@@ -58,5 +68,5 @@ def test_required_credit_set_matches_the_coverage_bridge():
     for row in BRIDGE["schema_constraint_inventory"]:
         if row["id"] in credited:
             assert row["keyword"] == "required" and row["status"] == "executed"
-        elif row["keyword"] == "required":
+        elif row["keyword"] == "required" and MASKED_SELECTOR not in row["runner_selectors"]:
             assert row["status"] == "unmapped"

@@ -147,6 +147,22 @@ def enclosing(row, keyword):
     return ROOT if pointer == suffix else resolve(pointer[: -len(suffix)])
 
 
+def declares_row_value(row, sub):
+    """Whether the packaged snapshot declares exactly what the inventory row records.
+
+    The inventory was extracted from the v1.0.3 tag. The packaged snapshot is a reviewed
+    later upstream commit, so a few rows describe a constraint that it does not contain.
+    """
+    return row["keyword"] in sub and sub[row["keyword"]] == row["value"]
+
+
+SNAPSHOT_DIFFERS = "the packaged schema snapshot declares a different value from the extracted row"
+MASKED_SELECTOR = (
+    "tests/contract/test_schema_masked_constraints.py::"
+    "test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+)
+
+
 def without(sub, keyword):
     """A copy of the subschema with exactly one keyword removed (isolation control)."""
     return {key: item for key, item in sub.items() if key != keyword}

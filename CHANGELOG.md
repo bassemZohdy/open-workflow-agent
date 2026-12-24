@@ -6,14 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
+  declare it stream model answer text to the original owner while the model call
+  is running. LiteLLM requests use provider streaming only for these workflows.
+
 ### Security
 
 - Cleared the fixable dependency advisories reported by the security audit:
   LiteLLM `1.101.3` (core moves from `1.98.0` to match the root), PyPDF
-  `6.21.4`, FileLock `>=4.3.0` (locks resolve `4.3.3`), OpenTelemetry API
+  `7.4.2`, FileLock `>=4.3.0` (locks resolve `4.3.3`), OpenTelemetry API
   `1.45.2` (ADK's exact API/SDK override moves with it), pyasn1 `0.6.5`, and in
-  ADK Authlib `1.9.11` and joserfc `1.7.7`. orjson `3.12.0` advisories have no
-  fixed release yet and remain warnings under the existing audit policy.
+  ADK Authlib `1.9.11`, joserfc `1.7.7` and sqlparse `0.6.1`. orjson `3.12.0`
+  and Pillow `13.0.0` advisories have no fixed release yet and remain warnings
+  under the existing audit policy. The new PyPDF version reindexes PDF knowledge.
 
 ### Fixed
 

@@ -9,9 +9,13 @@ import re
 from dataclasses import asdict, replace
 from importlib import import_module
 from typing import Annotated, Any, TypedDict, cast
+from uuid import UUID
 
+from langgraph._internal._constants import CONFIG_KEY_CHECKPOINTER
+from langgraph.config import get_config, get_stream_writer
+from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
+from langgraph.types import Command, Interrupt, interrupt
 from open_workflow_agent.child_rescan import child_rescan_wake, verify_child_rescan_wake
 from open_workflow_agent.child_suspension import ChildSuspension
 from open_workflow_agent.effects import (
@@ -27,9 +31,15 @@ from open_workflow_agent.expressions import (
     ExpressionMode,
     validate_expression_data,
 )
+from open_workflow_agent.model_text import model_text_observer
 from open_workflow_agent.native_extensions import (
     LANGGRAPH_COMMAND,
     LANGGRAPH_SEND,
+    LANGGRAPH_STREAM_CHECKPOINTS,
+    LANGGRAPH_STREAM_DEBUG,
+    LANGGRAPH_STREAM_MESSAGES,
+    LANGGRAPH_STREAM_SUBGRAPHS,
+    LANGGRAPH_STREAM_TASKS,
     MAX_CHANNEL_VALUE_BYTES,
     MAX_CHANNEL_VALUE_TOTAL_BYTES,
     NATIVE_CHANNEL_VARIABLE,
@@ -48,6 +58,7 @@ from open_workflow_agent.workflow import (
 )
 
 from .native import NATIVE_SCOPE_STEP_LIMIT
+from .subgraph_scopes import ancestor_references
 
 _NATIVE_CHANNEL_UPDATES = "__owa_native_channel_updates__"
 
@@ -329,6 +340,81 @@ class LangGraphScopeExecutor:
         self.native_send = any(
             item.required and item.capability_id == LANGGRAPH_SEND
             for item in plan.native_extensions
+        )
+        self.native_stream_tasks = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_TASKS
+            for item in plan.native_extensions
+        )
+        self.native_stream_checkpoints = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_CHECKPOINTS
+            for item in plan.native_extensions
+        )
+        self.native_stream_debug = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_DEBUG
+            for item in plan.native_extensions
+        )
+        self.native_stream_messages = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_MESSAGES
+            for item in plan.native_extensions
+        )
+        self.native_stream_subgraphs = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_SUBGRAPHS
+            for item in plan.native_extensions
+        )
+        self._subgraph_tasks = (
+            {
+                _node_name(task): (scope, task)
+                for scope in plan.scopes
+                if scope.reference != "/do"
+                for task in scope.tasks
+            }
+            if self.native_stream_subgraphs
+            else {}
+        )
+        self._subgraph_parents = (
+            {
+                task.reference + "/do": (scope, task)
+                for scope in plan.scopes
+                for task in scope.tasks
+                if "do" in task.definition
+            }
+            if self.native_stream_subgraphs
+            else {}
+        )
+        if self.native_stream_subgraphs:
+            for scope in plan.scopes:
+                for task in scope.tasks:
+                    if "try" in task.definition:
+                        self._subgraph_parents[task.reference + "/try"] = (scope, task)
+                        catch = task.definition.get("catch")
+                        if isinstance(catch, dict) and isinstance(catch.get("do"), list):
+                            self._subgraph_parents[task.reference + "/catch/do"] = (scope, task)
+        loop_scopes = {
+            reference
+            for reference, (_, task) in self._subgraph_parents.items()
+            if "for" in task.definition
+        }
+        self.native_nested_loop_stream = (
+            any(
+                ancestor in loop_scopes
+                for inner in loop_scopes
+                for ancestor in ancestor_references(inner)
+            )
+            or any(
+                ancestor in loop_scopes
+                for reference, (_, parent_task) in self._subgraph_parents.items()
+                if "try" in parent_task.definition
+                for ancestor in ancestor_references(reference)
+            )
+            or any(
+                ancestor in self._subgraph_parents
+                and "try" in self._subgraph_parents[ancestor][1].definition
+                for reference in loop_scopes
+                for ancestor in ancestor_references(reference)
+            )
+        )
+        self.native_custom_events = (
+            plan.native_custom_stream.events if plan.native_custom_stream is not None else ()
         )
         self._channels_by_id = (
             {channel.channel_id: channel for channel in plan.native_channels.channels}
@@ -881,9 +967,9 @@ class LangGraphScopeExecutor:
         ]
         if "native_channels" in native:
             value.insert(3, native["native_channels"])
-        if bindings.get("version") == 3:
+        if bindings.get("version") in {3, 5}:
             value.append(bindings["controls"])
-        if bindings.get("version") == 4:
+        if bindings.get("version") in {4, 5}:
             value.append(bindings["lineage"])
         return hashlib.sha256(_json_identity(value).encode()).hexdigest()
 
@@ -896,19 +982,19 @@ class LangGraphScopeExecutor:
             or set(bindings)
             != (
                 {"version", "state_digest", "receipts", "scopes"}
-                | ({"controls"} if bindings.get("version") == 3 else set())
-                | ({"lineage"} if bindings.get("version") == 4 else set())
+                | ({"controls"} if bindings.get("version") in {3, 5} else set())
+                | ({"lineage"} if bindings.get("version") in {4, 5} else set())
             )
             or type(bindings["version"]) is not int
-            or bindings["version"] not in {2, 3, 4}
+            or bindings["version"] not in {2, 3, 4, 5}
             or bindings["state_digest"] != self._state_digest(native)
             or not isinstance(bindings["receipts"], list)
         ):
             raise ValueError("native receipt bindings disagree with saved state")
-        if bindings["version"] == 3:
+        if bindings["version"] in {3, 5}:
             self._validate_state_controls(bindings["controls"], reference, occurrence)
         mappings = {}
-        if bindings["version"] == 4:
+        if bindings["version"] in {4, 5}:
             if self.lineage_registry is None or self.lineage_target is None:
                 raise ValueError("native lineage binding is required")
             request, mapped, _ = self.lineage_registry.read(self.lineage_target)
@@ -1019,7 +1105,7 @@ class LangGraphScopeExecutor:
         self, native: dict[str, Any], *, prepared_request_id: str | None = None
     ) -> None:
         bindings = _native_json(native["receipt_bindings"])
-        controls = bindings.get("controls", []) if bindings.get("version") == 3 else []
+        controls = bindings.get("controls", []) if bindings.get("version") in {3, 5} else []
         coordinator = (
             self.effect_journal._state_updates if self.effect_journal is not None else None
         )
@@ -1235,10 +1321,10 @@ class LangGraphScopeExecutor:
             bindings["controls"] = list(self.state_controls)
             native["receipt_bindings"] = json.dumps(bindings, allow_nan=False)
         if self.lineage_registry is not None:
-            if self.state_controls or self.lineage_target is None:
+            if self.lineage_target is None:
                 raise WorkflowExecutionError("native lineage controls are unsupported")
             request, _, _ = self.lineage_registry.read(self.lineage_target)
-            bindings["version"] = 4
+            bindings["version"] = 5 if reference == "/do" and self.state_controls else 4
             bindings["lineage"] = request.request_digest
             native["receipt_bindings"] = json.dumps(bindings, allow_nan=False)
         digest_native = dict(native)
@@ -1257,7 +1343,12 @@ class LangGraphScopeExecutor:
         self.completed_scopes[key] = digest
 
     def compile_scope(
-        self, scope: ScopePlan, executor: WorkflowExecutor, prototype: ExecutionState
+        self,
+        scope: ScopePlan,
+        executor: WorkflowExecutor,
+        prototype: ExecutionState,
+        *,
+        checkpointer: Any = None,
     ) -> Any:
         state_schema = (
             _GraphStateWithNativeChannels if self.native_channels is not None else _GraphState
@@ -1289,8 +1380,8 @@ class LangGraphScopeExecutor:
                         )
                     )
                 executor._token(state).checkpoint()
-                pending = self._resume_interrupts.get(
-                    (scope.reference, self.counters[scope.reference], _node_name(task))
+                pending = self._resume_interrupts.pop(
+                    (scope.reference, self.counters[scope.reference], _node_name(task)), None
                 )
                 if pending is not None:
                     payload, previous_resumes = pending
@@ -1330,13 +1421,16 @@ class LangGraphScopeExecutor:
                     }
                 try:
                     try:
-                        await executor._run_task_item(
-                            task.name,
-                            task.definition,
-                            state,
-                            task.reference,
-                            execution_reference=task.execution_reference,
-                        )
+                        # Always replace the observer: an in-process child
+                        # invocation must not report to its parent's stream.
+                        with model_text_observer(self._message_observer()):
+                            await executor._run_task_item(
+                                task.name,
+                                task.definition,
+                                state,
+                                task.reference,
+                                execution_reference=task.execution_reference,
+                            )
                     except (TimerSuspension, ChildSuspension) as suspension:
                         kind = "child" if isinstance(suspension, ChildSuspension) else "timer"
                         payload = {
@@ -1393,19 +1487,52 @@ class LangGraphScopeExecutor:
                 if state.jump_to is not None and not halted:
                     target = names[state.jump_to]
                 state.jump_to = None
-                return routed(
-                    self._write(
-                        state,
-                        target,
-                        reference=scope.reference,
-                        native_channels=channel_values,
-                        native_channel_updates=(
-                            channel_updates
-                            if self.native_channels is not None and scope.reference == "/do"
-                            else None
-                        ),
-                    )
+                update = self._write(
+                    state,
+                    target,
+                    reference=scope.reference,
+                    native_channels=channel_values,
+                    native_channel_updates=(
+                        channel_updates
+                        if self.native_channels is not None and scope.reference == "/do"
+                        else None
+                    ),
                 )
+                if (
+                    self.stream_observer is not None
+                    and self.stream_observer.available
+                    and scope.reference == "/do"
+                ):
+                    try:
+                        events = [
+                            item
+                            for item in self.native_custom_events
+                            if item.task == task.reference
+                        ]
+                        if events:
+                            writer = get_stream_writer()
+                            for item in events:
+                                value = state.data if item.from_output else item.data
+                                chunks: list[str] = []
+                                size = 0
+                                encoder = json.JSONEncoder(
+                                    ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                                )
+                                for chunk in encoder.iterencode(value):
+                                    size += len(chunk.encode("utf-8"))
+                                    if size > self.stream_observer.limits.max_event_bytes:
+                                        self.stream_observer.fail("frame_limit")
+                                        break
+                                    chunks.append(chunk)
+                                else:
+                                    frozen = json.loads("".join(chunks))
+                                    validate_expression_data(frozen)
+                                    writer({"task": item.task, "name": item.name, "data": frozen})
+                                if not self.stream_observer.available:
+                                    break
+                    except Exception:
+                        self.stream_observer.fail("projection_failure")
+                return routed(update)
 
             return execute
 
@@ -1423,7 +1550,7 @@ class LangGraphScopeExecutor:
                 graph.add_conditional_edges(
                     name, lambda state: state["next_node"], [*names.values(), END]
                 )
-        return graph.compile(checkpointer=self.saver)
+        return graph.compile(checkpointer=checkpointer if checkpointer is not None else self.saver)
 
     async def run_scope(
         self,
@@ -1453,8 +1580,41 @@ class LangGraphScopeExecutor:
             )
         occurrence = self.counters.get(prefix, 0) + 1
         self.counters[prefix] = occurrence
-        config = self.checkpoint_config(prefix, occurrence)
-        graph = self.compile_scope(scope, executor, state)
+        physical_config = self.checkpoint_config(prefix, occurrence)
+        config = physical_config
+        checkpointer = None
+        if self.native_stream_subgraphs and self.stream_observer is not None and prefix != "/do":
+            try:
+                from .native_subgraph_saver import ScopedSubgraphSaver
+
+                parent = get_config()
+                inherited = dict(parent["configurable"])
+                thread_id = physical_config["configurable"]["thread_id"]
+                namespace = inherited["checkpoint_ns"]
+                if self.saver is None or not isinstance(namespace, str) or not namespace:
+                    raise ValueError("native subgraph context is unavailable")
+                _, parent_task = self._subgraph_parents[prefix]
+                is_catch = prefix == parent_task.reference + "/catch/do"
+                checkpointer = ScopedSubgraphSaver(
+                    self.saver,
+                    thread_id,
+                    namespace,
+                    allow_occurrence="for" in parent_task.definition or is_catch,
+                    max_occurrence=1 if is_catch else 31,
+                )
+                inherited["thread_id"] = thread_id
+                inherited[CONFIG_KEY_CHECKPOINTER] = checkpointer
+                inherited.pop("checkpoint_id", None)
+                config = {
+                    **parent,
+                    "configurable": inherited,
+                    "recursion_limit": NATIVE_SCOPE_STEP_LIMIT,
+                }
+            except Exception:
+                self.stream_observer.fail("projection_failure")
+                config = physical_config
+                checkpointer = None
+        graph = self.compile_scope(scope, executor, state, checkpointer=checkpointer)
         native_input: _GraphState | None = self._write(
             state,
             reference=prefix,
@@ -1486,14 +1646,25 @@ class LangGraphScopeExecutor:
                     pending_plan = next(
                         task for task in scope.tasks if _node_name(task) == pending_task.name
                     )
-                    native_input = Command(
-                        resume=self._validate_native_wake(
-                            suspension,
-                            fork_reference=pending_plan.execution_reference
-                            or pending_plan.reference,
-                        )
+                    wake = self._validate_native_wake(
+                        suspension,
+                        fork_reference=pending_plan.execution_reference or pending_plan.reference,
                     )
-                    checkpoint = await self.saver.aget_tuple(config)
+                    if self.native_nested_loop_stream:
+                        identifier = saved.interrupts[0].id
+                        if (
+                            not isinstance(identifier, str)
+                            or re.fullmatch(r"[0-9a-f]{32}", identifier) is None
+                            or len(pending_task.interrupts) != 1
+                            or pending_task.interrupts[0].id != identifier
+                        ):
+                            raise InvocationStateError(
+                                "native pending interruption identity is invalid"
+                            )
+                        native_input = Command(resume={identifier: wake})
+                    else:
+                        native_input = Command(resume=wake)
+                    checkpoint = await self.saver.aget_tuple(physical_config)
                     if checkpoint is None:
                         raise InvocationStateError("native pending timer checkpoint is absent")
                     previous_resumes: list[Any] = []
@@ -1508,6 +1679,13 @@ class LangGraphScopeExecutor:
                     )
         try:
             result = await self._invoke_scope_graph(graph, native_input, config, scope)
+        except GraphInterrupt as exc:
+            if checkpointer is None or len(exc.args) != 1 or not isinstance(exc.args[0], tuple):
+                raise WorkflowExecutionError("native subgraph interruption is invalid") from None
+            interruptions = exc.args[0]
+            if len(interruptions) != 1 or not isinstance(interruptions[0], Interrupt):
+                raise WorkflowExecutionError("native subgraph interruption is ambiguous") from None
+            raise self._native_interrupt(interruptions[0].value) from None
         except Exception as exc:
             # A catch receives the last successful child task output, as it does
             # in the common interpreter. Failed-node partial mutations are local.
@@ -1531,6 +1709,18 @@ class LangGraphScopeExecutor:
         self._record_completed_scope(cast(_GraphState, result), prefix, occurrence)
         state.scope_exit = False
 
+    def _message_observer(self) -> Any:
+        observer = self.stream_observer
+        if not self.native_stream_messages or observer is None or not observer.available:
+            return None
+        try:
+            from .native_messages import NativeMessageObserver
+
+            return NativeMessageObserver(observer, get_config())
+        except Exception:
+            observer.fail("projection_failure")
+            return None
+
     async def _invoke_scope_graph(
         self, graph: Any, native_input: Any, config: Any, scope: ScopePlan
     ) -> Any:
@@ -1539,17 +1729,121 @@ class LangGraphScopeExecutor:
         # SDK streaming remains the executing driver; no second invocation or
         # competing reader may dispatch nodes to manufacture observations.
         result: Any = None
-        async for mode, payload in graph.astream(
+        modes = ["values", "updates"]
+        if self.native_stream_tasks:
+            modes.append("tasks")
+        if self.native_stream_checkpoints and scope.reference == "/do":
+            modes.append("checkpoints")
+        if self.native_stream_debug:
+            modes.append("debug")
+        if self.native_custom_events and scope.reference == "/do":
+            modes.append("custom")
+        if self.native_stream_messages:
+            modes.append("messages")
+        root_subgraphs = self.native_stream_subgraphs and scope.reference == "/do"
+        async for event in graph.astream(
             native_input,
             config=config,
             durability="sync",
-            stream_mode=["values", "updates"],
+            stream_mode=modes,
+            subgraphs=root_subgraphs,
             version="v1",
         ):
+            if root_subgraphs:
+                namespace, mode, payload = event
+                if namespace:
+                    if mode == "updates":
+                        self._observe_subgraph_update(namespace, payload)
+                    # Each child scope's own stream already reports its messages.
+                    continue
+            else:
+                mode, payload = event
             if mode == "values":
                 result = payload
-            self._observe_scope_event(mode, payload, scope)
+            if mode == "messages":
+                self._observe_message(payload, scope)
+            else:
+                self._observe_scope_event(mode, payload, scope)
         return result
+
+    def _observe_message(self, payload: Any, scope: ScopePlan) -> None:
+        observer = self.stream_observer
+        if observer is None:
+            return
+        try:
+            from .native_messages import project_message
+
+            node, data = project_message(payload)
+            task = next(task for task in scope.tasks if _node_name(task) == node)
+            observer.append("messages", data, scope=scope.reference, task_reference=task.reference)
+        except (StopIteration, TypeError, ValueError, OwaError):
+            observer.fail("projection_failure")
+        except RuntimeError:
+            pass  # A closed observation never stops or cancels execution.
+
+    def _observe_subgraph_update(self, namespace: Any, payload: Any) -> None:
+        observer = self.stream_observer
+        if observer is None:
+            return
+        try:
+            if not isinstance(namespace, tuple) or not 1 <= len(namespace) <= 36:
+                raise ValueError("native subgraph namespace is invalid")
+            if isinstance(payload, dict) and set(payload) == {"__interrupt__"}:
+                return
+            if not isinstance(payload, dict) or len(payload) != 1:
+                raise ValueError("native subgraph update is invalid")
+            node, native = next(iter(payload.items()))
+            scope, task = self._subgraph_tasks[node]
+            ancestors: list[tuple[TaskPlan, str]] = []
+            current = scope.reference
+            while current != "/do":
+                if len(ancestors) >= 32:
+                    raise ValueError("native subgraph scope ancestry is invalid")
+                parent_scope, parent_task = self._subgraph_parents[current]
+                ancestors.append((parent_task, current))
+                current = parent_scope.reference
+            ancestors.reverse()
+            position = 0
+            for parent_task, child_scope in ancestors:
+                if position >= len(namespace):
+                    raise ValueError("native subgraph namespace depth is inconsistent")
+                segment = namespace[position]
+                position += 1
+                if not isinstance(segment, str) or len(segment) != 106:
+                    raise ValueError("native subgraph namespace segment is invalid")
+                name, separator, identifier = segment.rpartition(":")
+                if (
+                    separator != ":"
+                    or name != _node_name(parent_task)
+                    or len(identifier) != 36
+                    or str(UUID(identifier)) != identifier
+                ):
+                    raise ValueError("native subgraph namespace identity is inconsistent")
+                if position < len(namespace):
+                    suffix = namespace[position]
+                    if isinstance(suffix, str) and suffix.isascii() and suffix.isdigit():
+                        is_catch = child_scope == parent_task.reference + "/catch/do"
+                        if (
+                            ("for" not in parent_task.definition and not is_catch)
+                            or len(suffix) > 2
+                            or str(int(suffix)) != suffix
+                            or not 1 <= int(suffix) <= (1 if is_catch else 31)
+                        ):
+                            raise ValueError("native subgraph occurrence namespace is invalid")
+                        position += 1
+            if position != len(namespace):
+                raise ValueError("native subgraph namespace depth is inconsistent")
+            data = _decode_snapshot(native["snapshot"])["data"]
+            observer.append(
+                "subgraphs",
+                {"mode": "updates", "data": data},
+                scope=scope.reference,
+                task_reference=task.reference,
+            )
+        except (KeyError, TypeError, ValueError, OwaError):
+            observer.fail("projection_failure")
+        except RuntimeError:
+            pass
 
     def _observe_scope_event(self, mode: NativeStreamMode, payload: Any, scope: ScopePlan) -> None:
         observer = self.stream_observer
@@ -1570,6 +1864,55 @@ class LangGraphScopeExecutor:
                     raise ValueError("unsupported native node projection")
                 data = _decode_snapshot(native["snapshot"])["data"]
                 reference = task.reference
+            elif mode == "tasks":
+                reference, status = self._project_native_task(payload, scope)
+                data = {"status": status}
+            elif mode == "checkpoints":
+                from .native_state import state_reference
+
+                checkpoint_id = self._validate_root_checkpoint(payload, scope)
+                data = {
+                    "reference": state_reference(
+                        self.invocation_id, self.plan.fingerprint, checkpoint_id
+                    )
+                }
+                reference = None
+            elif mode == "debug":
+                if not isinstance(payload, dict) or not isinstance(payload.get("timestamp"), str):
+                    raise ValueError("unsupported native debug projection")
+                kind = payload.get("type")
+                timestamp = payload["timestamp"]
+                if kind == "checkpoint":
+                    if scope.reference != "/do":
+                        return
+                    self._validate_root_checkpoint(payload["payload"], scope)
+                    reference = None
+                    data = {"type": "checkpoint", "timestamp": timestamp}
+                elif kind in {"task", "task_result"}:
+                    reference, status = self._project_native_task(payload["payload"], scope)
+                    if (kind == "task") != (status == "started"):
+                        raise ValueError("native debug task phase is inconsistent")
+                    data = {"type": "task", "timestamp": timestamp, "status": status}
+                else:
+                    raise ValueError("unsupported native debug event")
+            elif mode == "custom":
+                if (
+                    scope.reference != "/do"
+                    or not isinstance(payload, dict)
+                    or set(payload) != {"task", "name", "data"}
+                ):
+                    raise ValueError("unsupported native custom projection")
+                reference = payload["task"]
+                if (
+                    not isinstance(reference, str)
+                    or not isinstance(payload["name"], str)
+                    or not any(
+                        item.task == reference and item.name == payload["name"]
+                        for item in self.native_custom_events
+                    )
+                ):
+                    raise ValueError("native custom binding is unavailable")
+                data = {"name": payload["name"], "data": payload["data"]}
             else:
                 raise ValueError("unsupported native stream mode")
         except (KeyError, TypeError, ValueError, OwaError):
@@ -1584,3 +1927,43 @@ class LangGraphScopeExecutor:
             observer.fail("frame_limit")
         except RuntimeError:
             pass  # A closed observation never stops or cancels execution.
+
+    @staticmethod
+    def _project_native_task(payload: Any, scope: ScopePlan) -> tuple[str, str]:
+        if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
+            raise ValueError("unsupported native task projection")
+        task = next((task for task in scope.tasks if _node_name(task) == payload["name"]), None)
+        if task is None:
+            raise ValueError("unsupported native task node")
+        if "input" in payload and "result" not in payload:
+            return task.reference, "started"
+        if "result" in payload and "input" not in payload:
+            interrupts = payload.get("interrupts")
+            if not isinstance(interrupts, (list, tuple)) or "error" not in payload:
+                raise ValueError("unsupported native task result")
+            status = (
+                "faulted"
+                if payload["error"] is not None
+                else "interrupted"
+                if interrupts
+                else "completed"
+            )
+            return task.reference, status
+        raise ValueError("ambiguous native task event")
+
+    def _validate_root_checkpoint(self, payload: Any, scope: ScopePlan) -> str:
+        if scope.reference != "/do" or not isinstance(payload, dict):
+            raise ValueError("unsupported native checkpoint projection")
+        config = payload["config"]["configurable"]
+        expected = self.checkpoint_config("/do", 1)["configurable"]
+        checkpoint_id = config["checkpoint_id"]
+        if (
+            not isinstance(config, dict)
+            or config.get("thread_id") != expected["thread_id"]
+            or config.get("checkpoint_ns") != ""
+            or not isinstance(checkpoint_id, str)
+            or len(checkpoint_id) != 36
+            or str(UUID(checkpoint_id)) != checkpoint_id
+        ):
+            raise ValueError("unsupported native checkpoint identity")
+        return checkpoint_id

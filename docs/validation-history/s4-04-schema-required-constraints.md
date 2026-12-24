@@ -1,5 +1,8 @@
 # S4-04 `required` schema-constraint execution
 
+> Updated 2026-12-24: the [masked run](s4-04-schema-masked-constraints.md) credits some
+> of the rows left uncredited here. The results below are the original record.
+
 Recorded 2026-11-01 on `main` at `bbff175` plus the change that adds
 `tests/contract/test_schema_required_constraints.py`. This is a local development
 run; it is not hosted CI and not a conformance result.

@@ -15,14 +15,16 @@ import yaml
 from native_state_test_support import authority, configuration
 from open_workflow_agent.api import create_app
 from open_workflow_agent.catalog import FakeModel
-from open_workflow_agent.config import NativeStateReplayConfig, RuntimeConfig
+from open_workflow_agent.config import NativeStateConfig, NativeStateReplayConfig, RuntimeConfig
 from open_workflow_agent.execution_authority import authority_scope
 from open_workflow_agent.native_extensions import LANGGRAPH_STATE_REPLAY
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow, generate_default_workflow
 
 pytest.importorskip("langgraph.graph")
-from open_workflow_agent_langgraph import LangGraphWorkflowEngine
+from open_workflow_agent_langgraph import LangGraphWorkflowEngine, native
+from open_workflow_agent_langgraph.graph import LangGraphScopeExecutor
+from open_workflow_agent_langgraph.native_state import state_reference
 
 TERMINAL = {"completed", "faulted", "cancelled"}
 
@@ -64,11 +66,18 @@ def task_count(request):
     return getattr(request, "param", 2)
 
 
+@pytest.fixture
+def state_view_timeout(request):
+    return getattr(request, "param", 5)
+
+
 @pytest.fixture(params=["sqlite", "postgresql"])
-async def replay_runtime(request, tmp_path, monkeypatch, policy, replay_config, task_count):
+async def replay_runtime(
+    request, tmp_path, monkeypatch, policy, replay_config, task_count, state_view_timeout
+):
     for actor in ("alice", "bob"):
         monkeypatch.setenv("OWA_NATIVE_STREAM_TEST_" + actor.upper(), "replay-state-" + actor)
-    config = configuration()
+    config = configuration(timeout_seconds=state_view_timeout)
     config.execution_authorization.policy.rules[0].actions.extend(
         ["state.replay", "invocations.cancel"]
     )
@@ -249,6 +258,56 @@ async def test_concurrent_requests_with_one_key_resolve_to_one_target_without_du
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bound_first", [False, True])
+async def test_inflight_key_rejects_a_different_checkpoint(replay_runtime, policy, bound_first):
+    services, _, handle, _ = replay_runtime
+    controller = services.native_replay_controller
+    entered, release = asyncio.Event(), asyncio.Event()
+    real = controller.coordinator.run
+    target = "00000000-0000-4000-8000-000000000000"
+
+    async def held(*args, **kwargs):
+        if bound_first:
+            kwargs["_phase"]("bound", target)
+        entered.set()
+        await release.wait()
+        if not bound_first:
+            kwargs["_phase"]("bound", target)
+
+    controller.coordinator.run = held
+    first = None
+    path = f"/v1/invocations/{handle.invocation_id}/state-replays"
+    try:
+        async with client_for(replay_runtime) as client:
+            reference = "1" * 64
+            first = asyncio.create_task(
+                client.post(
+                    path,
+                    json=request_body(reference, policy),
+                    headers={"Idempotency-Key": "inflight-conflict"},
+                )
+            )
+            await asyncio.wait_for(entered.wait(), timeout=10)
+            changed = await asyncio.wait_for(
+                client.post(
+                    path,
+                    json=request_body("0" * 64, policy),
+                    headers={"Idempotency-Key": "inflight-conflict"},
+                ),
+                timeout=5,
+            )
+            assert changed.status_code == 409, changed.text
+            assert target not in changed.text
+            release.set()
+            assert (await first).status_code == 202
+    finally:
+        release.set()
+        if first is not None:
+            await asyncio.gather(first, return_exceptions=True)
+        controller.coordinator.run = real
+
+
+@pytest.mark.asyncio
 async def test_active_replay_budget_rejects_the_next_distinct_request(replay_runtime, policy):
     services, engine, handle, plan = replay_runtime
     controller = services.native_replay_controller
@@ -320,6 +379,148 @@ TIGHT = [NativeStateReplayConfig(max_replays_per_source=1)]
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("state_view_timeout", [30], indirect=True)
+@pytest.mark.parametrize(
+    "replay_config",
+    [
+        NativeStateReplayConfig(
+            bounds=NativeStateConfig(max_native_bytes=4_194_304, timeout_seconds=30)
+        )
+    ],
+    indirect=True,
+)
+async def test_replay_from_initializer_can_become_a_lineage_source(replay_runtime, policy):
+    if policy != "reexecute":
+        pytest.skip("a completed replay source requires effect reexecution")
+    services, _, handle, _ = replay_runtime
+    async with client_for(replay_runtime) as client:
+        history = await client.get(f"/v1/invocations/{handle.invocation_id}/states")
+        assert history.status_code == 200, history.text
+        initial = next(
+            item["reference"] for item in history.json()["items"] if item["phase"] == "initial"
+        )
+        endpoint = f"/v1/invocations/{handle.invocation_id}/state-replays"
+        first = await client.post(
+            endpoint,
+            json=request_body(initial, policy),
+            headers={"Idempotency-Key": "initial-parent"},
+        )
+        assert first.status_code == 202, first.text
+        parent = first.json()["invocation_id"]
+        assert (await wait_terminal(services, parent, timeout=180)).status == "completed"
+        parent_history = await client.get(f"/v1/invocations/{parent}/states")
+        assert parent_history.status_code == 200, parent_history.text
+        selected = next(
+            item["reference"]
+            for item in parent_history.json()["items"]
+            if item["root_task_visits"] == {"/do/0/first": 1}
+        )
+        second = await client.post(
+            f"/v1/invocations/{parent}/state-replays",
+            json=request_body(selected, policy),
+            headers={"Idempotency-Key": "initial-child"},
+        )
+        assert second.status_code == 202, second.text
+        child = second.json()["invocation_id"]
+        assert len({handle.invocation_id, parent, child}) == 3
+        assert (await wait_terminal(services, child, timeout=180)).status == "completed"
+        assert len(services.model.calls) == 5
+        child_history = await client.get(f"/v1/invocations/{child}/states")
+        assert child_history.status_code == 200, child_history.text
+
+
+@pytest.mark.asyncio
+async def test_replay_from_initial_checkpoint_preserves_new_identity_and_effect_policy(
+    replay_runtime, policy
+):
+    services, _, handle, plan = replay_runtime
+    path = services.engine_database_path("langgraph", create_namespace=False)
+    saver_type = (
+        native.AsyncPostgresSaver if path.startswith("postgres") else native.AsyncSqliteSaver
+    )
+    root = LangGraphScopeExecutor(plan, None, handle.invocation_id).checkpoint_config("/do", 1)
+    async with saver_type.from_conn_string(path) as saver:
+        checkpoints = [item async for item in saver.alist(root)]
+        initial = next(
+            item for item in checkpoints if set(item.checkpoint["channel_values"]) == {"__start__"}
+        )
+    reference = state_reference(handle.invocation_id, plan.fingerprint, initial.checkpoint["id"])
+    endpoint = f"/v1/invocations/{handle.invocation_id}/state-replays"
+    before = len(services.model.calls)
+    async with client_for(replay_runtime) as client:
+        response = await client.post(
+            endpoint,
+            json=request_body(reference, policy),
+            headers={"Idempotency-Key": "replay-initial"},
+        )
+        assert response.status_code == 202, response.text
+        target = response.json()["invocation_id"]
+        assert target != handle.invocation_id
+        finished = await wait_terminal(services, target, timeout=180)
+        assert finished.status == ("faulted" if policy == "read_only" else "completed")
+        assert len(services.model.calls) == before + (2 if policy == "reexecute" else 0)
+        retained = await client.get(f"/v1/invocations/{target}/states")
+        assert retained.status_code == 200, retained.text
+        repeat = await client.post(
+            endpoint,
+            json=request_body(reference, policy),
+            headers={"Idempotency-Key": "replay-initial"},
+        )
+        assert repeat.status_code == 202 and repeat.json()["invocation_id"] == target
+        assert len(services.model.calls) == before + (2 if policy == "reexecute" else 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replay_config", TIGHT, indirect=True)
+async def test_initial_checkpoint_obeys_per_source_limit_and_exact_retry(replay_runtime, policy):
+    services, _, handle, plan = replay_runtime
+    path = services.engine_database_path("langgraph", create_namespace=False)
+    saver_type = (
+        native.AsyncPostgresSaver if path.startswith("postgres") else native.AsyncSqliteSaver
+    )
+    root = LangGraphScopeExecutor(plan, None, handle.invocation_id).checkpoint_config("/do", 1)
+    async with saver_type.from_conn_string(path) as saver:
+        checkpoints = [item async for item in saver.alist(root)]
+        initial = next(
+            item for item in checkpoints if set(item.checkpoint["channel_values"]) == {"__start__"}
+        )
+    reference = state_reference(handle.invocation_id, plan.fingerprint, initial.checkpoint["id"])
+    connection = services.native_replay_controller.coordinator.reservations.connection
+    before = tuple(
+        connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in ("invocations", "native_replay_reservations_v1")
+    )
+    endpoint = f"/v1/invocations/{handle.invocation_id}/state-replays"
+    async with client_for(replay_runtime) as client:
+        accepted = await client.post(
+            endpoint,
+            json=request_body(reference, policy),
+            headers={"Idempotency-Key": "initial-source-limit"},
+        )
+        assert accepted.status_code == 202, accepted.text
+        target = accepted.json()["invocation_id"]
+        await wait_terminal(services, target, timeout=180)
+        after = tuple(
+            connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("invocations", "native_replay_reservations_v1")
+        )
+        assert after == tuple(value + 1 for value in before)
+        repeated = await client.post(
+            endpoint,
+            json=request_body(reference, policy),
+            headers={"Idempotency-Key": "initial-source-limit"},
+        )
+        assert repeated.status_code == 202 and repeated.json()["invocation_id"] == target
+        supported = await first_task_reference(client, handle)
+        rejected = await client.post(
+            endpoint,
+            json=request_body(supported, policy),
+            headers={"Idempotency-Key": "second-source-limit"},
+        )
+        assert rejected.status_code == 429, rejected.text
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("replay_config", TIGHT, indirect=True)
 async def test_per_source_limit_rejects_a_new_replay_but_not_a_repeat(replay_runtime, policy):
     services, engine, handle, plan = replay_runtime
@@ -346,7 +547,7 @@ async def test_per_source_limit_rejects_a_new_replay_but_not_a_repeat(replay_run
 
 
 @pytest.mark.asyncio
-async def test_a_replay_target_cannot_itself_be_replayed(replay_runtime, policy):
+async def test_replay_target_rejects_another_invocations_reference(replay_runtime, policy):
     services, engine, handle, plan = replay_runtime
     async with client_for(replay_runtime) as client:
         reference = await first_task_reference(client, handle)
@@ -359,8 +560,7 @@ async def test_a_replay_target_cannot_itself_be_replayed(replay_runtime, policy)
         target = first.json()["invocation_id"]
         await wait_terminal(services, target)
         calls = len(services.model.calls)
-        # Any well-formed reference is refused up front: the depth rule is checked before
-        # any preflight work, so no target state is read or created.
+        # A source reference is bound to its invocation and cannot select target state.
         again = await client.post(
             f"/v1/invocations/{target}/state-replays",
             json=request_body(reference, policy),
@@ -459,9 +659,13 @@ async def test_configuration_only_app_invokes_and_replays_with_public_requests(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("phase", ["reserved", "admitted", "forked", "bound", "effect"])
+@pytest.mark.parametrize(
+    ("phase", "initial"),
+    [(phase, False) for phase in ("reserved", "admitted", "forked", "bound", "effect")]
+    + [("forked", True), ("effect", True)],
+)
 async def test_a_process_stop_at_each_stage_recovers_through_the_same_request(
-    replay_runtime, policy, phase, tmp_path
+    replay_runtime, policy, phase, initial, tmp_path
 ):
     if policy == "read_only" and phase != "bound":
         pytest.skip("read-only interruption is exercised at the bound boundary")
@@ -470,7 +674,14 @@ async def test_a_process_stop_at_each_stage_recovers_through_the_same_request(
     services, engine, handle, plan = replay_runtime
     postgres = str(services.config.persistence.datasource).startswith("postgres")
     async with client_for(replay_runtime) as client:
-        reference = await first_task_reference(client, handle)
+        if initial:
+            history = await client.get(f"/v1/invocations/{handle.invocation_id}/states")
+            assert history.status_code == 200, history.text
+            reference = next(
+                item["reference"] for item in history.json()["items"] if item["phase"] == "initial"
+            )
+        else:
+            reference = await first_task_reference(client, handle)
     environment = os.environ.copy()
     if not postgres:
         environment.pop("OWA_TEST_POSTGRES_URL", None)
@@ -515,7 +726,7 @@ async def test_a_process_stop_at_each_stage_recovers_through_the_same_request(
     # Let the dead worker's execution lease lapse, then repeat the identical request.
     await asyncio.sleep(13 if phase == "effect" else 3)
     expected = "faulted" if policy == "read_only" or phase == "effect" else "completed"
-    expected_calls = 2 if expected == "faulted" else 3
+    expected_calls = 2 if expected == "faulted" else (4 if initial else 3)
     async with client_for(replay_runtime) as client:
         path = f"/v1/invocations/{handle.invocation_id}/state-replays"
         body = request_body(reference, policy)

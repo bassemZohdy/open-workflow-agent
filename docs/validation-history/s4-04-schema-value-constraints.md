@@ -1,5 +1,9 @@
 # S4-04 value, bound, type, composition and closed-object schema-constraint execution
 
+> Updated 2026-12-24: the [masked run](s4-04-schema-masked-constraints.md) credits some
+> of the rows left uncredited here and withdraws `SC0095`, `SC0580`, `SC0583` and
+> `SC0586`, whose packaged value differs from the extracted row. The results below are the original record.
+
 Recorded 2026-11-01 on `main` at `4c1d3b7` plus the change that extends
 `tests/contract/test_schema_value_constraints.py` with `pattern`, composition and
 `$ref` rows. This is a local development run, not hosted CI and not a conformance

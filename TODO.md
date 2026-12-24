@@ -221,6 +221,53 @@ treated as a deferred task or as additional feature completion.
   merged in PR #92 (`6ec11f1`), including bounded HTTP work, cancellation draining,
   restart-safe proof inspection, configuration-only examples and continuation;
   see the [profile guide](docs/native-state-updates.md).
+  A separate opt-in task-stream source profile projects native task lifecycle
+  statuses without native identifiers or payloads. Local SQLite/PostgreSQL,
+  owner isolation, failure/suspension/resume and ADK rejection evidence is
+  recorded in [stream acceptance](docs/s4-02-native-streams-acceptance.md);
+  hosted qualification and remaining T50 modes remain open.
+  A separate checkpoint-stream source profile requires state read and the base
+  stream profile, and emits only opaque root checkpoint references. References
+  are observations rather than proof of retained state; inspection retains its
+  independent authority and evidence checks.
+  A separate debug-stream source profile projects timestamped native task and
+  root-checkpoint events without SDK identifiers, state or internal scheduler
+  details; other native stream modes and full T50 remain open.
+  A separate custom-stream source profile uses native SDK writes for declared
+  root-task diagnostics, with bounded literal or task-output data and no
+  publication to the Open Workflow business event bus. Observation failures
+  do not change workflow execution. Its frozen hosted native-stream job passed
+  189 cases with zero skips; the overall workflow and full T50 remain open.
+  A separate direct-nested-do subgraph-stream source profile projects public
+  child updates while retaining physical child checkpoint identity. Local
+  SQLite/PostgreSQL, process-exit, replay/branch and admission checks pass;
+  the source-matched hosted stream job passed at `2b263f9`, whose wider hosted
+  workflow was cancelled. Broader child scope shapes and full T50 remain open.
+  A follow-up fixes a stale interruption marker on a backward route after a
+  nested wait, with and without subgraph streaming; its `e1995c5` hosted
+  PostgreSQL workflow passed. See the same acceptance record for separate
+  regression and process-restart evidence.
+  A bounded literal-loop source profile preserves per-iteration checkpoints
+  and passed its `24ee552` hosted PostgreSQL workflow. Two nested loop levels
+  passed the `709af1e` hosted PostgreSQL workflow; a locally qualified candidate
+  extends the bound to three levels and passed its `4205f55` hosted PostgreSQL
+  workflow. Direct try/catch passed the `2604b12` hosted PostgreSQL workflow;
+  try/catch inside bounded loops passed the `366928b` hosted PostgreSQL workflow;
+  bounded loops inside try/catch passed the `e553f80` hosted PostgreSQL workflow
+  (407 stream cases, zero skips; all 19 jobs passed). Broader shapes remain open.
+  A two-direct-loop candidate passes 100 focused Windows cases and 600 frozen
+  Linux stream/recovery cases with zero skips. Corrected source `8d791dc` passes
+  all 19 hosted PostgreSQL jobs (439 stream cases, zero skips), but full CI
+  remains unqualified at 89.20% core coverage and a Windows aggregate timeout.
+  Follow-up `356ebb3` passes the root coverage gate and Windows shards; its only
+  failed CI job is the LangGraph suite, which reached the 60-minute limit at 99%.
+  A `langgraph.streams.messages@1.0.0` candidate streams model answer text with
+  local SQLite/PostgreSQL evidence; hosted qualification remains pending.
+  Its existing loop/nesting limits and rejection gates are preserved.
+  The first full qualification exposed CI setup, dependency-audit and aggregate
+  stream-job allowance gaps; corrections and retained failures are recorded in
+  the [2026-11-19 audit](docs/validation-history/project-status-2026-11-19.md).
+  See [stream acceptance](docs/s4-02-native-streams-acceptance.md).
   PR #93 (`b363f10`) adds immutable replay/branch policies, explicit effect
   acknowledgement and selected-checkpoint preflight with historical root/scope
   closure and original/current authority. The private SDK writer now commits
@@ -241,11 +288,63 @@ treated as a deferred task or as additional feature completion.
   A separate SQLite/PostgreSQL process-kill test during a model call fails closed
   without repeating the uncertain effect.
   The private root coordinator also replays from a later completed-task prefix
-  (SQLite-verified; PostgreSQL for that profile is not yet run). Public admission, broader
-  checkpoint/scope remapping, full
-  lifecycle gate installation, branch attribution and public
-  replay/branch admission remain open. Storage atomicity alone does not make a
-  business fork safe to resume. Frozen `479906c`
+  (locally verified on SQLite and PostgreSQL for one- and two-task prefixes).
+  Broader checkpoint/scope remapping and full lifecycle gate installation remain
+  open. The finite public replay and branch profiles are described below; they do
+  not establish broader attribution or scope support. Storage atomicity alone does not make a
+  business fork safe to resume. A private root branch projection now replaces
+  schema-validated data at the last completed root task and is exercised through
+  a manually staged native fork, receipt binding and continuation on SQLite and
+  PostgreSQL. Private reservation now supports exact retry, fresh-service
+  reconstruction and a process stop immediately after reservation on both
+  stores. An opt-in public root branch source profile now admits and continues
+  attributed branches, with local SQLite/PostgreSQL HTTP and process-stop
+  evidence. Owner state views now also verify retained lineage before projecting
+  branch and replay targets. Root replay and branch now also preserve a bounded
+  closure of completed nested scopes whose tasks were visited once per occurrence; local
+  SQLite/PostgreSQL evidence covers two nested levels, effect policies, proof
+  damage, fresh-engine inspection and injected interruption after the fork.
+  Completed child occurrences can also retain verified forward routes that skip
+  child tasks, with consecutive checkpoints proving each occurrence's visits.
+  Complete-looking cumulative counts are checked against predecessor checkpoints
+  so repeated visits cannot be hidden by an earlier skipped occurrence.
+  Completed child scopes also verify route order when every task was visited,
+  rejecting backward paths before allocating a lineage target.
+  Declared append and last-value channel snapshots also survive root lineage,
+  including a completed nested scope, with local reducer/restart evidence.
+  Native Command destinations now survive the fork, with retained SDK scheduling
+  checked against the attested next node and local jump/tampering evidence.
+  Verified forward routes through root `set`/`call`/`switch` and completed
+  nested `do`/`for` tasks with forward child routes and non-competing fan-outs may skip tasks before a
+  selected checkpoint; ambiguous backward attribution fails before reservation.
+  A completed child may exit its own scope without ending the parent workflow.
+  Supported forward-route prefixes validate the declared successor after a
+  completed nested task instead of accepting an arbitrary later node.
+  The root lineage source profile also permits bounded, non-competing native
+  Send fan-outs, preserving earlier branch effects and applying the target's
+  effect policy to later ones.
+  Updated root checkpoints now retain their attested source control dependencies;
+  later source updates do not alter the selected state or prevent an exact retry.
+  Waiting replay/branch targets can receive declared, authorized root updates
+  while retaining both source lineage and ordered target-control proofs.
+  Bounded replay and branch generations retain and reverify their ancestor
+  effects and lineage proofs; lineage cycles and depth overflow fail closed.
+  Descendant replay process stops after the fork or during an effect recover
+  with the same target and do not repeat uncertain effects on SQLite/PostgreSQL.
+  Root replay also accepts a proof-verified retained initializer, starting a new
+  identity before the first task under the declared effect policy. Local checks
+  cover both storage backends and retry/source limits; hosted qualification and
+  broader time-travel profiles remain open.
+  The coordinator now rechecks all required workflow capabilities before a new
+  replay or branch reservation and again before recovering a reservation. The
+  previously failing unsupported-source rejection test is retained as regression
+  evidence; broader full qualification remains open.
+  Broader nested scope and real process-stop qualification remain open.
+  The frozen public branch PostgreSQL job passed;
+  broader profiles and full hosted qualification remain open; see the
+  [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02)
+  and [operator guide](docs/native-state-branch.md).
+  Frozen `479906c`
   passes 538 native combined cases per platform, zero skips and 1,288 unchanged
   Linux inputs; unchanged core/ADK inputs at `81691b7` pass 881/26 cases. See
   [lineage acceptance](docs/s4-02-native-lineage-acceptance.md) for source-matched
@@ -284,13 +383,12 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. All 443 proposed tests remain unmapped; 658 of the
-  774 schema constraints (required, closed-object, additionalProperties, default, enum, const, bound, type, pattern,
-  composition and `$ref` rows) are
-  executed in isolation against the packaged schema with Python only
-  ([required](docs/validation-history/s4-04-schema-required-constraints.md) and
-  [value](docs/validation-history/s4-04-schema-value-constraints.md) evidence),
-  the other 116 remain unmapped, and none is verified. Its integrity
+  cover the full proposed inventory. All 443 proposed tests remain unmapped; 741 of the
+  774 schema constraints are executed against the packaged schema with Python only
+  ([required](docs/validation-history/s4-04-schema-required-constraints.md),
+  [value](docs/validation-history/s4-04-schema-value-constraints.md) and
+  [masked](docs/validation-history/s4-04-schema-masked-constraints.md) evidence),
+  the other 33 remain unmapped with specific reasons, and none is verified. Its integrity
   checks are not conformance evidence. See the
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
   [coverage bridge](resources/compatibility/README.md) and

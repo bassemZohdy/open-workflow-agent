@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections import deque
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal
 from uuid import uuid4
 
 from .expressions import validate_expression_data
 
-NativeStreamMode = Literal["values", "updates"]
+NativeStreamMode = Literal[
+    "values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +144,16 @@ class NativeStreamLog:
     ) -> NativeStreamFrame:
         if self._closed or self._finished_reason is not None:
             raise RuntimeError("native observation log is closed")
-        if not isinstance(mode, str) or mode not in {"values", "updates"}:
+        if not isinstance(mode, str) or mode not in {
+            "values",
+            "updates",
+            "tasks",
+            "checkpoints",
+            "debug",
+            "custom",
+            "subgraphs",
+            "messages",
+        }:
             raise ValueError("native observation mode is unsupported")
         for reference in (scope, task_reference):
             if reference is not None and (
@@ -149,8 +162,86 @@ class NativeStreamLog:
                 or len(reference.encode("utf-8")) > 4096
             ):
                 raise ValueError("native observation task reference is invalid")
-        if scope is None or (mode == "updates" and task_reference is None):
+        if scope is None or (
+            mode in {"updates", "tasks", "custom", "subgraphs", "messages"}
+            and task_reference is None
+        ):
             raise ValueError("native observation requires its public scope/task reference")
+        if mode == "tasks" and (
+            not isinstance(data, dict)
+            or set(data) != {"status"}
+            or not isinstance(data["status"], str)
+            or data["status"] not in {"started", "completed", "faulted", "interrupted"}
+        ):
+            raise ValueError("native task observation must contain only a supported status")
+        if mode == "checkpoints" and (
+            scope != "/do"
+            or task_reference is not None
+            or not isinstance(data, dict)
+            or set(data) != {"reference"}
+            or not isinstance(data["reference"], str)
+            or len(data["reference"]) != 64
+            or any(char not in "0123456789abcdef" for char in data["reference"])
+        ):
+            raise ValueError("native checkpoint observation must contain an opaque root reference")
+        if mode == "debug":
+            if (
+                not isinstance(data, dict)
+                or not isinstance(data.get("type"), str)
+                or data["type"] not in {"task", "checkpoint"}
+            ):
+                raise ValueError("native debug observation type is unsupported")
+            timestamp = data.get("timestamp")
+            if not isinstance(timestamp, str) or not 1 <= len(timestamp) <= 40:
+                raise ValueError("native debug timestamp is invalid")
+            try:
+                parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+                if parsed.tzinfo is None or parsed.utcoffset() is None:
+                    raise ValueError("timestamp requires a timezone")
+            except ValueError:
+                raise ValueError("native debug timestamp is invalid") from None
+            if data["type"] == "checkpoint":
+                if (
+                    set(data) != {"type", "timestamp"}
+                    or scope != "/do"
+                    or task_reference is not None
+                ):
+                    raise ValueError("native debug checkpoint must be an opaque root event")
+            elif (
+                set(data) != {"type", "timestamp", "status"}
+                or task_reference is None
+                or not isinstance(data["status"], str)
+                or data["status"] not in {"started", "completed", "faulted", "interrupted"}
+            ):
+                raise ValueError("native debug task must contain only its public status")
+        if mode == "custom" and (
+            scope != "/do"
+            or not isinstance(data, dict)
+            or set(data) != {"name", "data"}
+            or not isinstance(data["name"], str)
+            or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", data["name"])
+        ):
+            raise ValueError("native custom observation must contain a named root event")
+        if mode == "subgraphs" and (
+            scope == "/do"
+            or not isinstance(data, dict)
+            or set(data) != {"mode", "data"}
+            or data["mode"] != "updates"
+            or not isinstance(task_reference, str)
+            or not task_reference.startswith(scope + "/")
+        ):
+            raise ValueError("native subgraph observation requires a public child update")
+        if mode == "messages" and (
+            not isinstance(data, dict)
+            or set(data) != {"message", "index", "text"}
+            or not isinstance(data["message"], str)
+            or re.fullmatch(r"[0-9a-f]{32}", data["message"]) is None
+            or type(data["index"]) is not int
+            or data["index"] < 0
+            or not isinstance(data["text"], str)
+            or not data["text"]
+        ):
+            raise ValueError("native message observation must contain an ordered text fragment")
         validate_expression_data(data)
         sequence = self._sequence + 1
         event_id = f"{self._epoch}:{sequence}"

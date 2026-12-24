@@ -19,7 +19,7 @@ and [automation controls](docs/development.md#fast-development-and-optional-auto
 
 ## Current backlog delivery mode
 
-Updated 2026-10-29. **31 of 37 tasks are verified; 6 remain open. None is deferred.**
+Audited 2026-12-24. **31 of 37 tasks are verified; 6 remain open. None is deferred.**
 Eleven of the original 17 open tasks are verified. The user kept S4-09/S4-10/S4-11
 conditional. The three ready tasks are S4-02, S4-03 and S4-04.
 
@@ -51,9 +51,37 @@ Current S4-02 component evidence is organized by feature rather than by candidat
 | --- | --- |
 | Channels/routing | Bounded native channels/reducers, Command/Send; [acceptance](docs/s4-02-native-channels-acceptance.md) retains hosted repair gaps. |
 | Native memory | Configured filtered/semantic memory, owned recovery, expiry/capacity and lifecycle; [acceptance](docs/s4-02-native-memory-acceptance.md) retains broader T51/T68 gates. |
-| Streams | Public original-owner values/updates observation; [acceptance](docs/s4-02-native-streams-acceptance.md) retains broader modes/T50. |
-| State/history | Bounded original-owner projected views and opaque references; [guide](docs/native-state.md) and [acceptance](docs/s4-02-native-state-acceptance.md). |
+| Streams | Public original-owner values/updates observation and separately opted-in native task lifecycle, opaque root-checkpoint, timestamped debug, workflow-declared custom diagnostics direct-nested-do child-update and model message text source profiles. Three-level bounded loops, direct try/catch, try/catch inside loops and bounded loops inside try/catch passed hosted PostgreSQL workflows. The earlier `e553f80` workflow passed all 19 jobs, including 407 stream cases with zero skips; the 2026-11-19 local recovery follow-up passed 161 cases with zero skips. [Acceptance](docs/s4-02-native-streams-acceptance.md) retains earlier failures and broader modes/T50. |
+| State/history | Bounded original-owner projected views and opaque references, including proof-verified branch/replay targets; [guide](docs/native-state.md) and [lineage evidence](docs/s4-02-native-lineage-acceptance.md). |
 | State controls | Configured public root updates, attestation and recovery merged in PR #92 (`6ec11f1`); [profile guide](docs/native-state-updates.md) covers API/restart/cancellation and continuation. |
+| Lineage | Root replay can also start from a verified retained initializer; root replay/branch can retain bounded completed child scopes, channel values, verified routing and attested prior state updates, including forward routes through switch, nested scopes, completed loops and non-competing Send fan-outs. Waiting targets can receive authorized updates while retaining both proof chains. Lineage targets can be replayed or branched through bounded generations, with ancestor proofs rechecked. SQLite/PostgreSQL process stops also verify descendant replay recovery and uncertain-effect handling. Required capabilities are rechecked before reservation and recovery; [lineage evidence](docs/s4-02-native-lineage-acceptance.md) records coverage and remaining qualification. |
+
+A follow-up candidate admits at most two direct loops per protected body,
+retaining the existing per-loop and nesting limits. It passes 100 focused
+Windows cases, 600 frozen-image Linux stream/recovery cases and two actual ADK
+admission cases, all with zero skips. All 769 Linux source inputs remain
+unchanged. The later repository-wide formatting correction preserves parsed
+syntax. Full repository qualification and full S4-02 remain open; see the
+[stream record](docs/s4-02-native-streams-acceptance.md).
+
+The corrected `8d791dc` source passes all 19 hosted PostgreSQL jobs, including
+439 stream cases with zero skips, plus hosted security, external sandbox,
+optional Framework and documentation checks. Full CI remains unqualified: its
+root suite passed 6613 cases but failed the unchanged 90% coverage gate at
+89.20%, and the Windows expression/admission job hit its aggregate limit.
+The follow-up source `356ebb3` passes the root coverage gate, the Windows shards
+and the other five workflows. Its only failed CI job is the LangGraph native
+suite, which reached the 60-minute job limit at 99% with no test failure. Suites
+that already run whole on both stores in the PostgreSQL workflow no longer
+repeat in that job, and a CI test guards that split. That source is merged into
+the current development branch.
+
+The `langgraph.streams.messages@1.0.0` candidate reports model answer text while
+a completion is running, with split credentials withheld. It has local evidence
+only; exact-source hosted qualification remains pending. See the
+[stream record](docs/s4-02-native-streams-acceptance.md). The
+[2026-11-19 audit record](docs/validation-history/project-status-2026-11-19.md)
+retains both frozen batches, failures, dependency changes and follow-up scope.
 
 Latest public state-control source `db437d8` passes 420 combined cases and 22
 separate ADK cases on each of Windows and frozen Docker/Linux, plus 841 SDK-free
@@ -96,6 +124,13 @@ reservation, admission, native fork or lineage binding. The tests do not qualify
 public admission. Two additional process-kill cases interrupt a model call and
 verify that its uncertain outcome faults without a second call.
 No task or research row is promoted.
+
+The current branch additionally stages a private root data branch at the last
+completed task, with schema validation, source-receipt remapping and effect
+policy checks. An opt-in public root-branch source profile has local HTTP and
+selected process-stop evidence on SQLite and PostgreSQL. Broader profiles and
+hosted qualification remain open. See the [operator guide](docs/native-state-branch.md)
+and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution with 111 shared
 success/fault cases (local, not hosted-qualified); public identity, durable services, expressions and full engine behavior
@@ -151,7 +186,7 @@ JavaScript conformance.
 | S4-01 | Verified finite profile at `d72781f`; broader full-feature/proposed and independent JS scope stays separately tracked. | [Acceptance](docs/s4-01-native-extension-acceptance.md#exact-source-qualification-d72781f) |
 | S4-02 | Bounded channels/reducers, Command/Send and configured filtered/semantic memory have finite native/store evidence. Broader memory, streams, state updates, replay and time travel remain open. | [Native scope](docs/s4-02-native-channels-acceptance.md), [memory qualification](docs/s4-02-native-memory-acceptance.md#semantic-workflow-profile--2026-10-26) |
 | S4-03 | TypeScript admission and literal set/do/raise/try-catch/fork, jq `set` expression, `switch` and `for` execution are implemented. Full public identity, durability, expressions, calls and independent engine parity remain open. | [JavaScript execution scope](docs/s4-03-javascript-execution-acceptance.md) |
-| S4-04 | Thirteen actual native literal outcomes match locally. All 443 proposed tests remain unmapped; 658 of 774 schema rows (required, closed-object, additionalProperties, default, enum, const, bound, type, pattern, composition and $ref) are executed in isolation with Python only, none verified; full conformance remains open. | [Literal comparison](docs/s4-04-literal-parity-acceptance.md), [coverage bridge](resources/compatibility/README.md) |
+| S4-04 | Thirteen actual native literal outcomes match locally. All 443 proposed tests remain unmapped; 741 of 774 schema rows are executed with Python only, none verified, and the other 33 have specific recorded reasons; full conformance remains open. | [Literal comparison](docs/s4-04-literal-parity-acceptance.md), [coverage bridge](resources/compatibility/README.md) |
 | S4-05 | Finite bounded history/tracing/metrics/provenance profile verified at `f66cd23`; incoming propagation, durable spans and vendor exporters remain excluded. | [Observability acceptance](docs/s4-05-observability-acceptance.md#exact-source-qualification-f66cd23) |
 | S4-06 | Verified finite profile at `d72781f`; broader full-feature/proposed and independent JS scope stays separately tracked. | [Acceptance](docs/benchmarks.md#exact-source-qualification-d72781f) |
 | S4-07 | Finite source/version/release-manifest and rollback-policy gates verified at `f66cd23`; automatic CI/release remain opt-in. Actual publication and rollback were not performed. | [Release gate acceptance](docs/s4-07-release-gates-acceptance.md#exact-source-qualification-f66cd23) |
