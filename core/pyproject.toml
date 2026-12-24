@@ -27,7 +27,7 @@ model = ["litellm==1.101.3"]
 knowledge = [
   "fastembed==0.8.0",
   "numpy==2.5.2",
-  "pypdf==6.21.4",
+  "pypdf==7.4.2",
 ]
 postgres = ["psycopg[binary]==3.3.4"]
 
