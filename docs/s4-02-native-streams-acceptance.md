@@ -1,5 +1,54 @@
 # S4-02 native stream observations
 
+## Model message text candidate — 2026-12-24
+
+`langgraph.streams.messages@1.0.0` reports model answer text while a completion
+is running. Core provides an engine-neutral text observer, withholds credentials
+split across fragments and assembles streamed LiteLLM responses into the
+existing validated shape. LangGraph reports the fragments through the SDK's own
+messages stream. Provider streaming is requested only while a declared
+observation is retained. An interrupted provider stream is an uncertain outcome,
+not a partial answer. The [guide](native-streams.md#model-message-text) lists the
+data that is not published.
+
+Local Linux qualification used a frozen clone of `d96df9b` and PostgreSQL 16:
+
+| Selection | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Repository tests, in two shards | 6848 | 4 | 3498 |
+| Native streams, SQLite and PostgreSQL | 486 | 2 | 0 |
+| Lineage branch, SQLite and PostgreSQL | 298 | 0 | 36 |
+| Lineage Send, updates and generations, both stores | 76 | 0 | 60 |
+| State replay, both stores | 106 | 0 | 28 |
+| LangGraph native and shared contracts | 2788 | 3 | 1760 |
+| ADK native and shared contracts | 2362 | 3 | 1553 |
+| Compatibility kit, each engine | 96 | 0 | 0 |
+
+Combined root coverage is **90.29%** against the unchanged 90% gate. No single
+frozen source passed every case. The failures and their follow-up are:
+
+- One stream case, on both stores, still used `messages` as its unsupported mode.
+  The test now checks that an undeclared `messages` filter returns no data and
+  that `tools` is rejected. It passes on both stores.
+- An MCP pagination case failed intermittently because its SDK fixture recorded a
+  request after sending the response. The fixture now records it first
+  (`38aa2fe`). Twelve repeated selections and both engine contract files pass.
+- One sandbox cancellation case and two `jq` sandbox cases require a non-root
+  user, because the sandbox refuses process-count limits for root. Both files
+  pass as a non-root user (30 cases). The engine runs report the `jq` cases again.
+- One durable-event recovery case, in each engine run, reads a historical commit
+  missing from the shallow clone. After fetching that commit, the file passes on
+  both engines (5 passed and 15 skipped each).
+
+The follow-up changes touch only tests and documentation. Repository and contract
+runs had no PostgreSQL URL, which accounts for most of their skips; the lineage
+and replay skips are parameter combinations assigned to another case. Not run
+here: Windows, container images, the JavaScript engine, the dependency audit and
+hosted workflows. Exact-source hosted qualification remains pending.
+
+JavaScript, tool-call and provider metadata chunks, and the remaining T50
+criteria stay open. No full S4-02 or release acceptance is claimed.
+
 ## Two direct loops per protected body candidate — 2026-11-19
 
 Six temporary admission-bypass probes passed on SQLite and PostgreSQL in
