@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
+  declare it stream model answer text to the original owner while the model call
+  is running. LiteLLM requests use provider streaming only for these workflows.
+
 ### Security
 
 - Cleared the fixable dependency advisories reported by the security audit:

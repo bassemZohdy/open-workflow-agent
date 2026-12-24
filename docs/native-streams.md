@@ -27,6 +27,10 @@ custom writer for workflow-declared diagnostic events. It requires the base
 stream profile. These observations are separate from Open Workflow business
 event delivery and do not publish to the event bus.
 
+The separate `langgraph.streams.messages@1.0.0` profile reports model text while
+a completion is still running, through the SDK's native messages stream. It
+requires the base stream profile. See [model message text](#model-message-text).
+
 The separate `langgraph.streams.subgraphs@1.0.0` profile projects native
 updates from directly nested `do` scopes. It requires the base stream profile.
 It also admits up to three nested `for` tasks, each with a literal `in` array of
@@ -140,6 +144,49 @@ emission precedes native checkpoint confirmation, can repeat on recovery, and
 is not a durable business event. Oversized data or a failed native writer ends
 observation without failing the workflow.
 
+### Model message text
+
+Require both profiles to receive model text as it is produced:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+```
+
+Each event identifies the public scope and task and carries
+`data: {"message": ..., "index": ..., "text": ...}`. `message` is a random
+identifier for one model completion, not a provider or SDK identifier. `index`
+starts at zero and increases by one, so a reader can detect a missing fragment.
+Concatenate `text` in index order. An agent task can produce several messages,
+one for each model round, including rounds that request tools. Messages from
+nested scopes and concurrent fork branches keep their own task references.
+
+With the LiteLLM provider, a declared workflow requests provider streaming while
+its observation is retained. Other workflows keep the nonstreaming request. The
+streamed response is assembled and passes the same size, tool and shape checks
+as a nonstreaming response before the workflow can use it. A response that ends
+without a finish marker, fails in transit or times out is an uncertain outcome:
+it is not used as a partial answer or sent again automatically. The fake
+provider publishes each text answer as one fragment.
+
+Only answer text is published. Prompts, tool names and arguments, refusals,
+reasoning content, usage and provider metadata are not. Known credential values
+are replaced even when they are split across fragments, so a short tail of text
+can be held back until the message ends. Text can be visible before the complete
+response is validated, and a message that later fails has no end marker; use the
+task or update observations to learn the outcome. A child invocation started by
+`run.workflow` never reports its text to the parent's stream.
+
+A long answer can produce more fragments than the default `max_events` of 256
+retains, and it shares that limit with the other modes. Raise `max_events`,
+`max_bytes` and `queue_size` within their bounds when readers need to replay a
+whole answer. Resuming, recovering or replaying a workflow does not repeat the
+text of a retained model call.
+
 | Deployment setting | Default | Bound |
 | --- | --- | --- |
 | `max_logs` | 16 | 1–128 retained invocation logs |
@@ -160,7 +207,7 @@ Responses keep their slot until closed, including after their log is evicted.
 ## Stream and replay behavior
 
 `mode` selects `values`, `updates`, `tasks`, `checkpoints`, `debug`, `custom`,
-`subgraphs` or `all` (default).
+`subgraphs`, `messages` or `all` (default).
 Other modes are rejected.
 Each `native.observation` SSE event contains an immutable JSON envelope with
 schema `owa/native-observation/v1`, event ID, invocation ID, mode, public OWS
@@ -181,8 +228,8 @@ either a public task reference with lifecycle status or an opaque root
 checkpoint occurrence without a checkpoint reference. A custom event carries
 its declared name and selected data with the public task reference. A subgraph
 event carries `data: {"mode": "updates", "data": ...}` for a child task.
-Messages and JavaScript
-tool stream modes remain unsupported.
+A message event carries one ordered text fragment. JavaScript tool stream modes
+remain unsupported.
 
 Events follow native emission order and are observations, not proof that a
 checkpoint or business effect committed. The single SDK stream drives normal

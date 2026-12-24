@@ -259,7 +259,10 @@ treated as a deferred task or as additional feature completion.
   Linux stream/recovery cases with zero skips. Corrected source `8d791dc` passes
   all 19 hosted PostgreSQL jobs (439 stream cases, zero skips), but full CI
   remains unqualified at 89.20% core coverage and a Windows aggregate timeout.
-  Common boundary coverage and independent Windows shards are in progress.
+  Follow-up `356ebb3` passes the root coverage gate and Windows shards; its only
+  failed CI job is the LangGraph suite, which reached the 60-minute limit at 99%.
+  A `langgraph.streams.messages@1.0.0` candidate streams model answer text with
+  local SQLite/PostgreSQL evidence; hosted qualification remains pending.
   Its existing loop/nesting limits and rejection gates are preserved.
   The first full qualification exposed CI setup, dependency-audit and aggregate
   stream-job allowance gaps; corrections and retained failures are recorded in
