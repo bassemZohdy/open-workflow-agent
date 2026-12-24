@@ -300,7 +300,7 @@ LangGraph. At `5f7b971` the hosted
 also pass. The generated-workflow comparison is local only. No proposed-test or
 schema-constraint row is promoted; S4-03 remains open.
 
-## Data schemas (local development result)
+## Data schemas
 
 `input`, `output` and `export` on tasks, and `input` and `output` on the workflow,
 accept `schema.document` with an inline JSON Schema 2020-12 document (`format` absent,
@@ -331,4 +331,6 @@ they revisit the same value. Core accepts most of these. One validation is limit
 handle.
 
 Local evidence: Node 246/246 passes; the shared-fixture contract passes on ADK and
-LangGraph. No proposed-test or schema-constraint row is promoted; S4-03 remains open.
+LangGraph. At `601381b` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355) passes all 23 jobs, including the
+Node suite in its isolated image and the 198-case comparison. The 120000-pair
+comparison is local only. No proposed-test or schema-constraint row is promoted; S4-03 remains open.

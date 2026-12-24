@@ -93,9 +93,10 @@ The CI aggregate test now expects 172 outcomes. The hosted
 [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
 passes for this set at `5f7b971`. No bridge row is promoted.
 
-## Case set grown to 198 (local, 2026-12-24)
+## Case set grown to 198 (2026-12-24)
 
 Inline data schemas add 26 cases, for 149 success and 49 fault cases; see
-[the S4-03 scope](s4-03-javascript-execution-acceptance.md#data-schemas-local-development-result).
+[the S4-03 scope](s4-03-javascript-execution-acceptance.md#data-schemas).
 The CI aggregate test now expects 198 outcomes. The capture still rejects external
-schema resources. This set has not run on hosted CI, and no bridge row is promoted.
+schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
+passes for this set at `601381b`. No bridge row is promoted.

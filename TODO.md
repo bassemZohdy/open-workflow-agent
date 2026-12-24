@@ -373,7 +373,7 @@ treated as a deferred task or as additional feature completion.
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
   graphs. One hundred ninety-eight shared success/fault fixtures match across
-  ADK, LangGraph Python and Node, locally (the first 172 also hosted at `5f7b971`); the
+  ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
   Node package has 246 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
   remaining runtime variables, calls and full runtime behavior

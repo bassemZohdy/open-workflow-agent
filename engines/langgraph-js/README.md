@@ -30,7 +30,7 @@ which explicitly rejects because catalog calls are outside this component.
 
 The profile rejects expressions outside those slots, the other workflow-state variables
 (`$workflow`, `$runtime`, `$task`, `$event` and similar), external data schemas, schema keywords listed in the
-[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas-local-development-result), `then: end` inside a fork branch, calls, other task types,
+[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, calls, other task types,
 native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and

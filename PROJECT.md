@@ -133,8 +133,8 @@ hosted qualification remain open. See the [operator guide](docs/native-state-bra
 and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
-task and workflow data flow and inline data schemas, with 198 shared success/fault cases. The first 172 pass the
-hosted comparison at `5f7b971`; the 26 schema cases have local evidence only. Public identity, durable services,
+task and workflow data flow and inline data schemas, with 198 shared success/fault cases. All pass the
+hosted comparison at `601381b`. Public identity, durable services,
 calls and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes
 at `5310f5a`. Broader CTK/proposed/schema coverage remains unverified. These
