@@ -372,8 +372,8 @@ treated as a deferred task or as additional feature completion.
   literal set/do/raise, try/catch (literal error filters), non-competing fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, and workflow `input.from` and `output.as` (with `$context`, `$input` and `$output`) through actual native
-  graphs. One hundred seventy-two shared success/fault fixtures match locally across
-  ADK, LangGraph Python and Node (the first 111 also hosted at `ed70e43`); the
+  graphs. One hundred seventy-two shared success/fault fixtures match across
+  ADK, LangGraph Python and Node, locally and hosted at `5f7b971`; the
   Node package has 217 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, data schemas, the
   remaining runtime variables, calls and full runtime behavior

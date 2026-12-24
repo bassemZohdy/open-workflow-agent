@@ -85,9 +85,10 @@ The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflo
 passes for this set at `ed70e43`. No proposed-test or schema-constraint bridge row
 is promoted.
 
-## Case set grown to 172 (local, 2026-12-24)
+## Case set grown to 172 (2026-12-24)
 
 Task and workflow data flow, string data and nested transitions add 61 cases, for 133
-success and 39 fault cases; see [the S4-03 scope](s4-03-javascript-execution-acceptance.md#task-data-flow-local-development-result).
-The CI aggregate test now expects 172 outcomes. The 172-case comparison has not run
-on hosted CI, and no bridge row is promoted.
+success and 39 fault cases; see [the S4-03 scope](s4-03-javascript-execution-acceptance.md#task-data-flow).
+The CI aggregate test now expects 172 outcomes. The hosted
+[exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
+passes for this set at `5f7b971`. No bridge row is promoted.

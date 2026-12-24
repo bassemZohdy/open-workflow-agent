@@ -55,7 +55,15 @@ and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665
 [Security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665339907)
 failed there on two newly published advisories, for pypdf and sqlparse. The fix,
 `0cf9ed8`, passes [Security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665793785).
-No single source has passed all six workflows yet.
+
+Source `5f7b971` is the first to pass all six workflows:
+[CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007) (23 jobs; root 7078 passed at 90.35% coverage, LangGraph
+contracts 3002, ADK contracts 2576),
+[PostgreSQL CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673616366) (19 jobs),
+[Security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673619034),
+[External Sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673621655),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673624054)
+and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673626754).
 
 JavaScript, tool-call and provider metadata chunks, and the remaining T50
 criteria stay open. No full S4-02 or release acceptance is claimed.

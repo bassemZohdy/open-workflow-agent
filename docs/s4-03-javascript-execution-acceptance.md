@@ -235,7 +235,7 @@ on ADK and LangGraph. This is not hosted qualification and promotes no proposed-
 schema-constraint row; S4-03 remains open (calls, durability and public identity are
 still unimplemented).
 
-## Task data flow (local development result)
+## Task data flow
 
 Every supported task type accepts `if`, `input.from`, `output.as` and `export.as`.
 Behavior was probed on actual ADK and LangGraph Python, which agreed on every case,
@@ -295,5 +295,7 @@ Thirteen cases still differ, for known reasons:
 - One reports a different message when two values in the same object both fail.
 
 Local evidence: Node 217/217 passes; the shared-fixture contract passes on ADK and
-LangGraph. This is not hosted qualification and promotes no proposed-test or
-schema-constraint row; S4-03 remains open.
+LangGraph. At `5f7b971` the hosted
+[Node suite and 172-case comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
+also pass. The generated-workflow comparison is local only. No proposed-test or
+schema-constraint row is promoted; S4-03 remains open.

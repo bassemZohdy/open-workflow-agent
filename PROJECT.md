@@ -77,9 +77,8 @@ repeat in that job, and a CI test guards that split. That source is merged into
 the current development branch.
 
 The `langgraph.streams.messages@1.0.0` candidate reports model answer text while
-a completion is running, with split credentials withheld. At `ed70e43` it passes
-hosted CI, PostgreSQL, sandbox, Agent Framework and Docs; Security passes only
-from the later dependency fix `0cf9ed8`. See the
+a completion is running, with split credentials withheld. Source `5f7b971` passes
+all six hosted workflows. See the
 [stream record](docs/s4-02-native-streams-acceptance.md). The
 [2026-11-19 audit record](docs/validation-history/project-status-2026-11-19.md)
 retains both frozen batches, failures, dependency changes and follow-up scope.
@@ -134,8 +133,8 @@ hosted qualification remain open. See the [operator guide](docs/native-state-bra
 and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
-task and workflow data flow, with 172 shared success/fault cases. The first 111 pass the hosted
-comparison at `ed70e43`; the other 61 have local evidence only. Public identity, durable services,
+task and workflow data flow, with 172 shared success/fault cases. All pass the hosted
+comparison at `5f7b971`. Public identity, durable services,
 data schemas and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes
 at `5310f5a`. Broader CTK/proposed/schema coverage remains unverified. These
