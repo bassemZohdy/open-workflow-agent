@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -304,3 +305,15 @@ def test_capture_profile_accepts_every_shared_fixture():
             }
             source = {"document": document, "do": fixture["tasks"], **fixture.get("workflow", {})}
             validate_literal_plan(compile_workflow(source))
+
+
+def test_isolated_javascript_image_contains_every_fixture_its_tests_read():
+    package = ROOT / "engines/langgraph-js"
+    copied = (package / "Dockerfile.tests").read_text(encoding="utf-8")
+    fixtures = {
+        name
+        for path in (package / "test").glob("*.test.ts")
+        for name in re.findall(r"tests/fixtures/[\w.-]+", path.read_text(encoding="utf-8"))
+    }
+    assert "tests/fixtures/javascript-data-schema.json" in fixtures
+    assert sorted(name for name in fixtures if name not in copied) == []
