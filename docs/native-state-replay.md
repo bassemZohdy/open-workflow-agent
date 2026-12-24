@@ -1,6 +1,6 @@
 # Native state replay (opt-in source profile)
 
-The opt-in profile `langgraph.state.replay@1.0.0` replays a completed-task prefix of a
+The opt-in profile `langgraph.state.replay@1.0.0` replays an initializer or a completed-task prefix of a
 workflow's root scope into a **new** invocation with immutable lineage to the source.
 It uses the native checkpoint store, the common execution lease and the common effect
 gate. SQLite is the embedded default; PostgreSQL is optional. This is a source profile,
@@ -24,9 +24,14 @@ refuse its first effect instead. The policy must permit `catalog.call` and
 
 Both `native_state: {}` and `native_state_replay: {}` are explicit opt-ins, and authenticated
 API ingress with original execution authorization is required, exactly as for native state
-views. Replay does not require `native_state_updates`. The block bounds native work
+views. Replay from a checkpoint containing state updates additionally requires
+the state-update backend to verify those retained controls. The block bounds native work
 (`bounds`), the number of concurrently admitting replays (`max_active_replays`, default 2)
 and the number of replays of one source invocation (`max_replays_per_source`, default 8). Default installations and ADK reject workflows that require replay.
+
+A waiting replay target can itself receive an authorized state update when its
+workflow also declares the update profile. The original source lineage and the
+target's own ordered update proofs remain required for continuation and retries.
 
 The workflow declares the profile and its effect policy; infrastructure never decides it:
 
@@ -48,7 +53,9 @@ Grant the action `state.replay` in the execution authorization policy.
 ## Replay a checkpoint
 
 Pick a checkpoint from the original invocation's history (`GET /v1/invocations/{id}/states`,
-an item whose `root_task_visits` lists the tasks completed so far), then:
+an item whose `root_task_visits` lists the tasks completed so far). The retained initializer
+can also be selected to start the new invocation before the first task; its original input
+and authority must pass the same retained-proof checks. Then:
 
 ```http
 POST /v1/invocations/{invocation_id}/state-replays
@@ -79,14 +86,37 @@ replays admit concurrently and at most `max_replays_per_source` replays may exis
 source (`429` beyond either). The per-source limit is enforced inside the reservation
 transaction that every replay serializes on, so concurrent distinct requests cannot
 exceed it; a repeat of an admitted request is never a new admission and is never limited.
-A replay target cannot itself be replayed (`409`, checked before any preflight work).
-The state history of a replay target is also not currently readable through the state
-views, so no reference to one can be obtained.
+A replay or branch target can itself be replayed or branched, up to 64 lineage
+generations. Every generation has a distinct invocation identity and the current
+request must pass its applicable authorization and per-source limits. Missing or
+inconsistent ancestor proofs, cycles and depth overflow fail closed before a new
+target is reserved.
+The original owner can read a replay target's retained state and history through the
+ordinary state views. Those reads verify the retained lineage and fail closed if its
+native proof or authority is unavailable or inconsistent. A reference selected for
+another replay or branch must belong to that target invocation.
 
 ## Not implemented
 
-Branching (data attribution), nested scopes, timing, declared channels and Command/Send workflows, replay from non-root
-checkpoints, time travel and JavaScript parity are not implemented. The profile is
+Completed nested scope occurrences can accompany a root checkpoint, up to 64
+retained scope snapshots. An occurrence may also follow a verified forward
+route that skips tasks; repeated occurrences require consecutive checkpoint
+evidence to establish each occurrence's visits. A child can end its own scope
+with `exit`; a child's workflow-wide `end` remains outside the forward-route profile.
+Declared native channel values are retained at the selected checkpoint, and later
+channel writes continue from those values. Native Command routing is retained for
+contiguous root-task prefixes and verifiable forward routes through `set`, `call`,
+`switch`, completed nested `do` or `for` tasks with forward child routes, and
+non-competing fan-outs without branch-level transitions; routes that may go
+backward are rejected. Bounded, non-competing native Send
+fan-outs may occur before or after the selected root checkpoint. An attested root
+state update may also be retained: its source control proofs remain dependencies
+of the target, and later source updates do not change the selected data. Pending
+writes are never inherited. Partially completed
+nested scopes, timing, replay from non-root checkpoints, time travel and
+JavaScript parity are not implemented in this replay profile.
+Attributed root branching has a separate [opt-in source profile](native-state-branch.md).
+The replay profile is
 qualified on hosted Linux runners at a frozen commit (see the
 [hosted qualification record](validation-history/s4-02-public-replay-hosted-qualification.md),
 including what it found and one unresolved repository-wide coverage gate).

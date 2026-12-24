@@ -1,10 +1,11 @@
 """Private root replay from a later historical checkpoint retains earlier receipts."""
 
 import json
+import os
 from uuid import uuid4
 
 import pytest
-from native_stream_test_support import authority, configuration
+from native_stream_test_support import authority, configuration, enable_lineage
 from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import NativeStateConfig
 from open_workflow_agent.execution_authority import authority_scope
@@ -23,13 +24,24 @@ TASKS = ("first", "second", "third")
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("completed", [1, 2])
+@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
 async def test_replay_from_later_root_checkpoint_reexecutes_only_remaining_tasks(
-    tmp_path, completed
+    tmp_path, completed, backend
 ):
     config = configuration()
     config.observability.native_streams = None
     config.execution_authorization.policy.rules[0].actions.append("state.replay")
-    services = RuntimeServices(config, model=FakeModel(), database_root=tmp_path)
+    enable_lineage(config)
+    if backend == "postgresql":
+        datasource = os.getenv("OWA_TEST_POSTGRES_URL")
+        if not datasource:
+            pytest.skip("PostgreSQL datasource required")
+        config.persistence.datasource = datasource
+    services = RuntimeServices(
+        config, model=FakeModel(), database_root=None if backend == "postgresql" else tmp_path
+    )
+    # This private test calls the native adapter directly, bypassing invoke's namespace setup.
+    services.engine_database_path("langgraph")
     engine = LangGraphWorkflowEngine()
     await engine.initialize(services)
     await engine._timer_dispatcher.stop()
@@ -81,8 +93,9 @@ async def test_replay_from_later_root_checkpoint_reexecutes_only_remaining_tasks
     database = services.engine_database_path("langgraph", create_namespace=False)
     root = LangGraphScopeExecutor(plan, None, parent.invocation_id).checkpoint_config("/do", 1)
     wanted = {f"/do/{index}/{name}": 1 for index, name in enumerate(TASKS[:completed])}
-    async with native.AsyncSqliteSaver.from_conn_string(database) as saver:
-        await prepare_lineage_storage(saver, postgresql=False)
+    saver_type = native.AsyncPostgresSaver if backend == "postgresql" else native.AsyncSqliteSaver
+    async with saver_type.from_conn_string(database) as saver:
+        await prepare_lineage_storage(saver, postgresql=backend == "postgresql")
         checkpoints = [item async for item in saver.alist(root)]
     selected = next(
         item
@@ -98,7 +111,7 @@ async def test_replay_from_later_root_checkpoint_reexecutes_only_remaining_tasks
         "acknowledge_reexecution": True,
     }
     result = await coordinator.run(parent, actor, **options)
-    assert result.status == "completed"
+    assert result.status == "completed", result.error
     assert len(services.model.calls) == len(TASKS) + (len(TASKS) - completed)
     repeated = await coordinator.run(parent, actor, **options)
     assert repeated.status == "completed"

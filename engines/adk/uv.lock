@@ -8,7 +8,14 @@ resolution-markers = [
 ]
 
 [manifest]
-constraints = [{ name = "filelock", specifier = ">=4.3.0,<5" }]
+constraints = [
+    { name = "authlib", specifier = ">=1.9.1,<1.10" },
+    { name = "filelock", specifier = ">=4.3.0,<5" },
+    { name = "joserfc", specifier = ">=1.7.6,<1.8" },
+    { name = "opentelemetry-api", specifier = ">=1.45.2,<1.46" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45.2,<1.46" },
+    { name = "pyasn1", specifier = ">=0.6.5,<0.7" },
+]
 overrides = [
     { name = "opentelemetry-api", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },

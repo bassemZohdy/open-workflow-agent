@@ -21,9 +21,15 @@ from open_workflow_agent.native_extensions import (
     LANGGRAPH_CHANNELS,
     LANGGRAPH_COMMAND,
     LANGGRAPH_SEND,
+    LANGGRAPH_STREAM_CHECKPOINTS,
+    LANGGRAPH_STREAM_CUSTOM,
+    LANGGRAPH_STREAM_DEBUG,
+    LANGGRAPH_STREAM_SUBGRAPHS,
+    LANGGRAPH_STREAM_TASKS,
     LANGGRAPH_STREAMS,
     MAX_NATIVE_SEND_BRANCHES,
 )
+from open_workflow_agent.native_extensions import LANGGRAPH_STATE_BRANCH as STATE_BRANCH_CAPABILITY
 from open_workflow_agent.native_extensions import LANGGRAPH_STATE_REPLAY as STATE_REPLAY_CAPABILITY
 from open_workflow_agent.native_memory_contract import CAPABILITY as MEMORY_CAPABILITY
 from open_workflow_agent.native_memory_contract import (
@@ -44,8 +50,10 @@ from open_workflow_agent.workflow import (
 from . import native as native_module
 from .agent import LangGraphAgentFactory
 from .native import LANGGRAPH_AVAILABLE, NATIVE_SCOPE_STEP_LIMIT, LangGraphFunctionalAdapter
+from .subgraph_scopes import ancestor_references
 
 if TYPE_CHECKING:
+    from .branch_control import LangGraphBranchController
     from .native_memory_catalog import NativeMemoryCatalog
     from .native_state import LangGraphStateReader
     from .replay_control import LangGraphReplayController
@@ -69,6 +77,7 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
         self.state_reader: LangGraphStateReader | None = None
         self.state_controller: LangGraphStateController | None = None
         self.replay_controller: LangGraphReplayController | None = None
+        self.branch_controller: LangGraphBranchController | None = None
 
     async def initialize(self, services: Any) -> None:
         database_path = services.engine_database_path("langgraph", create_namespace=False)
@@ -138,6 +147,16 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                 self.replay_controller = LangGraphReplayController(services, self)
                 await self.replay_controller.open()
                 services.native_replay_controller = self.replay_controller
+            if services.config.native_state_branch is not None:
+                if not self.native.task_nodes_available:
+                    raise ConfigurationError(
+                        "native state branch requires durable native LangGraph"
+                    )
+                from .branch_control import LangGraphBranchController
+
+                self.branch_controller = LangGraphBranchController(services, self)
+                await self.branch_controller.open()
+                services.native_branch_controller = self.branch_controller
             if services.config.native_state is not None:
                 from .native_state import LangGraphStateReader
 
@@ -154,6 +173,9 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
             try:
                 await super().shutdown()
             finally:
+                if self.branch_controller is not None:
+                    await self.branch_controller.close()
+                    self.branch_controller = None
                 if self.state_controller is not None:
                     await self.state_controller.close()
                     self.state_controller = None
@@ -172,6 +194,9 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
         try:
             await super().shutdown()
         finally:
+            if self.branch_controller is not None:
+                await self.branch_controller.close()
+                self.branch_controller = None
             if self.replay_controller is not None:
                 await self.replay_controller.close()
                 self.replay_controller = None
@@ -276,6 +301,150 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
 
     def _verify_workflow_capabilities(self, plan: WorkflowPlan) -> None:
         super()._verify_workflow_capabilities(plan)
+        required = {item.capability_id for item in plan.native_extensions if item.required}
+        if LANGGRAPH_STREAM_TASKS in required and LANGGRAPH_STREAMS not in required:
+            raise UnsupportedWorkflowFeature(
+                "native task observations require the base native stream profile"
+            )
+        if LANGGRAPH_STREAM_DEBUG in required and LANGGRAPH_STREAMS not in required:
+            raise UnsupportedWorkflowFeature(
+                "native debug observations require the base native stream profile"
+            )
+        if LANGGRAPH_STREAM_SUBGRAPHS in required:
+            if LANGGRAPH_STREAMS not in required:
+                raise UnsupportedWorkflowFeature(
+                    "native subgraph observations require the base native stream profile"
+                )
+            allowed = {
+                task.reference + "/do"
+                for scope in plan.scopes
+                for task in scope.tasks
+                if "do" in task.definition and "for" not in task.definition
+            }
+            loop_counts = {
+                task.reference + "/do": len(task.definition["for"]["in"])
+                for scope in plan.scopes
+                for task in scope.tasks
+                if "do" in task.definition
+                and "for" in task.definition
+                and isinstance(task.definition["for"], dict)
+                and isinstance(task.definition["for"].get("in"), list)
+                and len(task.definition["for"]["in"]) <= 32
+                and "while" not in task.definition
+            }
+            loop_scopes = set(loop_counts)
+            allowed |= loop_scopes
+            protected_scopes: set[str] = set()
+            for scope in plan.scopes:
+                for task in scope.tasks:
+                    catch = task.definition.get("catch")
+                    if (
+                        "try" in task.definition
+                        and isinstance(catch, dict)
+                        and "retry" not in catch
+                    ):
+                        protected_scopes.add(task.reference + "/try")
+                        if isinstance(catch.get("do"), list):
+                            protected_scopes.add(task.reference + "/catch/do")
+            allowed |= protected_scopes
+            protected_loops = {
+                task.reference + "/do"
+                for scope in plan.scopes
+                if scope.reference in protected_scopes
+                for task in scope.tasks
+                if task.reference + "/do" in loop_scopes
+            }
+            if any(
+                sum(task.reference + "/do" in protected_loops for task in scope.tasks) > 2
+                for scope in plan.scopes
+                if scope.reference in protected_scopes
+            ):
+                raise UnsupportedWorkflowFeature(
+                    "native subgraph observations allow at most two direct loops per protected body"
+                )
+            if any(
+                scope.reference != "/do" and scope.reference not in allowed for scope in plan.scopes
+            ):
+                raise UnsupportedWorkflowFeature(
+                    "native subgraph observations require direct nested do scopes"
+                )
+            children: dict[str, list[str]] = {}
+            for scope in plan.scopes:
+                if scope.reference not in protected_loops and any(
+                    ancestor in protected_scopes
+                    for ancestor in ancestor_references(scope.reference)
+                ):
+                    raise UnsupportedWorkflowFeature(
+                        "native subgraph observations do not support child scopes "
+                        "inside try or catch"
+                    )
+                parents = [
+                    ancestor
+                    for ancestor in ancestor_references(scope.reference)
+                    if ancestor in loop_scopes
+                ]
+                if parents and scope.reference in protected_loops:
+                    raise UnsupportedWorkflowFeature(
+                        "native subgraph observations do not support alternating protected loops"
+                    )
+                if (
+                    parents
+                    and scope.reference not in loop_scopes
+                    and scope.reference not in protected_scopes
+                ):
+                    raise UnsupportedWorkflowFeature(
+                        "native subgraph observations do not support child scopes inside loops"
+                    )
+                if len(parents) > (3 if scope.reference in protected_scopes else 2):
+                    raise UnsupportedWorkflowFeature(
+                        "native subgraph observations allow at most three nested loops"
+                    )
+                if parents and scope.reference in loop_scopes:
+                    parent = parents[0]
+                    children.setdefault(parent, []).append(scope.reference)
+            weights: dict[str, int] = {}
+            for reference in sorted(loop_scopes, key=len, reverse=True):
+                descendants = children.get(reference, [])
+                weight = loop_counts[reference] * max(
+                    1,
+                    sum(loop_counts[child] for child in descendants),
+                    sum(weights[child] for child in descendants),
+                )
+                if descendants and weight > 64:
+                    raise UnsupportedWorkflowFeature(
+                        "native subgraph nested loops exceed the occurrence limit"
+                    )
+                weights[reference] = weight
+            if any(
+                not any(operation in task.definition for operation in ("set", "call", "wait"))
+                and task.reference + "/do" not in loop_scopes
+                and task.reference + "/try" not in protected_scopes
+                for scope in plan.scopes
+                if scope.reference in loop_scopes
+                for task in scope.tasks
+            ):
+                raise UnsupportedWorkflowFeature(
+                    "native subgraph loop observations require set, call, wait or protected tasks"
+                )
+            if any(
+                not any(
+                    operation in task.definition for operation in ("set", "call", "wait", "raise")
+                )
+                and task.reference + "/do" not in protected_loops
+                for scope in plan.scopes
+                if scope.reference in protected_scopes
+                for task in scope.tasks
+            ):
+                raise UnsupportedWorkflowFeature(
+                    "native subgraph try observations require set, call, wait or raise tasks"
+                )
+        if (
+            LANGGRAPH_STREAM_CHECKPOINTS in required
+            and not {LANGGRAPH_STREAMS, STATE_READ_CAPABILITY} <= required
+        ):
+            raise UnsupportedWorkflowFeature(
+                "native checkpoint observations require base stream and state read profiles"
+            )
         if plan.native_state_updates is not None and self.state_controller is not None:
             self.state_controller.bind(plan)
         if not any(
@@ -331,6 +500,11 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                 raise ConfigurationError("native state replay installation is unavailable")
             self.replay_controller.verify(services.config.native_state_replay)
             extensions += (STATE_REPLAY_CAPABILITY,)
+        if services is not None and services.config.native_state_branch is not None:
+            if self.branch_controller is None:
+                raise ConfigurationError("native state branch installation is unavailable")
+            self.branch_controller.verify(services.config.native_state_branch)
+            extensions += (STATE_BRANCH_CAPABILITY,)
         if services is not None and services.config.observability.native_streams is not None:
             if (
                 services.native_streams is None
@@ -341,7 +515,15 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
             services.native_streams.verify(services.config.observability.native_streams)
             streams = self.native.task_nodes_available
             if streams:
-                extensions += (LANGGRAPH_STREAMS,)
+                extensions += (
+                    LANGGRAPH_STREAMS,
+                    LANGGRAPH_STREAM_TASKS,
+                    LANGGRAPH_STREAM_DEBUG,
+                    LANGGRAPH_STREAM_CUSTOM,
+                    LANGGRAPH_STREAM_SUBGRAPHS,
+                )
+                if STATE_READ_CAPABILITY in extensions:
+                    extensions += (LANGGRAPH_STREAM_CHECKPOINTS,)
         functions = SUPPORTED_FUNCTION_CALLS + (
             tuple(sorted(memory_references(self.native_memory.bindings)))
             if self.native_memory is not None
@@ -508,29 +690,13 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
     def _resume_lineage(self, handle: ExecutionHandle) -> Any:
         """Reconstruct the verifier from durable evidence before native recovery."""
         from open_workflow_agent.config import NativeStateConfig
-        from open_workflow_agent.lineage_registry import LineageRegistry, lineage_identity
 
-        from .native_lineage_inspection import inspect_native_lineage
+        from .native_lineage_inspection import lineage_registry_for_target
 
-        journal = self.services.effect_journal
-        identity = lineage_identity(handle)
-        indexed = journal.connection.execute(
-            "SELECT 1 FROM workflow_effect_invocations WHERE identity=?", (identity.key,)
-        ).fetchone()
-        if indexed is None and journal.get(identity) is None:
-            return None
-        database = self.services.engine_database_path("langgraph", create_namespace=False)
         bounds = NativeStateConfig.model_validate(
             (self.services.config.native_state or NativeStateConfig()).model_dump()
         )
-        registry = LineageRegistry(
-            journal,
-            self.services.invocations,
-            self.services.execution_authorizations,
-            lambda request, digest: inspect_native_lineage(database, request, bounds) == digest,
-        )
-        registry.read(handle)
-        return registry
+        return lineage_registry_for_target(self.services, handle, bounds)
 
     async def _verify_resume_state(self, handle: ExecutionHandle, plan: WorkflowPlan) -> Any:
         if self.state_controller is not None and plan.native_state_updates is not None:

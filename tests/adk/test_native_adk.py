@@ -80,7 +80,19 @@ async def test_native_adk_dynamic_plan_invocation(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("extension", ["langgraph.channels", "langgraph.command", "langgraph.send"])
+@pytest.mark.parametrize(
+    "extension",
+    [
+        "langgraph.channels",
+        "langgraph.command",
+        "langgraph.send",
+        "langgraph.streams.tasks",
+        "langgraph.streams.checkpoints",
+        "langgraph.streams.debug",
+        "langgraph.streams.custom",
+        "langgraph.streams.subgraphs",
+    ],
+)
 async def test_adk_rejects_required_langgraph_channel_extension_before_native_mutation(
     tmp_path, extension
 ):
@@ -116,11 +128,20 @@ async def test_adk_rejects_required_langgraph_channel_extension_before_native_mu
         {"write_phase": {"set": "ready"}},
         {"read_phase": {"set": "${ $owa_native_channels.phase }"}},
     ]
-    if extension in {"langgraph.command", "langgraph.send"}:
+    if extension != "langgraph.channels":
         workflow["document"]["metadata"]["owa"] = {
             "nativeExtensions": [{"name": extension, "version": "1.0.0"}]
         }
         workflow["do"] = [{"never": {"call": "llm:1.0.0@default"}}]
+        if extension == "langgraph.streams.custom":
+            workflow["document"]["metadata"]["owa"]["nativeExtensions"].insert(
+                0, {"name": "langgraph.streams", "version": "1.0.0"}
+            )
+            workflow["document"]["metadata"]["owa"]["nativeExtensionData"] = {
+                "langgraph.streams.custom@1.0.0": {
+                    "events": [{"task": "/do/0", "name": "progress", "data": {"literal": "safe"}}]
+                }
+            }
     plan = compile_workflow(workflow)
     services = RuntimeServices(
         RuntimeConfig(), model=FakeModel({"response": "must-not-run"}), database_root=tmp_path

@@ -117,13 +117,17 @@ async def prepare_native_lineage(
             raise lineage_error("kind_invalid")
         _owner(services, source, authority, kind)
         if _reserved_request is not None:
-            from .native_lineage_reservation import NativeReplayReservations
+            from .native_lineage_reservation import (
+                NativeBranchReservations,
+                NativeReplayReservations,
+            )
 
             if authority is None:
                 raise lineage_error("original_owner_required")
-            recovered, target = NativeReplayReservations(services).recover(
-                source, authority, request_id
+            reservation_type = (
+                NativeReplayReservations if kind == "replay" else NativeBranchReservations
             )
+            recovered, target = reservation_type(services).recover(source, authority, request_id)
             if recovered != _reserved_request or target.invocation_id != target_invocation_id:
                 raise lineage_error("reservation_request_invalid")
         if (
@@ -170,6 +174,11 @@ async def prepare_native_lineage(
             encoded,
         )
         limits = NativeStateConfig.model_validate((bounds or NativeStateConfig()).model_dump())
+        from .native_lineage_inspection import lineage_registry_for_target
+
+        lineage = lineage_registry_for_target(services, source, limits)
+        if lineage is not None:
+            lineage.verify_source_for_new_target(source, target_invocation_id)
         async with (
             asyncio.timeout(limits.timeout_seconds),
             readonly_saver(path, limits) as (saver, postgres),
@@ -193,7 +202,12 @@ async def prepare_native_lineage(
                 raise lineage_error("source_reference_unavailable")
             guarded = _BoundedSaver(saver, limits, postgres, selected={thread: key})
             driver = _InspectionDriver(
-                plan, guarded, source.invocation_id, effect_journal=services.effect_journal
+                plan,
+                guarded,
+                source.invocation_id,
+                effect_journal=services.effect_journal,
+                lineage_registry=lineage,
+                lineage_target=source if lineage is not None else None,
             )
             original_input = services.invocations.read_input(source)
             input_json = _json_identity(original_input)
@@ -253,7 +267,12 @@ async def prepare_native_lineage(
                 if fresh_plan.fingerprint != plan.fingerprint:
                     raise lineage_error("source_definition_changed")
                 fresh = _InspectionDriver(
-                    plan, guarded, source.invocation_id, effect_journal=services.effect_journal
+                    plan,
+                    guarded,
+                    source.invocation_id,
+                    effect_journal=services.effect_journal,
+                    lineage_registry=lineage,
+                    lineage_target=source if lineage is not None else None,
                 )
                 fresh._expected_input_json = input_json
                 observed = {}
@@ -277,6 +296,28 @@ async def prepare_native_lineage(
                     raise lineage_error("attribution_unvisited")
                 node = _node_name(task)
             ordered = tuple(sorted(snapshots, key=lambda item: (item.reference, item.occurrence)))
+            if _reserved_request is not None and basis_digest(input_json, ordered) != (
+                _reserved_request.source_basis_digest
+            ):
+                # A subsequent source update can append pending writes to the
+                # previously selected updated checkpoint. The fork deliberately
+                # excludes pending writes; allow only their appearance on that
+                # root, and only when every other pinned byte still matches.
+                root = ordered[0]
+                metadata = json.loads(root.metadata_json)
+                bindings = json.loads(json.loads(root.native_json)["receipt_bindings"])
+                if (
+                    (root.reference, root.occurrence) == ("/do", 1)
+                    and bindings.get("version") in {3, 5}
+                    and metadata.get("has_pending_writes") is True
+                ):
+                    metadata["has_pending_writes"] = False
+                    candidate = (
+                        replace(root, metadata_json=_json_identity(metadata)),
+                        *ordered[1:],
+                    )
+                    if basis_digest(input_json, candidate) == _reserved_request.source_basis_digest:
+                        ordered = candidate
             if (
                 len(input_json.encode())
                 + sum(
@@ -296,7 +337,7 @@ async def prepare_native_lineage(
                 raise lineage_error("new_business_identity_required")
             completed = replace(request, source_basis_digest=basis_digest(input_json, ordered))
             if _reserved_request is not None:
-                recovered, target = NativeReplayReservations(services).recover(
+                recovered, target = reservation_type(services).recover(
                     source, authority, request_id
                 )
                 if recovered != completed or target.invocation_id != target_invocation_id:

@@ -30,6 +30,19 @@ def state_reference(invocation_id: str, fingerprint: str, checkpoint_id: str) ->
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+class _VerifiedLineageView:
+    """Reuse one proof only within the synchronous, read-only projection phase."""
+
+    def __init__(self, registry: Any, handle: ExecutionHandle) -> None:
+        self._handle = handle
+        self._proof = registry.read(handle)
+
+    def read(self, handle: ExecutionHandle) -> Any:
+        if handle != self._handle:
+            raise ValueError("lineage projection target changed")
+        return self._proof
+
+
 class LangGraphStateReader:
     def __init__(self, services: RuntimeServices) -> None:
         if services.config.native_state is None:
@@ -140,9 +153,25 @@ class LangGraphStateReader:
             async with self.services.recovery_definitions.inspection_profile(handle) as verified:
                 if verified.fingerprint != plan.fingerprint:
                     raise ValueError("native state definition changed during its read")
+                from .native_lineage_inspection import lineage_registry_for_target
+
+                lineage = lineage_registry_for_target(
+                    self.services, handle, bounds, available_bytes=budget
+                )
+                verified_lineage = (
+                    _VerifiedLineageView(lineage, handle) if lineage is not None else None
+                )
                 items = [
                     self._project(
-                        handle, plan, saver, checkpoint, thread, key, parent, expected_input
+                        handle,
+                        plan,
+                        saver,
+                        checkpoint,
+                        thread,
+                        key,
+                        parent,
+                        expected_input,
+                        verified_lineage,
                     )
                     for checkpoint, key, parent in checkpoints
                 ]
@@ -174,6 +203,7 @@ class LangGraphStateReader:
         key: str,
         parent: str | None,
         expected_input: Any,
+        lineage: Any,
     ) -> dict[str, Any]:
         native_config = checkpoint.config["configurable"]
         if (
@@ -200,6 +230,8 @@ class LangGraphStateReader:
             saver,
             handle.invocation_id,
             effect_journal=self.services.effect_journal,
+            lineage_registry=lineage,
+            lineage_target=handle if lineage is not None else None,
         )
         driver._expected_input_json = _json_identity(expected_input)
         native = checkpoint.checkpoint["channel_values"]
