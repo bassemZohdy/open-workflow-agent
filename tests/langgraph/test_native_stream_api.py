@@ -2601,7 +2601,10 @@ async def test_owner_stream_is_bounded_mode_filtered_and_has_explicit_replay_gap
         assert '"reason":"event_limit"' in selected.text
         small = await client.get(path, params={"max_bytes": 256})
         assert not frames(small) and '"reason":"byte_limit"' in small.text
-        assert (await client.get(path, params={"mode": "messages"})).status_code == 422
+        # A supported mode which this workflow did not declare has no observations.
+        undeclared = await client.get(path, params={"mode": "messages"})
+        assert undeclared.status_code == 200 and not frames(undeclared)
+        assert (await client.get(path, params={"mode": "tools"})).status_code == 422
     assert len(services.model.calls) == 1
     assert not services.native_streams._consumers
 
