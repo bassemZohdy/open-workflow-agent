@@ -196,5 +196,57 @@
     "id": "for-non-array-catch-filter-other-status",
     "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"status": 500}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
     "expected": {"code": "workflow_semantic_error", "message": "for.in must evaluate to an array", "details": {"instance": "/do/0/g/try/0/l"}}
+  },
+  {
+    "id": "schema-fault-task-input",
+    "tasks": [{"t": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "set": {"n": 1}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task t input schema validation failed at root", "details": {"path": "root", "validator": "required", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-task-output",
+    "tasks": [{"t": {"set": {"n": [1, "x"]}, "output": {"schema": {"document": {"properties": {"n": {"items": {"type": "integer"}}}}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at n/1", "details": {"path": "n/1", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-task-export",
+    "tasks": [{"t": {"set": {"n": 1}, "export": {"as": "${ . }", "schema": {"document": {"properties": {"n": false}}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task export schema validation failed at root", "details": {"path": "root", "validator": "None", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-first-by-path",
+    "tasks": [{"t": {"set": {"z": "", "m": ["x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x"], "a": 1}, "output": {"schema": {"document": {"properties": {"z": {"minLength": 1}, "m": {"items": {"type": "integer"}}}, "minProperties": 4, "maxProperties": 2}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at root", "details": {"path": "root", "validator": "maxProperties", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-path-order-is-textual",
+    "tasks": [{"t": {"set": {"n": [1, 1, "x", 1, 1, 1, 1, 1, 1, 1, "x"]}, "output": {"schema": {"document": {"properties": {"n": {"items": {"type": "integer"}}}}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at n/10", "details": {"path": "n/10", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-keywords-sorted-at-one-path",
+    "tasks": [{"t": {"set": {"n": 1}, "output": {"schema": {"document": {"type": "array", "allOf": [{"required": ["q"]}], "const": 2}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at root", "details": {"path": "root", "validator": "required", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-any-of-is-one-violation",
+    "tasks": [{"t": {"set": {"n": 1}, "output": {"schema": {"document": {"properties": {"n": {"anyOf": [{"type": "string"}, {"minimum": 2}]}}}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at n", "details": {"path": "n", "validator": "anyOf", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-contains-limits",
+    "tasks": [{"t": {"set": {"n": [1, 1, 1]}, "output": {"schema": {"document": {"properties": {"n": {"contains": {"const": 1}, "maxContains": 2}}}}}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "task output schema validation failed at n", "details": {"path": "n", "validator": "maxContains", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "schema-fault-workflow-input",
+    "workflow": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}},
+    "tasks": [{"t": {"set": {"n": 1}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "workflow input schema validation failed at root", "details": {"path": "root", "validator": "required", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400}}
+  },
+  {
+    "id": "schema-fault-workflow-output",
+    "workflow": {"output": {"schema": {"document": {"properties": {"n": {"type": "string"}}}}}},
+    "tasks": [{"t": {"set": {"n": 1}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "workflow output schema validation failed at n", "details": {"path": "n", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400}}
   }
 ]

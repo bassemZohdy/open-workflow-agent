@@ -13,7 +13,7 @@ export class ExpressionFailure extends Error {
   }
 }
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Jq = Awaited<ReturnType<typeof loadJq>>;
 export type Variables = Readonly<Record<string, Json>>;
 

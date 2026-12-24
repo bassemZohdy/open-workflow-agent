@@ -266,7 +266,7 @@ bindings, `output.as` adds `$input`, and `export.as` adds `$output`. Anything el
 `expression_error` at that slot. Loop and `catch.as` names that core reserves are now
 rejected with core's error.
 
-Two profile limits are deliberate. Data schemas are rejected, not ignored. `then: end`
+One profile limit is deliberate. `then: end`
 anywhere inside a `fork` branch is rejected, because which branch ends the workflow
 first depends on timing; both Python engines accept it. Variables such as `$workflow`
 and `$task` also remain rejected.
@@ -299,3 +299,36 @@ LangGraph. At `5f7b971` the hosted
 [Node suite and 172-case comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
 also pass. The generated-workflow comparison is local only. No proposed-test or
 schema-constraint row is promoted; S4-03 remains open.
+
+## Data schemas (local development result)
+
+`input`, `output` and `export` on tasks, and `input` and `output` on the workflow,
+accept `schema.document` with an inline JSON Schema 2020-12 document (`format` absent,
+`json` or `json:2020-12`). A further 26 shared fixtures (16 success, 10 fault; 198 in
+total) are consumed identically by Node, ADK and LangGraph.
+
+- `input` checks the data before `from`; `output` and `export` check the result of `as`.
+  An `export` schema without `as` checks the current context. A skipped task checks
+  nothing.
+- A violation is a catchable `workflow_semantic_error` with `type`, `status` 400, `path`
+  and `validator`. A workflow-level violation has no `instance`.
+- Only the first violation is reported: the first by data path compared as text, then by
+  keyword name. `format` is an annotation and is not enforced, as in core.
+- A child schema that is literally `false` reports its parent's path and the validator
+  `None`. This is observed core behavior, and Node reproduces it.
+
+The component has its own small validator, because the bundled one enforces `format` and
+does not report the same violation. It was compared with core on 120000 generated
+schema and value pairs with no difference; 206 of them are committed in
+`tests/fixtures/javascript-data-schema.json` and checked against both core and Node.
+
+Rejected before execution: external resources and references, other dialects, unknown
+keywords, `pattern`, `patternProperties` and `propertyNames` (results can differ between
+the runtimes), `unevaluatedItems`, `unevaluatedProperties`, `contentSchema`, `$id`,
+`$anchor`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
+they revisit the same value. Core accepts most of these. One validation is limited to
+100000 evaluations; exceeding that is a `workflow_execution_error` that `catch` does not
+handle.
+
+Local evidence: Node 246/246 passes; the shared-fixture contract passes on ADK and
+LangGraph. No proposed-test or schema-constraint row is promoted; S4-03 remains open.

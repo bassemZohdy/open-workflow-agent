@@ -1002,5 +1002,102 @@
     "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"title": "workflow_semantic_error", "detail": "for.in must evaluate to an array"}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
     "input": {},
     "expected": {"caught": true}
+  },
+  {
+    "id": "schema-valid-everywhere",
+    "workflow": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "output": {"schema": {"document": {"required": ["c"]}}}},
+    "tasks": [{"t": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}, "format": "json"}}, "set": {"n": 1}, "output": {"schema": {"document": {"required": ["n"]}, "format": "json:2020-12"}}, "export": {"as": "${ .n }", "schema": {"document": {"const": 1}}}}}, {"r": {"set": {"c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": 1}
+  },
+  {
+    "id": "schema-input-checks-raw-data-before-from",
+    "tasks": [{"t": {"input": {"from": "${ .a }", "schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "set": {"d": "${ . }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"d": 1}
+  },
+  {
+    "id": "schema-output-checks-transformed-data",
+    "tasks": [{"t": {"set": {"n": 1}, "output": {"as": "${ .n }", "schema": {"document": {"type": "integer"}}}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": 1
+  },
+  {
+    "id": "schema-skipped-task-checks-nothing",
+    "tasks": [{"t": {"if": "${ false }", "input": {"schema": {"document": false}}, "set": {"n": 1}, "output": {"schema": {"document": false}}, "export": {"schema": {"document": false}}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"a": 1, "b": 2}
+  },
+  {
+    "id": "schema-format-and-title-are-annotations",
+    "tasks": [{"t": {"input": {"schema": {"document": {"title": "t", "properties": {"a": {"format": "email"}}}}}, "set": {"n": 1}}}],
+    "input": {"a": "not-mail"},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-integer-valued-number-is-an-integer",
+    "tasks": [{"t": {"input": {"schema": {"document": {"properties": {"a": {"type": "integer"}}}}}, "set": {"n": 1}}}],
+    "input": {"a": 1.0},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-length-counts-code-points",
+    "tasks": [{"t": {"input": {"schema": {"document": {"properties": {"a": {"maxLength": 2}}}}}, "set": {"n": 1}}}],
+    "input": {"a": "\ud835\udcb3\u00e9"},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-recursive-local-reference",
+    "tasks": [{"t": {"input": {"schema": {"document": {"$defs": {"n": {"type": "object", "properties": {"next": {"$ref": "#/$defs/n"}}, "additionalProperties": false}}, "$ref": "#/$defs/n"}}}, "set": {"n": 1}}}],
+    "input": {"next": {"next": {}}},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-ref-text-inside-const-is-data",
+    "tasks": [{"t": {"input": {"schema": {"document": {"const": {"$ref": "https://e.test/x"}}}}, "set": {"n": 1}}}],
+    "input": {"$ref": "https://e.test/x"},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-input-failure-is-caught",
+    "tasks": [{"g": {"try": [{"t": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "set": {"n": 1}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": "x"},
+    "expected": {"c": {"a": "x"}, "d": {"a": "x"}}
+  },
+  {
+    "id": "schema-catch-filter-by-type",
+    "tasks": [{"g": {"try": [{"t": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "set": {"n": 1}}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": "x"},
+    "expected": {"c": {"a": "x"}, "d": {"a": "x"}}
+  },
+  {
+    "id": "schema-catch-filter-by-title-and-detail",
+    "tasks": [{"g": {"try": [{"t": {"input": {"schema": {"document": {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer"}}}}}, "set": {"n": 1}}}], "catch": {"errors": {"with": {"title": "workflow_semantic_error", "detail": "task t input schema validation failed at a"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": "x"},
+    "expected": {"c": {"a": "x"}, "d": {"a": "x"}}
+  },
+  {
+    "id": "schema-output-failure-keeps-context",
+    "tasks": [{"g": {"try": [{"t": {"set": {"n": 1}, "output": {"schema": {"document": false}}, "export": {"as": "E"}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"a": 1, "b": 2}, "d": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "schema-export-failure-keeps-context",
+    "tasks": [{"g": {"try": [{"t": {"set": {"n": 1}, "export": {"as": "E", "schema": {"document": {"type": "object"}}}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"a": 1, "b": 2}, "d": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "schema-export-without-as-checks-context",
+    "tasks": [{"t": {"set": {"n": 1}, "export": {"schema": {"document": {"required": ["a"]}}}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "schema-nested-and-loop-tasks",
+    "tasks": [{"l": {"for": {"in": "${ [1,2] }"}, "do": [{"b": {"input": {"from": "${ $item }"}, "set": {"i": "${ . }"}, "output": {"schema": {"document": {"properties": {"i": {"maximum": 2}}}}}}}]}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"i": 2}
   }
 ]

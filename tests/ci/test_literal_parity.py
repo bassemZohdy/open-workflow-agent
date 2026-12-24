@@ -6,6 +6,7 @@ import copy
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -82,9 +83,6 @@ def test_shared_outcome_job_requires_actual_all_three_source_matched_producers()
         {"wait": {"seconds": 1}},
         {"emit": {"event": {"with": {"source": "https://example.test", "type": "x"}}}},
         {"raise": {"error": {"status": 400, "type": "https://e.test/a", "title": "${ env }"}}},
-        {"set": {"ok": True}, "input": {"schema": {"document": {"type": "object"}}}},
-        {"set": {"ok": True}, "output": {"as": "${ . }", "schema": {"document": True}}},
-        {"set": {"ok": True}, "export": {"schema": {"document": True}}},
     ],
 )
 def test_capture_admission_rejects_fixture_operations_that_could_leave_literal_profile(body):
@@ -120,7 +118,7 @@ def reports():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 172 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 198 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]
@@ -261,8 +259,6 @@ def test_capture_admission_accepts_the_sandboxed_control_flow_profile(body):
 @pytest.mark.parametrize(
     "extra",
     [
-        {"input": {"schema": {"document": True}}},
-        {"output": {"as": "${ . }", "schema": {"document": True}}},
         {"evaluate": {"mode": "loose"}},
         {"timeout": {"after": {"seconds": 1}}},
     ],
@@ -272,6 +268,25 @@ def test_capture_admission_rejects_workflow_fields_outside_the_literal_profile(e
 
     document = {"dsl": "1.0.3", "namespace": "tests", "name": "capture", "version": "1.0.0"}
     plan = compile_workflow({"document": document, "do": [{"a": {"set": {"n": 1}}}], **extra})
+    with pytest.raises(ParityError):
+        validate_literal_plan(plan)
+
+
+@pytest.mark.parametrize("section", ["input", "output", "export"])
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        {"schema": {"resource": {"endpoint": "https://example.test/schema"}}},
+        {"schema": {"document": True, "resource": {"endpoint": "https://example.test/schema"}}},
+        {"schema": {"document": True}, "other": 1},
+    ],
+)
+def test_capture_admission_rejects_external_data_schemas(section, declaration):
+    # Ordinary compilation already rejects these, so the capture guard is checked alone.
+    task = SimpleNamespace(kind="set", definition={"set": {"n": 1}, section: declaration})
+    plan = SimpleNamespace(
+        source={"document": {}, "do": []}, scopes=[SimpleNamespace(tasks=[task])]
+    )
     with pytest.raises(ParityError):
         validate_literal_plan(plan)
 

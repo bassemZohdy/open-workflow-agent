@@ -225,7 +225,7 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
         return true;
       });
     }
-    for (const extras of [{ input: { schema: { document: true } } }, { output: { as: "${ . }", schema: { document: true } } }]) {
+    for (const extras of [{ input: { schema: { document: "text" } } }, { output: { as: "${ . }", schema: { format: "xsd", document: {} } } }]) {
       await assert.rejects(executeLiteralWorkflow(workflow(body, extras), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");
@@ -260,6 +260,71 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
+});
+
+test("data-schema admission mirrors core and rejects keywords it cannot reproduce", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
+  Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
+  const at = "/do/0/t/output/schema";
+  const run = (document: unknown) => executeLiteralWorkflow(workflow([{ t: { set: { n: 1 }, output: { schema: { document } } } }]), {});
+  try {
+    // Codes, messages and references are the ones core's compile_workflow raises.
+    for (const document of [
+      { type: "objekt" }, { type: [] }, { properties: { a: { minimum: "1" } } }, { anyOf: [] }, { required: ["a", "a"] },
+      { minLength: -1 }, { multipleOf: 0 }, { items: [{}] }, { title: 1 }, { pattern: "a", type: "objekt" },
+    ]) {
+      await assert.rejects(run(document), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.deepEqual(error.asDict(), { code: "workflow_semantic_error", message: "invalid inline data schema", details: { reference: at } });
+        return true;
+      });
+    }
+    for (const [document, path] of [
+      [{ properties: { "a/b": { $ref: "#/$defs/x" } } }, "/properties/a~1b/$ref"],
+      [{ $ref: "#/title", title: "x" }, "/$ref"],
+      [{ $ref: "#x" }, "/$ref"],
+    ] as const) {
+      await assert.rejects(run(document), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.deepEqual(error.asDict(), {
+          code: "workflow_semantic_error", message: "unresolved or invalid inline schema reference", details: { reference: `${at}/document${path}` },
+        });
+        return true;
+      });
+    }
+    for (const [document, path] of [
+      [{ $ref: "https://example.test/x" }, "/$ref"],
+      [{ $schema: "http://json-schema.org/draft-07/schema#" }, "/$schema"],
+      [{ properties: { a: { pattern: "^a" } } }, "/properties/a/pattern"],
+      [{ patternProperties: { a: true } }, "/patternProperties"], [{ propertyNames: true }, "/propertyNames"],
+      [{ unevaluatedProperties: false }, "/unevaluatedProperties"], [{ $id: "https://example.test/x" }, "/$id"],
+      [{ $dynamicRef: "#" }, "/$dynamicRef"], [{ "x-vendor": 1 }, "/x-vendor"],
+      // These never finish: each reference looks at the same value again.
+      [{ $ref: "#" }, ""], [{ $defs: { a: { allOf: [{ $ref: "#/$defs/b" }] }, b: { not: { $ref: "#/$defs/a" } } } }, ""],
+    ] as const) {
+      await assert.rejects(run(document), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.equal(error.code, "unsupported_workflow_feature");
+        assert.equal(error.reference, `${at}/document${path}`);
+        return true;
+      });
+    }
+  } finally {
+    Object.defineProperty(StateGraph.prototype, "compile", descriptor);
+  }
+});
+
+test("data-schema evaluation is bounded and is not a catchable validation error", async () => {
+  // Each level evaluates the next twice, so this small schema needs 2^20 evaluations.
+  const $defs: Record<string, unknown> = { d20: true };
+  for (let level = 0; level < 20; level++) $defs[`d${level}`] = { allOf: [{ $ref: `#/$defs/d${level + 1}` }, { $ref: `#/$defs/d${level + 1}` }] };
+  const task = { set: { n: 1 }, output: { schema: { document: { $defs, $ref: "#/$defs/d0" } } } };
+  await assert.rejects(executeLiteralWorkflow(workflow([{ g: { try: [{ t: task }], catch: { do: [{ h: { set: { caught: true } } }] } } }]), {}), (error: unknown) => {
+    assert.ok(error instanceof WorkflowExecutionError);
+    assert.equal(error.code, "workflow_execution_error");
+    assert.equal(error.message, "data schema evaluation limit exceeded");
+    return true;
+  });
 });
 
 test("expressions evaluate values only, keys stay literal, and local jq bindings work", async () => {
@@ -360,9 +425,9 @@ test("unsupported late tasks reject before constructing a native graph", async (
     for (const tasks of [
       [{ first: { set: { ok: true } } }, { unsupported: { call: "agent:1.0.0@default" } }],
       [{ expression: { raise: { error: { status: 400, type: "https://errors.test/a", title: "${ .secret }" } } } }],
-      [{ output: { set: { ok: true }, output: { schema: { document: { type: "object" } } } } }],
-      [{ input: { set: { ok: true }, input: { schema: { document: true }, from: "${ . }" } } }],
-      [{ exported: { set: { ok: true }, export: { schema: { document: true } } } }],
+      [{ output: { set: { ok: true }, output: { schema: { resource: { endpoint: "https://example.test/schema" } } } } }],
+      [{ input: { set: { ok: true }, input: { schema: { format: "avro", document: {} } } } }],
+      [{ exported: { set: { ok: true }, export: { schema: { document: "text" } } } }],
       [{ timeout: { set: { ok: true }, timeout: { after: { seconds: 1 } } } }],
     ]) {
       await assert.rejects(executeLiteralWorkflow(workflow(tasks), {}), (error: unknown) => {

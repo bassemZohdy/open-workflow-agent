@@ -12,8 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.
 - The experimental JavaScript engine component runs task `if`, `input.from`,
-  `output.as` and `export.as`, and workflow-level `input.from` and `output.as`,
-  matching both Python engines on shared fixtures.
+  `output.as` and `export.as`, workflow-level `input.from` and `output.as`, and inline
+  JSON Schema 2020-12 data schemas, matching both Python engines on shared fixtures.
 
 ### Security
 

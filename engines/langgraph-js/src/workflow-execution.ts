@@ -1,14 +1,17 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 
-import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Variables } from "./expressions.js";
+import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
+import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Json, type Variables } from "./expressions.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
 /** Loop bindings visible to a scope, and whether it runs inside a concurrent branch. */
 type Scope = Readonly<{ bindings: readonly string[]; branch: boolean }>;
 /** Task-level data flow. `$context` changes only through `exported`. */
-type DataFlow = Readonly<{ condition?: Json; from?: Json; as?: Json; exported?: Json }>;
+type DataFlow = Readonly<{
+  condition?: Json; from?: Json; as?: Json; exported?: Json;
+  inputSchema?: Json; outputSchema?: Json; exportSchema?: Json;
+}>;
 /** Data and context of the last task that completed directly in a scope. */
 type Progress = { data: Json; context: Json };
 type Task = Readonly<{
@@ -164,6 +167,7 @@ function admitSlotExpressions(value: Json, reference: string, names: readonly st
   }
 }
 
+const VALIDATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/validation";
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
 
 function evaluateSlot(task: Pick<Task, "reference">, data: Json, value: Json, variables: Variables): Json {
@@ -215,8 +219,7 @@ function compileDataSlot(
 ): Json | undefined {
   const declaration = body[section];
   if (declaration === undefined) return undefined;
-  // A schema would change which values are accepted, so it is not ignored here.
-  if (!object(declaration) || Object.keys(declaration).some((field) => field !== key)) reject(`${reference}/${section}`);
+  if (!object(declaration) || Object.keys(declaration).some((field) => field !== key && field !== "schema")) reject(`${reference}/${section}`);
   if (declaration[key] === undefined) return undefined;
   const at = `${reference}/${section}/${key}`;
   const value = bounded(declaration[key], at);
@@ -224,11 +227,56 @@ function compileDataSlot(
   return value;
 }
 
+/** Only inline JSON Schema 2020-12 documents are admitted; external resources are never fetched. */
+function compileDataSchema(body: Record<string, unknown>, section: string, reference: string): Json | undefined {
+  const declaration = body[section];
+  if (!object(declaration) || declaration.schema === undefined) return undefined;
+  const at = `${reference}/${section}/schema`;
+  const schema = declaration.schema;
+  if (!object(schema)) reject(at);
+  if (schema.format !== undefined && schema.format !== "json" && schema.format !== "json:2020-12") reject(`${at}/format`);
+  if (schema.resource !== undefined) reject(`${at}/resource`);
+  if (typeof schema.document !== "boolean" && !object(schema.document)) reject(`${at}/document`);
+  const document = bounded(schema.document, `${at}/document`);
+  try {
+    admitDataSchema(document);
+  } catch (error) {
+    if (!(error instanceof DataSchemaError)) throw error;
+    if (error.reason === "invalid") throw new WorkflowExecutionError("workflow_semantic_error", "invalid inline data schema", at);
+    if (error.reason === "reference") {
+      throw new WorkflowExecutionError("workflow_semantic_error", "unresolved or invalid inline schema reference", `${at}/document${error.path}`);
+    }
+    reject(`${at}/document${error.path}`);
+  }
+  return document;
+}
+
+/** A violation is catchable; without a task `reference` it belongs to the workflow and has no instance. */
+function enforceSchema(schema: Json | undefined, value: Json, label: string, reference: string): void {
+  if (schema === undefined) return;
+  let violation;
+  try {
+    violation = firstViolation(schema, value);
+  } catch (error) {
+    if (!(error instanceof DataSchemaError)) throw error;
+    throw new WorkflowExecutionError("workflow_execution_error", "data schema evaluation limit exceeded", reference);
+  }
+  if (violation === undefined) return;
+  const message = `${label} schema validation failed at ${violation.path}`;
+  throw new WorkflowExecutionError(
+    "workflow_semantic_error", message, reference, { ...violation, type: VALIDATION_ERROR_TYPE, status: 400 },
+    { type: VALIDATION_ERROR_TYPE, status: 400, title: "workflow_semantic_error", detail: message },
+  );
+}
+
 /** `if` and `input.from` run before `$input` exists; only `export.as` also sees `$output`. */
 function compileDataFlow(body: Record<string, unknown>, reference: string, outer: readonly string[]): DataFlow {
   const from = compileDataSlot(body, "input", "from", reference, outer);
   const as = compileDataSlot(body, "output", "as", reference, [...outer, "input"]);
   const exported = compileDataSlot(body, "export", "as", reference, [...outer, "input", "output"]);
+  const inputSchema = compileDataSchema(body, "input", reference);
+  const outputSchema = compileDataSchema(body, "output", reference);
+  const exportSchema = compileDataSchema(body, "export", reference);
   let condition: Json | undefined;
   if (body.if !== undefined) {
     if (typeof body.if !== "string") reject(`${reference}/if`);
@@ -238,6 +286,8 @@ function compileDataFlow(body: Record<string, unknown>, reference: string, outer
   return {
     ...(condition === undefined ? {} : { condition }), ...(from === undefined ? {} : { from }),
     ...(as === undefined ? {} : { as }), ...(exported === undefined ? {} : { exported }),
+    ...(inputSchema === undefined ? {} : { inputSchema }), ...(outputSchema === undefined ? {} : { outputSchema }),
+    ...(exportSchema === undefined ? {} : { exportSchema }),
   };
 }
 
@@ -415,6 +465,7 @@ async function runScope(
         // A skipped task keeps its data and context but still follows its own transition.
         return settle({ data: state.data, context: state.context, ended: false }, task.next, task.endsWorkflow);
       }
+      enforceSchema(task.flow.inputSchema, state.data, `task ${task.name} input`, task.reference);
       const data = task.flow.from === undefined ? structuredClone(state.data) : evaluateSlot(task, state.data, task.flow.from, outer);
       const vars: Variables = { ...outer, input: data };
       if (task.problem !== undefined) {
@@ -450,7 +501,7 @@ async function runScope(
         const source = evaluateSlot(task, data, loop.source, vars);
         if (!Array.isArray(source)) {
           throw new WorkflowExecutionError("workflow_semantic_error", "for.in must evaluate to an array", task.reference, {}, {
-            type: "https://serverlessworkflow.io/spec/1.0.0/errors/validation", status: 400,
+            type: VALIDATION_ERROR_TYPE, status: 400,
             title: "workflow_semantic_error", detail: "for.in must evaluate to an array",
           });
         }
@@ -475,7 +526,9 @@ async function runScope(
       }
       const after: Variables = { ...vars, context: result.context };
       const output = task.flow.as === undefined ? result.data : evaluateSlot(task, result.data, task.flow.as, after);
+      enforceSchema(task.flow.outputSchema, output, "task output", task.reference);
       const context = task.flow.exported === undefined ? result.context : evaluateSlot(task, output, task.flow.exported, { ...after, output });
+      enforceSchema(task.flow.exportSchema, context, "task export", task.reference);
       return settle({ data: output, context, ended: result.ended }, next, endsWorkflow);
     });
     builder.addConditionalEdges(task.key, (state) => state.next,
@@ -497,7 +550,7 @@ export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", catalogCalls: false, nativeExtensions: [],
+    expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false, nativeExtensions: [],
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -517,14 +570,18 @@ export async function executeLiteralWorkflow(
   if (owa?.nativeExtensions !== undefined || owa?.nativeExtensionData !== undefined) reject("/document/metadata/owa");
   const from = compileDataSlot(definition, "input", "from", "", []);
   const as = compileDataSlot(definition, "output", "as", "", ["context"]);
+  const inputSchema = compileDataSchema(definition, "input", "");
+  const outputSchema = compileDataSchema(definition, "output", "");
   const tasks = compileScope(definition.do, "/do", { tasks: 0 });
   const selectedInput = bounded(input, "/input");
   try {
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
+    enforceSchema(inputSchema, selectedInput, "workflow input", "");
     const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
     const result = await runScope(tasks, start, start, { steps: 0 });
     const output = as === undefined ? structuredClone(result.data)
       : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
+    enforceSchema(outputSchema, output, "workflow output", "");
     return { status: "completed", output };
   } catch (error) {
     if (error instanceof WorkflowExecutionError) throw error;
