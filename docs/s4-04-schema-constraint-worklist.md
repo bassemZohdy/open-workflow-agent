@@ -1,13 +1,15 @@
 # S4-04 schema-constraint mapping worklist
 
-Updated 2026-11-01. This is planning input for S4-04, not evidence or a
+Updated 2026-12-24. This is planning input for S4-04, not evidence or a
 conformance claim. The table below describes the original extraction of 774 rows in
 [the coverage bridge](../resources/compatibility/coverage-bridge.json). Since it was
-written, 658 rows are executed in isolation with Python only (82 `required`, see
-[its run record](validation-history/s4-04-schema-required-constraints.md); 576 closed-object,
-additionalProperties, default, enum, const, bound, type, pattern, composition and `$ref` rows, see
-[the value run record](validation-history/s4-04-schema-value-constraints.md)); the
-other 116 remain `unmapped` and none is verified.
+written, 741 rows are executed with Python only: 82 `required` rows
+([run record](validation-history/s4-04-schema-required-constraints.md)), 572 value,
+composition and `$ref` rows
+([run record](validation-history/s4-04-schema-value-constraints.md)) and 87 rows that a
+sibling keyword had masked
+([run record](validation-history/s4-04-schema-masked-constraints.md)). The other 33
+remain `unmapped` with a specific reason, and none is verified.
 
 The composition (`oneOf`, `anyOf`, `allOf`, `not`) and `$ref` rows executed so
 far prove only that the keyword is operative; the fuller per-branch proofs in the

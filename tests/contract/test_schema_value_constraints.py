@@ -10,7 +10,16 @@ any multi-runtime proposed test, and no row is verified.
 import re
 
 import pytest
-from schema_constraint_support import BRIDGE, enclosing, gen, valid, without
+from schema_constraint_support import (
+    BRIDGE,
+    MASKED_SELECTOR,
+    SNAPSHOT_DIFFERS,
+    declares_row_value,
+    enclosing,
+    gen,
+    valid,
+    without,
+)
 
 SELECTOR = (
     "tests/contract/test_schema_value_constraints.py::"
@@ -137,6 +146,8 @@ def _probe(row):
         declared = [row["value"]] if isinstance(row["value"], str) else row["value"]
         if not isinstance(declared, list) or any(item not in WRONG_TYPES for item in declared):
             return None, [], "the row names a property called `type`, not a type keyword"
+    if not declares_row_value(row, sub):
+        return None, [], SNAPSHOT_DIFFERS
     control = without(sub, row["keyword"])
     try:
         beyond, within = _beyond(row, sub)
@@ -185,5 +196,5 @@ def test_value_credit_set_matches_the_coverage_bridge():
     for row in BRIDGE["schema_constraint_inventory"]:
         if row["id"] in credited:
             assert row["keyword"] in KEYWORDS and row["status"] == "executed"
-        elif row["keyword"] in KEYWORDS:
+        elif row["keyword"] in KEYWORDS and MASKED_SELECTOR not in row["runner_selectors"]:
             assert row["status"] == "unmapped"

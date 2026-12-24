@@ -8,9 +8,9 @@
       "blocker": "The proposed test rows specify multi-runtime acceptance (including Python and JS/TS, with reference/runtime comparison where applicable); by the 2026-11-01 owner decision the candidate OWS runtime is no longer a required backend for the 420 rows that named it. No local selector has been demonstrated to assert every criterion across the row's complete backend scope; shared-fixture overlap is insufficient."
     },
     "schema_constraint_inventory": {
-      "mapped_count": 658,
-      "unmapped_count": 116,
-      "blocker": "The inventory is a structural extraction. 658 rows (`required`, closed-object, additionalProperties, default, enum, const, bound, type, pattern, composition and `$ref` rows) are executed in isolation against the packaged schema with Python's validator only; every other row, and the runtime-admission and JavaScript contexts for all rows, still needs a selector and retained evidence for the exact constraint in its enclosing operation/property context; generic schema-validation coverage is insufficient."
+      "mapped_count": 741,
+      "unmapped_count": 33,
+      "blocker": "The inventory is a structural extraction of the v1.0.3 tag. 741 rows are executed against the packaged schema snapshot with Python's validator only, some after removing the sibling keywords that mask them. The other 33 name a property rather than a keyword, differ from or are absent in the snapshot, reject nothing, or need an evidence decision (`format`, `$id`). The runtime-admission and JavaScript contexts for all rows still need a selector and retained evidence; generic schema-validation coverage is insufficient."
     }
   },
   "status_definitions": {
@@ -3143,7 +3143,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": "https://serverlessworkflow.io/schemas/1.0.3/workflow.yaml",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -3155,7 +3155,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: the keyword identifies the schema and rejects no instance; the evidence rule is undecided.",
       "value": "https://json-schema.org/draft/2020-12/schema",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -3672,10 +3672,14 @@
       "pointer": "/properties/use/properties/extensions/items/maxProperties",
       "keyword": "maxProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": 1,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -3684,10 +3688,14 @@
       "pointer": "/properties/use/properties/extensions/items/additionalProperties",
       "keyword": "additionalProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "$ref": "#/$defs/extension"
       },
@@ -4181,10 +4189,14 @@
       "pointer": "/$defs/taskList/items/maxProperties",
       "keyword": "maxProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": 1,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -4193,10 +4205,14 @@
       "pointer": "/$defs/taskList/items/additionalProperties",
       "keyword": "additionalProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "$ref": "#/$defs/task"
       },
@@ -4242,7 +4258,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the row names a property called `if`, not a schema keyword.",
       "value": {
         "type": "string",
         "title": "TaskBaseIf",
@@ -4381,7 +4397,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the row names a property called `then`, not a schema keyword.",
       "value": {
         "$ref": "#/$defs/flowDirective",
         "title": "TaskBaseThen",
@@ -4442,10 +4458,14 @@
       "pointer": "/$defs/task/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -4699,14 +4719,10 @@
       "pointer": "/$defs/callTask/oneOf",
       "keyword": "oneOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "executed",
-      "runner_selectors": [
-        "tests/contract/test_schema_value_constraints.py::test_keyword_is_the_isolated_cause_of_rejection"
-      ],
-      "evidence_references": [
-        "docs/validation-history/s4-04-schema-value-constraints.md#schema-value-run"
-      ],
-      "reason": "Executed in isolation: the keyword alone rejects a probe the rest of its subschema accepts. Python's Draft 2020-12 validator on the packaged schema only; not runtime admission, not JavaScript, not verified.",
+      "status": "unmapped",
+      "runner_selectors": [],
+      "evidence_references": [],
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "title": "CallAsyncAPI",
@@ -5376,10 +5392,14 @@
       "pointer": "/$defs/callTask/oneOf/0/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5388,10 +5408,14 @@
       "pointer": "/$defs/callTask/oneOf/0/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "call",
         "with"
@@ -5403,10 +5427,14 @@
       "pointer": "/$defs/callTask/oneOf/0/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5415,10 +5443,14 @@
       "pointer": "/$defs/callTask/oneOf/0/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -5554,10 +5586,14 @@
       "pointer": "/$defs/callTask/oneOf/0/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5582,10 +5618,14 @@
       "pointer": "/$defs/callTask/oneOf/0/allOf/1/properties/with/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5658,10 +5698,14 @@
       "pointer": "/$defs/callTask/oneOf/0/allOf/1/properties/with/properties/protocol/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5879,10 +5923,14 @@
       "pointer": "/$defs/callTask/oneOf/0/allOf/1/properties/with/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5891,10 +5939,14 @@
       "pointer": "/$defs/callTask/oneOf/1/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -5938,10 +5990,14 @@
       "pointer": "/$defs/callTask/oneOf/1/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -6041,10 +6097,14 @@
       "pointer": "/$defs/callTask/oneOf/1/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6348,10 +6408,14 @@
       "pointer": "/$defs/callTask/oneOf/2/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6398,7 +6462,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -6507,10 +6571,14 @@
       "pointer": "/$defs/callTask/oneOf/2/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6770,7 +6838,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "reason": "Not credited: the keyword rejects nothing in its enclosing subschema, so no probe can isolate it.",
       "value": true,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6779,10 +6847,14 @@
       "pointer": "/$defs/callTask/oneOf/2/allOf/1/properties/with/properties/output/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6862,10 +6934,14 @@
       "pointer": "/$defs/callTask/oneOf/3/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -6912,7 +6988,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -6997,10 +7073,14 @@
       "pointer": "/$defs/callTask/oneOf/3/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7121,10 +7201,14 @@
       "pointer": "/$defs/callTask/oneOf/3/allOf/1/properties/with/properties/output/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7204,10 +7288,14 @@
       "pointer": "/$defs/callTask/oneOf/4/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7251,10 +7339,14 @@
       "pointer": "/$defs/callTask/oneOf/4/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -7344,10 +7436,14 @@
       "pointer": "/$defs/callTask/oneOf/4/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7420,10 +7516,14 @@
       "pointer": "/$defs/callTask/oneOf/4/allOf/1/properties/with/properties/method/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7583,10 +7683,14 @@
       "pointer": "/$defs/callTask/oneOf/5/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7595,10 +7699,14 @@
       "pointer": "/$defs/callTask/oneOf/5/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7607,10 +7715,14 @@
       "pointer": "/$defs/callTask/oneOf/5/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "call",
         "with"
@@ -7625,7 +7737,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -7811,10 +7923,14 @@
       "pointer": "/$defs/callTask/oneOf/5/allOf/1/properties/call/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: const); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -7887,10 +8003,14 @@
       "pointer": "/$defs/callTask/oneOf/5/allOf/1/properties/with/properties/method/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8011,10 +8131,14 @@
       "pointer": "/$defs/callTask/oneOf/5/allOf/1/properties/with/properties/transport/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8403,7 +8527,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the extracted pointer does not resolve in the packaged schema tree.",
+      "reason": "Not credited: the extracted pointer does not resolve in the packaged schema snapshot.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8431,10 +8555,14 @@
       "pointer": "/$defs/callTask/oneOf/5/allOf/1/properties/with/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "method",
         "transport"
@@ -8446,10 +8574,14 @@
       "pointer": "/$defs/callTask/oneOf/6/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8492,10 +8624,14 @@
       "pointer": "/$defs/callTask/oneOf/6/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -8564,10 +8700,14 @@
       "pointer": "/$defs/callTask/oneOf/6/allOf/1/properties/call/not",
       "keyword": "not",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "enum": [
           "asyncapi",
@@ -8640,10 +8780,14 @@
       "pointer": "/$defs/forkTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8686,10 +8830,14 @@
       "pointer": "/$defs/forkTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -8841,10 +8989,14 @@
       "pointer": "/$defs/doTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8887,10 +9039,14 @@
       "pointer": "/$defs/doTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -8944,10 +9100,14 @@
       "pointer": "/$defs/emitTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -8993,7 +9153,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -9121,7 +9281,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         "source",
         "type"
@@ -9167,10 +9327,14 @@
       "pointer": "/$defs/forTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9217,7 +9381,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -9354,7 +9518,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9445,10 +9609,14 @@
       "pointer": "/$defs/listenTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9491,10 +9659,14 @@
       "pointer": "/$defs/listenTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -9607,10 +9779,14 @@
       "pointer": "/$defs/listenTask/allOf/1/properties/listen/properties/read/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9689,10 +9865,14 @@
       "pointer": "/$defs/raiseTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9735,10 +9915,14 @@
       "pointer": "/$defs/raiseTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -9906,10 +10090,14 @@
       "pointer": "/$defs/runTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -9952,10 +10140,14 @@
       "pointer": "/$defs/runTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -10257,10 +10449,14 @@
       "pointer": "/$defs/runTask/allOf/1/properties/run/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -10317,10 +10513,14 @@
       "pointer": "/$defs/runTask/allOf/1/properties/run/properties/return/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -10816,10 +11016,14 @@
       "pointer": "/$defs/runTask/allOf/1/properties/run/oneOf/0/properties/container/properties/pullPolicy/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -10884,10 +11088,14 @@
       "pointer": "/$defs/runTask/allOf/1/properties/run/oneOf/1/properties/script/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11519,10 +11727,14 @@
       "pointer": "/$defs/setTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11565,10 +11777,14 @@
       "pointer": "/$defs/setTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -11704,10 +11920,14 @@
       "pointer": "/$defs/switchTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11716,10 +11936,14 @@
       "pointer": "/$defs/switchTask/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "switch"
       ],
@@ -11730,10 +11954,14 @@
       "pointer": "/$defs/switchTask/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11742,10 +11970,14 @@
       "pointer": "/$defs/switchTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -11827,10 +12059,14 @@
       "pointer": "/$defs/switchTask/allOf/1/properties/switch/minItems",
       "keyword": "minItems",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": 1,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11871,10 +12107,14 @@
       "pointer": "/$defs/switchTask/allOf/1/properties/switch/items/maxProperties",
       "keyword": "maxProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": 1,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -11883,10 +12123,14 @@
       "pointer": "/$defs/switchTask/allOf/1/properties/switch/items/additionalProperties",
       "keyword": "additionalProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "type": "object",
         "title": "SwitchCase",
@@ -11984,7 +12228,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the row names a property called `then`, not a schema keyword.",
       "value": {
         "$ref": "#/$defs/flowDirective",
         "title": "SwitchCaseOutcome",
@@ -12013,10 +12257,14 @@
       "pointer": "/$defs/tryTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -12063,7 +12311,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -12356,10 +12604,14 @@
       "pointer": "/$defs/waitTask/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: allOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -12402,10 +12654,14 @@
       "pointer": "/$defs/waitTask/allOf",
       "keyword": "allOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: unevaluatedProperties); not runtime admission, not JavaScript, not verified.",
       "value": [
         {
           "$ref": "#/$defs/taskBase"
@@ -12489,10 +12745,14 @@
       "pointer": "/$defs/flowDirective/anyOf/0/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -12768,10 +13028,14 @@
       "pointer": "/$defs/authenticationPolicy/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13448,10 +13712,14 @@
       "pointer": "/$defs/authenticationPolicy/oneOf/3/properties/oauth2/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13460,10 +13728,14 @@
       "pointer": "/$defs/authenticationPolicy/oneOf/3/properties/oauth2/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13547,10 +13819,14 @@
       "pointer": "/$defs/authenticationPolicy/oneOf/3/properties/oauth2/oneOf/0/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: $ref); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13610,7 +13886,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "uri-template",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13654,7 +13930,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "uri-template",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13698,7 +13974,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "uri-template",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13757,10 +14033,14 @@
       "pointer": "/$defs/authenticationPolicy/oneOf/4/properties/oidc/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13769,10 +14049,14 @@
       "pointer": "/$defs/authenticationPolicy/oneOf/4/properties/oidc/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -13907,10 +14191,14 @@
       "pointer": "/$defs/oauth2AuthenticationProperties/properties/grant/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -14021,10 +14309,14 @@
       "pointer": "/$defs/oauth2AuthenticationProperties/properties/client/properties/authentication/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -14087,10 +14379,14 @@
       "pointer": "/$defs/oauth2AuthenticationProperties/properties/request/properties/encoding/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -14345,7 +14641,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the row names a property called `type`, not a type keyword.",
+      "reason": "Not credited: the row names a property called `type`, not a schema keyword.",
       "value": {
         "type": "string",
         "title": "OAuth2TokenType",
@@ -14666,7 +14962,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the row names a property called `type`, not a type keyword.",
+      "reason": "Not credited: the row names a property called `type`, not a schema keyword.",
       "value": {
         "title": "ErrorType",
         "description": "A URI reference that identifies the error type.",
@@ -14812,7 +15108,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "json-pointer",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15005,7 +15301,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the row names a property called `type`, not a type keyword.",
+      "reason": "Not credited: the row names a property called `type`, not a schema keyword.",
       "value": {
         "type": "string",
         "description": "if present, means this value should be used for filtering"
@@ -15084,7 +15380,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the extracted pointer does not resolve in the packaged schema tree.",
+      "reason": "Not credited: the extracted pointer does not resolve in the packaged schema snapshot.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15093,14 +15389,10 @@
       "pointer": "/$defs/uriTemplate/anyOf",
       "keyword": "anyOf",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "executed",
-      "runner_selectors": [
-        "tests/contract/test_schema_value_constraints.py::test_keyword_is_the_isolated_cause_of_rejection"
-      ],
-      "evidence_references": [
-        "docs/validation-history/s4-04-schema-value-constraints.md#schema-value-run"
-      ],
-      "reason": "Executed in isolation: the keyword alone rejects a probe the rest of its subschema accepts. Python's Draft 2020-12 validator on the packaged schema only; not runtime admission, not JavaScript, not verified.",
+      "status": "unmapped",
+      "runner_selectors": [],
+      "evidence_references": [],
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": [
         {
           "title": "LiteralUriTemplate",
@@ -15141,7 +15433,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "uri-template",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15150,14 +15442,10 @@
       "pointer": "/$defs/uriTemplate/anyOf/0/pattern",
       "keyword": "pattern",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "executed",
-      "runner_selectors": [
-        "tests/contract/test_schema_value_constraints.py::test_keyword_is_the_isolated_cause_of_rejection"
-      ],
-      "evidence_references": [
-        "docs/validation-history/s4-04-schema-value-constraints.md#schema-value-run"
-      ],
-      "reason": "Executed in isolation: the keyword alone rejects a probe the rest of its subschema accepts. Python's Draft 2020-12 validator on the packaged schema only; not runtime admission, not JavaScript, not verified.",
+      "status": "unmapped",
+      "runner_selectors": [],
+      "evidence_references": [],
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": "^[A-Za-z][A-Za-z0-9+\\-.]*://.*",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15185,7 +15473,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": "uri",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15194,14 +15482,10 @@
       "pointer": "/$defs/uriTemplate/anyOf/1/pattern",
       "keyword": "pattern",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "executed",
-      "runner_selectors": [
-        "tests/contract/test_schema_value_constraints.py::test_keyword_is_the_isolated_cause_of_rejection"
-      ],
-      "evidence_references": [
-        "docs/validation-history/s4-04-schema-value-constraints.md#schema-value-run"
-      ],
-      "reason": "Executed in isolation: the keyword alone rejects a probe the rest of its subschema accepts. Python's Draft 2020-12 validator on the packaged schema only; not runtime admission, not JavaScript, not verified.",
+      "status": "unmapped",
+      "runner_selectors": [],
+      "evidence_references": [],
+      "reason": "Not credited: the packaged schema snapshot declares a different value from the extracted row.",
       "value": "^[A-Za-z][A-Za-z0-9+\\-.]*://.*",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15511,7 +15795,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: the row names a property called `type`, not a type keyword.",
+      "reason": "Not credited: the row names a property called `type`, not a schema keyword.",
       "value": {
         "type": "string",
         "title": "EventType",
@@ -15584,7 +15868,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
       "value": "date-time",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -15703,7 +15987,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "reason": "Not credited: the keyword rejects nothing in its enclosing subschema, so no probe can isolate it.",
       "value": [
         {
           "$ref": "#/$defs/runtimeExpression"
@@ -15749,10 +16033,14 @@
       "pointer": "/$defs/eventConsumptionStrategy/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -16072,10 +16360,14 @@
       "pointer": "/$defs/eventConsumptionStrategy/oneOf/2/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "one"
       ],
@@ -16102,10 +16394,14 @@
       "pointer": "/$defs/eventFilter/unevaluatedProperties",
       "keyword": "unevaluatedProperties",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: an in-bounds value is not accepted by the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": false,
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -16261,10 +16557,14 @@
       "pointer": "/$defs/eventFilter/required",
       "keyword": "required",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated required-property generator could not credit this row: no valid instance could be generated for the enclosing subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": [
         "with"
       ],
@@ -16307,10 +16607,14 @@
       "pointer": "/$defs/extension/properties/extend/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -16885,10 +17189,14 @@
       "pointer": "/$defs/retryPolicy/properties/backoff/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -17263,10 +17571,14 @@
       "pointer": "/$defs/schema/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -17294,7 +17606,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Structural extraction only; no selector is yet mapped to a fixture that proves this row in its applicable enclosing operation/property.",
+      "reason": "Not credited: the row names a property called `format`, not a schema keyword.",
       "value": {
         "type": "string",
         "default": "json",
@@ -17629,10 +17941,14 @@
       "pointer": "/$defs/containerLifetime/properties/cleanup/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: enum); not runtime admission, not JavaScript, not verified.",
       "value": "string",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -17711,10 +18027,14 @@
       "pointer": "/$defs/containerLifetime/if",
       "keyword": "if",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "properties": {
           "cleanup": {
@@ -17745,10 +18065,14 @@
       "pointer": "/$defs/containerLifetime/then",
       "keyword": "then",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "required": [
           "after"
@@ -17779,10 +18103,14 @@
       "pointer": "/$defs/containerLifetime/else",
       "keyword": "else",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (no mask needed); not runtime admission, not JavaScript, not verified.",
       "value": {
         "not": {
           "required": [
@@ -18240,10 +18568,14 @@
       "pointer": "/$defs/asyncApiMessageConsumptionPolicy/type",
       "keyword": "type",
       "reference": "https://github.com/open-workflow-specification/specification/blob/v1.0.3/schema/workflow.yaml",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Structural extraction only; the isolated value-constraint probe could not credit this row: no probe value isolates this keyword from the rest of its subschema.",
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_schema_masked_constraints.py::test_keyword_is_the_only_cause_once_masking_siblings_are_removed"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-schema-masked-constraints.md#schema-masked-run"
+      ],
+      "reason": "Executed from a hand-written instance against the packaged schema with Python's Draft 2020-12 validator (masking siblings removed: oneOf); not runtime admission, not JavaScript, not verified.",
       "value": "object",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },

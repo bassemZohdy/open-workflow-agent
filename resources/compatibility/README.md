@@ -52,8 +52,8 @@ from silently disappearing during inventory updates; it does not validate the
 constraint against the runtime schema or count it as executed.
 
 The bridge integrity, selector-marker, and retained-guidance checks passed in
-the corrected consolidated local suite. All proposed-test and schema rows
-remain unmapped and unexecuted; these local guard checks do not count as CTK,
+the corrected consolidated local suite. All proposed-test rows remain
+unmapped, and no schema row is verified; these local guard checks do not count as CTK,
 schema, parity, or cross-engine coverage. Exact-source hosted qualification is
 still pending.
 
