@@ -3,7 +3,7 @@ import { loadJq } from "jq-wasm";
 /**
  * jq 1.8.2 evaluation of workflow-owned expressions, mirroring core's
  * `open_workflow_agent.expressions` for the literal-plus-expression profile.
- * No variable bindings are supplied, so ambient variables are rejected up front.
+ * The caller declares each slot's variables; other workflow-state variables are rejected up front.
  */
 
 export class ExpressionFailure extends Error {
@@ -39,9 +39,11 @@ const POSTLUDE = `
     then error("non-finite expression output") else . end
 `;
 
-// Variables core binds from the workflow state; this profile binds none.
+// Variables core binds from workflow state that this profile does not have.
+// `$context`, `$input` and `$output` exist only in the slots that declare them; elsewhere
+// they are undefined, exactly as in core.
 const UNBOUND_AMBIENT = new Set([
-  "$workflow", "$runtime", "$context", "$event", "$resume_input", "$task", "$input", "$output",
+  "$workflow", "$runtime", "$event", "$resume_input", "$task",
   "$secrets", "$authorization", "$error",
 ]);
 

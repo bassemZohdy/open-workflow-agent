@@ -43,8 +43,19 @@ frozen source passed every case. The failures and their follow-up are:
 The follow-up changes touch only tests and documentation. Repository and contract
 runs had no PostgreSQL URL, which accounts for most of their skips; the lineage
 and replay skips are parameter combinations assigned to another case. Not run
-here: Windows, container images, the JavaScript engine, the dependency audit and
-hosted workflows. Exact-source hosted qualification remains pending.
+in that local pass: Windows, container images, the JavaScript engine, the
+dependency audit and hosted workflows.
+
+Hosted qualification at `ed70e43` passes [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665334897)
+(23 jobs; root 6862 passed at 90.35% coverage, LangGraph contracts 2795, ADK
+contracts 2369), [PostgreSQL CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665337554)
+(19 jobs), [External Sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665342184),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665344573)
+and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665346735).
+[Security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665339907)
+failed there on two newly published advisories, for pypdf and sqlparse. The fix,
+`0cf9ed8`, passes [Security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665793785).
+No single source has passed all six workflows yet.
 
 JavaScript, tool-call and provider metadata chunks, and the remaining T50
 criteria stay open. No full S4-02 or release acceptance is claimed.

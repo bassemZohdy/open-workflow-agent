@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.
+- The experimental JavaScript engine component runs task `if`, `input.from`,
+  `output.as` and `export.as`, matching both Python engines on shared fixtures.
 
 ### Security
 

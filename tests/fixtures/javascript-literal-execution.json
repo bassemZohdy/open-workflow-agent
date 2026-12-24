@@ -675,5 +675,143 @@
     "tasks": [{"g": {"try": [{"loop": {"for": {"each": "n", "in": "${ .items }"}, "do": [{"step": {"set": {"x": "${ 1 / 0 }"}}}]}}], "catch": {"do": [{"r": {"set": {"m": "caught"}}}]}}}],
     "input": {"items": [1]},
     "expected": {"m": "caught"}
+  },
+  {
+    "id": "flow-context-starts-as-the-workflow-input",
+    "tasks": [{"s": {"set": {"c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "flow-export-sees-input-output-and-previous-context",
+    "tasks": [{"s": {"set": {"n": 1}, "export": {"as": "${ {seen: .n, old: $context.a, inp: $input.a, out: $output.n} }"}}}, {"r": {"set": {"c": "${ $context }", "d": "${ . }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"seen": 1, "old": 1, "inp": 1, "out": 1}, "d": {"n": 1}}
+  },
+  {
+    "id": "flow-input-from-sets-data-and-input-variable",
+    "tasks": [{"s": {"input": {"from": "${ .a }"}, "set": {"v": "${ . }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"i": 1, "v": 1}
+  },
+  {
+    "id": "flow-input-from-object-with-output-as-after-nested-do",
+    "tasks": [{"s": {"input": {"from": {"x": "${ .b }", "k": "lit"}}, "do": [{"i": {"set": {"v": "${ . }"}}}], "output": {"as": "${ {o: ., i: $input} }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"o": {"v": {"k": "lit", "x": 2}}, "i": {"k": "lit", "x": 2}}
+  },
+  {
+    "id": "flow-output-as-transforms-the-next-task-input",
+    "tasks": [{"s": {"set": {"n": 1}, "output": {"as": "${ .n + 1 }"}}}, {"r": {"set": {"d": "${ . }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"d": 2}
+  },
+  {
+    "id": "flow-if-false-skips-the-task-and-its-transforms",
+    "tasks": [{"s": {"if": "${ .a > 5 }", "set": {"n": 1}, "output": {"as": "no"}, "export": {"as": "no"}}}, {"r": {"set": {"d": "${ . }", "c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"a": 1, "b": 2}, "d": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "flow-if-false-still-follows-the-task-transition",
+    "tasks": [{"s": {"if": "${ false }", "set": {"n": 1}, "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"output": {"as": "${ {z: .} }"}, "do": [{"q": {"if": "${ null }", "set": {"n": 1}}}]}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"z": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "flow-if-false-with-end-stops-the-workflow",
+    "tasks": [{"s": {"if": "${ false }", "set": {"n": 1}, "then": "end"}}, {"x": {"set": {"bad": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"a": 1, "b": 2}
+  },
+  {
+    "id": "flow-if-literal-text-is-true",
+    "tasks": [{"s": {"if": "false", "set": {"n": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "flow-if-zero-is-true",
+    "tasks": [{"s": {"if": "${ 0 }", "set": {"n": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "flow-export-failure-is-caught-and-changes-nothing",
+    "tasks": [{"g": {"try": [{"s": {"set": {"n": 1}, "export": {"as": "${ 1/0 }"}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"a": 1, "b": 2}, "d": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "flow-catch-continues-from-the-last-completed-task",
+    "tasks": [{"g": {"try": [{"s": {"set": {"n": 1}, "export": {"as": {"e": 1}}}}, {"boom": {"raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}, "output": {"as": "${ {d: ., i: $input, c: $context} }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"d": {"c": {"e": 1}, "d": {"n": 1}}, "i": {"a": 1, "b": 2}, "c": {"e": 1}}
+  },
+  {
+    "id": "flow-catch-data-starts-from-the-transformed-input",
+    "tasks": [{"g": {"input": {"from": "${ .a }"}, "try": [{"boom": {"raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}], "catch": {"do": [{"h": {"set": {"d": "${ . }"}}}]}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"d": 1}
+  },
+  {
+    "id": "flow-fork-discards-branch-context",
+    "tasks": [{"f": {"fork": {"branches": [{"x": {"set": {"n": "${ $context }"}, "export": {"as": "X"}}}, {"y": {"input": {"from": "${ .b }"}, "set": {"n": "${ . }"}, "output": {"as": "${ .n }"}}}]}, "export": {"as": "${ {o: ., c: $context} }"}}}, {"r": {"set": {"d": "${ . }", "c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"o": [{"n": {"a": 1, "b": 2}}, 2], "c": {"a": 1, "b": 2}}, "d": [{"n": {"a": 1, "b": 2}}, 2]}
+  },
+  {
+    "id": "flow-for-carries-exported-context-between-iterations",
+    "tasks": [{"l": {"for": {"in": "${ $input.l }"}, "while": "${ ($context.k // 0) < 2 }", "do": [{"s": {"set": {"i": "${ $item }", "k": "${ ($context.k // 0) + 1 }"}, "export": {"as": "${ {k: .k, inp: $input} }"}}}], "output": {"as": "${ {o: ., c: $context, i: $input} }"}}}, {"r": {"set": {"d": "${ . }", "c": "${ $context }"}}}],
+    "input": {"l": [1, 2, 3]},
+    "expected": {"c": {"k": 2, "inp": {"i": 1, "k": 1}}, "d": {"o": {"i": 2, "k": 2}, "c": {"k": 2, "inp": {"i": 1, "k": 1}}, "i": {"l": [1, 2, 3]}}}
+  },
+  {
+    "id": "flow-for-body-if-skips-one-iteration",
+    "tasks": [{"l": {"for": {"in": "${ .l }"}, "do": [{"s": {"if": "${ $item != 2 }", "set": {"i": "${ $item }", "p": "${ .i }"}}}]}}],
+    "input": {"l": [1, 2, 3]},
+    "expected": {"i": 3, "p": 1}
+  },
+  {
+    "id": "flow-for-uses-the-transformed-input",
+    "tasks": [{"l": {"input": {"from": "${ .l }"}, "for": {"in": "${ . }"}, "do": [{"s": {"set": {"i": "${ $item }", "p": "${ . }"}}}]}}],
+    "input": {"l": [1, 2]},
+    "expected": {"i": 2, "p": {"i": 1, "p": [1, 2]}}
+  },
+  {
+    "id": "flow-switch-data-flow-applies-before-its-transition",
+    "tasks": [{"w": {"input": {"from": "${ .a }"}, "switch": [{"c": {"when": "${ . == 1 and $input == 1 and $context.b == 2 }", "then": "z"}}], "output": {"as": "${ {w: .} }"}, "export": {"as": "E"}}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"d": "${ . }", "c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": "E", "d": {"w": 1}}
+  },
+  {
+    "id": "flow-nested-end-still-applies-the-enclosing-output",
+    "tasks": [{"o": {"do": [{"s": {"set": {"n": 1}, "then": "end"}}], "output": {"as": "${ {w: .} }"}, "export": {"as": "E"}}}, {"x": {"set": {"bad": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"w": {"n": 1}}
+  },
+  {
+    "id": "flow-nested-exit-keeps-exported-context",
+    "tasks": [{"o": {"do": [{"s": {"set": {"n": 1}, "then": "exit", "export": {"as": "In"}}}, {"k": {"set": {"bad": 1}}}], "output": {"as": "${ {w: ., c: $context} }"}}}, {"x": {"set": {"d": "${ . }", "c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": "In", "d": {"w": {"n": 1}, "c": "In"}}
+  },
+  {
+    "id": "flow-export-null-replaces-the-context",
+    "tasks": [{"s": {"set": {"n": 1}, "export": {"as": "${ null }"}}}, {"r": {"set": {"c": "${ $context }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": null}
+  },
+  {
+    "id": "flow-if-false-skips-raise",
+    "tasks": [{"s": {"if": "${ .a == 2 }", "raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}, {"r": {"set": {"d": "${ . }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"d": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "flow-empty-data-flow-declarations-change-nothing",
+    "tasks": [{"s": {"set": {"n": 1}, "output": {}, "export": {}, "input": {}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"n": 1}
   }
 ]

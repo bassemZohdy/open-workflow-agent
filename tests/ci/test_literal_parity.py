@@ -12,7 +12,9 @@ import yaml
 
 from ci.literal_parity import (
     ENGINES,
+    FIXTURES,
     MAX_REPORT_BYTES,
+    ROOT,
     ParityError,
     aggregate,
     envelope,
@@ -80,7 +82,9 @@ def test_shared_outcome_job_requires_actual_all_three_source_matched_producers()
         {"wait": {"seconds": 1}},
         {"emit": {"event": {"with": {"source": "https://example.test", "type": "x"}}}},
         {"raise": {"error": {"status": 400, "type": "https://e.test/a", "title": "${ env }"}}},
-        {"set": {"ok": True}, "output": {"as": "${ env }"}},
+        {"set": {"ok": True}, "input": {"schema": {"document": {"type": "object"}}}},
+        {"set": {"ok": True}, "output": {"as": "${ . }", "schema": {"document": True}}},
+        {"set": {"ok": True}, "export": {"schema": {"document": True}}},
     ],
 )
 def test_capture_admission_rejects_fixture_operations_that_could_leave_literal_profile(body):
@@ -116,7 +120,7 @@ def reports():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 111 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 138 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]
@@ -252,3 +256,17 @@ def test_capture_admission_accepts_the_sandboxed_control_flow_profile(body):
         }
     )
     validate_literal_plan(plan)
+
+
+def test_capture_profile_accepts_every_shared_fixture():
+    from open_workflow_agent.workflow import compile_workflow
+
+    for filename in FIXTURES:
+        for fixture in json.loads((ROOT / filename).read_text(encoding="utf-8")):
+            document = {
+                "dsl": "1.0.3",
+                "namespace": "tests",
+                "name": fixture["id"],
+                "version": "1.0.0",
+            }
+            validate_literal_plan(compile_workflow({"document": document, "do": fixture["tasks"]}))

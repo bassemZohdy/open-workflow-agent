@@ -153,5 +153,25 @@
     "id": "for-fault-in-literal-text-is-not-an-array",
     "tasks": [{"loop": {"for": {"each": "n", "in": "[1,2]"}, "do": [{"step": {"set": {"v": 1}}}]}}],
     "expected": {"code": "workflow_semantic_error", "message": "for.in must evaluate to an array", "details": {"instance": "/do/0/loop"}}
+  },
+  {
+    "id": "flow-if-failure-faults-the-task",
+    "tasks": [{"s": {"if": "${ 1 / 0 }", "set": {"n": 1}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/s"}}
+  },
+  {
+    "id": "flow-input-from-failure-faults-the-task",
+    "tasks": [{"s": {"input": {"from": "${ error }"}, "set": {"n": 1}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/s"}}
+  },
+  {
+    "id": "flow-output-as-failure-faults-the-task",
+    "tasks": [{"s": {"set": {"n": 1}, "output": {"as": "${ 1/0 }"}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/s"}}
+  },
+  {
+    "id": "flow-try-does-not-catch-its-own-output-failure",
+    "tasks": [{"g": {"try": [{"s": {"set": {"n": 1}}}], "catch": {"do": [{"h": {"set": {"h": 1}}}]}, "output": {"as": "${ 1/0 }"}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/g"}}
   }
 ]

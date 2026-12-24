@@ -181,8 +181,58 @@ test("expression admission mirrors core: errors are raised before any native gra
       });
     }
     // Variables core binds from workflow state are not bound here, so they reject as outside the profile.
-    for (const name of ["$workflow", "$context", "$input", "$secrets", "$runtime"]) {
+    for (const name of ["$workflow", "$task", "$event", "$secrets", "$runtime"]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ a: { set: `\${ ${name} }` } }]), {}), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.equal(error.code, "unsupported_workflow_feature");
+        return true;
+      });
+    }
+  } finally {
+    Object.defineProperty(StateGraph.prototype, "compile", descriptor);
+  }
+});
+
+test("data-flow admission mirrors core: each slot sees only its own variables", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
+  Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
+  try {
+    // Codes, messages and details are the ones core's compile_workflow raises for the same inputs.
+    for (const [task, reference] of [
+      [{ set: "${ $output }" }, "/do/0/s/set"],
+      [{ if: "${ $input }", set: { n: 1 } }, "/do/0/s/if"],
+      [{ input: { from: "${ $input }" }, set: { n: 1 } }, "/do/0/s/input/from"],
+      [{ set: { n: 1 }, output: { as: "${ $output }" } }, "/do/0/s/output/as"],
+      [{ set: { n: 1 }, export: { as: { k: "${ $nope }" } } }, "/do/0/s/export/as"],
+      [{ for: { in: "${ [1] }" }, do: [{ b: { set: { n: 1 } } }], output: { as: "${ $item }" } }, "/do/0/s/output/as"],
+    ] as const) {
+      await assert.rejects(executeLiteralWorkflow(workflow([{ s: task }]), {}), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.deepEqual(error.asDict(), { code: "expression_error", message: "invalid jq expression", details: { reference } });
+        return true;
+      });
+    }
+    const body = [{ b: { set: { n: 1 } } }];
+    for (const name of ["input", "output", "context", "task", "workflow", "secrets", "ENV"]) {
+      for (const [task, reference] of [
+        [{ for: { each: name, in: "${ [1] }" }, do: body }, "/do/0/s/for/each"],
+        [{ for: { at: name, in: "${ [1] }" }, do: body }, "/do/0/s/for/at"],
+        [{ try: body, catch: { as: name, do: body } }, "/do/0/s/catch/as"],
+      ] as const) {
+        await assert.rejects(executeLiteralWorkflow(workflow([{ s: task }]), {}), (error: unknown) => {
+          assert.ok(error instanceof WorkflowExecutionError);
+          assert.deepEqual(error.asDict(), { code: "workflow_semantic_error", message: "invalid or reserved expression binding", details: { reference } });
+          return true;
+        });
+      }
+    }
+    // Which branch ends the workflow is timing-dependent, at any depth inside the branch.
+    for (const branch of [
+      { do: [{ stop: { set: { n: 1 }, then: "end" } }] },
+      { do: [{ route: { switch: [{ any: { then: "end" } }] } }] },
+      { try: body, catch: { do: [{ h: { set: { n: 1 }, then: "end" } }] } },
+    ]) {
+      await assert.rejects(executeLiteralWorkflow(workflow([{ f: { fork: { branches: [{ x: branch }] } } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");
         return true;
@@ -291,7 +341,9 @@ test("unsupported late tasks reject before constructing a native graph", async (
     for (const tasks of [
       [{ first: { set: { ok: true } } }, { unsupported: { call: "agent:1.0.0@default" } }],
       [{ expression: { raise: { error: { status: 400, type: "https://errors.test/a", title: "${ .secret }" } } } }],
-      [{ output: { set: { ok: true }, output: { as: "${ . }" } } }],
+      [{ output: { set: { ok: true }, output: { schema: { document: { type: "object" } } } } }],
+      [{ input: { set: { ok: true }, input: { schema: { document: true }, from: "${ . }" } } }],
+      [{ exported: { set: { ok: true }, export: { schema: { document: true } } } }],
       [{ timeout: { set: { ok: true }, timeout: { after: { seconds: 1 } } } }],
     ]) {
       await assert.rejects(executeLiteralWorkflow(workflow(tasks), {}), (error: unknown) => {

@@ -235,3 +235,39 @@ on ADK and LangGraph. This is not hosted qualification and promotes no proposed-
 schema-constraint row; S4-03 remains open (calls, durability and public identity are
 still unimplemented).
 
+## Task data flow (local development result)
+
+Every supported task type accepts `if`, `input.from`, `output.as` and `export.as`.
+Behavior was probed on actual ADK and LangGraph Python, which agreed on every case,
+and 27 more shared fixtures (23 success, 4 fault; 138 in total) are consumed
+identically by Node and both Python engines.
+
+Semantics, as observed:
+
+- `if` uses jq truthiness on the incoming data, so `0` and literal text are true. A
+  skipped task keeps its data and context, applies none of its transforms and still
+  follows its own `then`.
+- `input.from` sets the task's data and `$input`. `output.as` transforms the result,
+  and `export.as` then reads that output and replaces `$context`. The context starts
+  as the workflow input.
+- Exported context carries through nested `do`, `try`, `catch` and loop iterations.
+  Contexts exported inside `fork` branches are discarded.
+- A `catch` handler continues from the data and context of the last task that
+  completed directly in `try`. This corrects the component's earlier behavior, which
+  restarted the handler from the data `try` received. A failure in a `try` task's own
+  `output.as` or `export.as` is not caught by that task.
+- Nested `then: exit` and `then: end` still apply the enclosing tasks' transforms.
+
+Each slot sees only core's variables: `if` and `input.from` have `$context` and loop
+bindings, `output.as` adds `$input`, and `export.as` adds `$output`. Anything else is an
+`expression_error` at that slot. Loop and `catch.as` names that core reserves are now
+rejected with core's error.
+
+Two profile limits are deliberate. Data schemas are rejected, not ignored. `then: end`
+anywhere inside a `fork` branch is rejected, because which branch ends the workflow
+first depends on timing; both Python engines accept it. Workflow-level `input` and
+`output`, and variables such as `$workflow` and `$task`, also remain rejected.
+
+Local evidence: Node 183/183 passes; the shared-fixture contract passes on ADK and
+LangGraph. This is not hosted qualification and promotes no proposed-test or
+schema-constraint row; S4-03 remains open.

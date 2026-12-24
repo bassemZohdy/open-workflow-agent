@@ -5,12 +5,19 @@ import { loadWorkflowDefinition } from "./workflow-definition.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
+/** Loop bindings visible to a scope, and whether it runs inside a concurrent branch. */
+type Scope = Readonly<{ bindings: readonly string[]; branch: boolean }>;
+/** Task-level data flow. `$context` changes only through `exported`. */
+type DataFlow = Readonly<{ condition?: Json; from?: Json; as?: Json; exported?: Json }>;
+/** Data and context of the last task that completed directly in a scope. */
+type Progress = { data: Json; context: Json };
 type Task = Readonly<{
   reference: string;
   key: string;
   name: string;
   next: string;
   endsWorkflow: boolean;
+  flow: DataFlow;
   value?: Json;
   dynamic?: boolean;
   cases?: readonly SwitchCase[];
@@ -34,6 +41,7 @@ const MAX_SCOPE_DEPTH = 8;
 const MAX_VALUE_BYTES = 1_048_576;
 const State = Annotation.Root({
   data: Annotation<Json>,
+  context: Annotation<Json>,
   next: Annotation<string>,
   ended: Annotation<boolean>,
 });
@@ -146,9 +154,9 @@ function catchMatches(filter: Readonly<Record<string, Json>>, error: WorkflowExe
   return Object.entries(filter).every(([key, expected]) => values[key] === expected);
 }
 
-function admitSetExpressions(value: Json, reference: string, scope: readonly string[] = []): void {
+function admitSlotExpressions(value: Json, reference: string, names: readonly string[]): void {
   try {
-    admitExpressions(value, scope);
+    admitExpressions(value, names);
   } catch (error) {
     if (!(error instanceof ExpressionFailure)) throw error;
     if (error.reason === "unsupported_profile") reject(reference);
@@ -158,7 +166,7 @@ function admitSetExpressions(value: Json, reference: string, scope: readonly str
 
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
 
-function evaluateSet(task: Task, data: Json, value: Json = task.value!, variables: Variables = {}): Json {
+function evaluateSlot(task: Task, data: Json, value: Json, variables: Variables): Json {
   try {
     const result = evaluateExpression(value, data, variables);
     if (Buffer.byteLength(JSON.stringify(result), "utf8") > MAX_VALUE_BYTES) {
@@ -175,17 +183,65 @@ function evaluateSet(task: Task, data: Json, value: Json = task.value!, variable
   }
 }
 
+/** jq truthiness: only `null` and `false` are false, so a literal string is true. */
+function holds(task: Task, data: Json, condition: Json, variables: Variables): boolean {
+  const outcome = hasExpression(condition) ? evaluateSlot(task, data, condition, variables) : condition;
+  return outcome !== null && outcome !== false;
+}
+
 /** First matching `when` wins; the default applies only when none matches; jq truthiness. */
 function selectCase(task: Task, data: Json, variables: Variables): SwitchCase | undefined {
   for (const item of task.cases ?? []) {
-    const outcome = hasExpression(item.when!) ? evaluateSet(task, data, item.when, variables) : item.when;
-    if (outcome !== null && outcome !== false) return item;
+    if (holds(task, data, item.when!, variables)) return item;
   }
   return task.fallback;
 }
 
+// Core's reserved names; a binding may not shadow workflow state.
+const RESERVED_BINDINGS = new Set([
+  "ENV", "owa_native_channels", "input", "output", "context", "task", "workflow", "runtime", "authorization",
+  "secrets", "event", "resume_input", "_task_reference", "_task_name", "_execution_reference",
+]);
+
+function admitBinding(name: string, reference: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || RESERVED_BINDINGS.has(name)) {
+    throw new WorkflowExecutionError("workflow_semantic_error", "invalid or reserved expression binding", reference);
+  }
+  return name;
+}
+
+/** `if` and `input.from` run before `$input` exists; only `export.as` also sees `$output`. */
+function compileDataFlow(body: Record<string, unknown>, reference: string, outer: readonly string[]): DataFlow {
+  const slot = (section: string, key: string, names: readonly string[]): Json | undefined => {
+    const declaration = body[section];
+    if (declaration === undefined) return undefined;
+    // A schema would change which values are accepted, so it is not ignored here.
+    if (!object(declaration) || Object.keys(declaration).some((field) => field !== key)) reject(`${reference}/${section}`);
+    if (declaration[key] === undefined) return undefined;
+    const at = `${reference}/${section}/${key}`;
+    const value = bounded(declaration[key], at);
+    if (hasExpression(value)) admitSlotExpressions(value, at, names);
+    return value;
+  };
+  const from = slot("input", "from", outer);
+  const as = slot("output", "as", [...outer, "input"]);
+  const exported = slot("export", "as", [...outer, "input", "output"]);
+  let condition: Json | undefined;
+  if (body.if !== undefined) {
+    if (typeof body.if !== "string") reject(`${reference}/if`);
+    condition = bounded(body.if, `${reference}/if`);
+    if (hasExpression(condition)) admitSlotExpressions(condition, `${reference}/if`, outer);
+  }
+  return {
+    ...(condition === undefined ? {} : { condition }), ...(from === undefined ? {} : { from }),
+    ...(as === undefined ? {} : { as }), ...(exported === undefined ? {} : { exported }),
+  };
+}
+
+const ROOT_SCOPE: Scope = { bindings: [], branch: false };
+
 function compileScope(
-  value: unknown, reference: string, budget: { tasks: number }, depth = 0, offset = 0, scope: readonly string[] = [],
+  value: unknown, reference: string, budget: { tasks: number }, depth = 0, offset = 0, scope: Scope = ROOT_SCOPE,
 ): readonly Task[] {
   if (!Array.isArray(value) || value.length === 0 || depth > MAX_SCOPE_DEPTH) reject(reference);
   const entries: { name: string; body: Record<string, unknown>; reference: string; key: string }[] = [];
@@ -205,7 +261,7 @@ function compileScope(
   }
   return freeze(entries.map((entry, index): Task => {
     const { name, body, reference: taskReference, key } = entry;
-    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata"].includes(field))) reject(taskReference);
+    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata", "if", "input", "output", "export"].includes(field))) reject(taskReference);
     const isLoop = Object.hasOwn(body, "for");
     const kinds = ["set", "do", "raise", "try", "fork", "switch"].filter((kind) => Object.hasOwn(body, kind));
     // A loop is `for` with its `do` body; `while` is only meaningful on a loop.
@@ -214,6 +270,8 @@ function compileScope(
     if (Object.hasOwn(body, "catch") !== Object.hasOwn(body, "try")) reject(taskReference);
     const resolve = (transition: unknown, at: string, withTarget = false): { next: string; ends: boolean } => {
       if (typeof transition !== "string") reject(at);
+      // Which branch ends the workflow first is timing-dependent, like `compete`.
+      if (transition === "end" && scope.branch) reject(at);
       if (transition === "exit" || transition === "end") return { next: END, ends: transition === "end" };
       if (transition === "continue") return { next: entries[index + 1]?.key ?? END, ends: false };
       const target = names.get(transition);
@@ -225,6 +283,9 @@ function compileScope(
       }
       return { next: target, ends: false };
     };
+    const outer = [...scope.bindings, "context"];
+    const visible = [...outer, "input"];
+    const flow = compileDataFlow(body, taskReference, outer);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
     let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop">;
     if (isLoop) {
@@ -234,26 +295,25 @@ function compileScope(
       if (body.while !== undefined && typeof body.while !== "string") reject(`${taskReference}/while`);
       const each = (spec.each ?? "item") as string;
       const position = (spec.at ?? "index") as string;
-      const binding = (name: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && name !== "ENV";
-      if (!binding(each)) throw new WorkflowExecutionError("workflow_semantic_error", "invalid or reserved expression binding", `${taskReference}/for/each`);
-      if (!binding(position)) throw new WorkflowExecutionError("workflow_semantic_error", "invalid or reserved expression binding", `${taskReference}/for/at`);
+      admitBinding(each, `${taskReference}/for/each`);
+      admitBinding(position, `${taskReference}/for/at`);
       if (each === position) throw new WorkflowExecutionError("workflow_semantic_error", "loop item and index bindings must differ", taskReference);
       // `in` sees the enclosing scope only; `while` and the body also see the loop variables.
       const source = bounded(spec.in, `${taskReference}/for/in`);
-      if (hasExpression(source)) admitSetExpressions(source, `${taskReference}/for/in`, scope);
-      const inner = [...scope, each, position];
+      if (hasExpression(source)) admitSlotExpressions(source, `${taskReference}/for/in`, visible);
+      const inner = [each, position];
       const guard = body.while === undefined ? undefined : bounded(body.while, `${taskReference}/while`);
-      if (guard !== undefined && hasExpression(guard)) admitSetExpressions(guard, `${taskReference}/while`, inner);
+      if (guard !== undefined && hasExpression(guard)) admitSlotExpressions(guard, `${taskReference}/while`, [...visible, ...inner]);
       operation = {
         loop: {
           each, at: position, source, ...(guard === undefined ? {} : { guard }),
-          children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, 0, inner),
+          children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, 0, { ...scope, bindings: [...scope.bindings, ...inner] }),
         },
       };
     } else if (Object.hasOwn(body, "set")) {
       const value = bounded(body.set, `${taskReference}/set`);
       const dynamic = hasExpression(value);
-      if (dynamic) admitSetExpressions(value, `${taskReference}/set`, scope);
+      if (dynamic) admitSlotExpressions(value, `${taskReference}/set`, visible);
       operation = { value, dynamic };
     }
     else if (Object.hasOwn(body, "do")) operation = { children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, 0, scope) };
@@ -273,7 +333,7 @@ function compileScope(
         if (Object.keys(caseBody).some((field) => field !== "when" && field !== "then")
           || (caseBody.when !== undefined && typeof caseBody.when !== "string")) reject(caseReference);
         const when = caseBody.when === undefined ? undefined : bounded(caseBody.when, `${caseReference}/when`);
-        if (when !== undefined && hasExpression(when)) admitSetExpressions(when, `${caseReference}/when`, scope);
+        if (when !== undefined && hasExpression(when)) admitSlotExpressions(when, `${caseReference}/when`, visible);
         const target = resolve(caseBody.then, `${caseReference}/then`, true);
         const item: SwitchCase = { name: caseName, ...(when === undefined ? {} : { when }), next: target.next, endsWorkflow: target.ends };
         if (when === undefined) {
@@ -292,7 +352,7 @@ function compileScope(
         branches: fork.branches.map((branch: unknown, slot: number) => {
           // A branch is one named task; its transitions would be outside the proven profile.
           if (object(branch) && Object.values(branch).some((task) => object(task) && Object.hasOwn(task, "then"))) reject(`${at}/branches/${slot}`);
-          return compileScope([branch], `${at}/branches`, budget, depth + 1, slot, scope);
+          return compileScope([branch], `${at}/branches`, budget, depth + 1, slot, { ...scope, branch: true });
         }),
       };
     } else if (Object.hasOwn(body, "try")) {
@@ -302,6 +362,7 @@ function compileScope(
         || Object.keys(handlerBody).some((field) => !["errors", "as", "do", "then"].includes(field))
         || (handlerBody.as !== undefined && typeof handlerBody.as !== "string")
         || (handlerBody.then !== undefined && body.then !== undefined)) reject(at);
+      if (handlerBody.as !== undefined) admitBinding(handlerBody.as as string, `${at}/as`);
       const after = handlerBody.then === undefined ? undefined : resolve(handlerBody.then, `${at}/then`);
       operation = {
         attempt: compileScope(body.try, `${taskReference}/try`, budget, depth + 1, 0, scope),
@@ -316,90 +377,109 @@ function compileScope(
       operation = { problem: bounded(body.raise.error, `${taskReference}/raise/error`, true) as Record<string, Json> };
     }
     return {
-      name, key, reference: taskReference, next, endsWorkflow: ends,
+      name, key, reference: taskReference, next, endsWorkflow: ends, flow,
       ...operation,
     };
   }));
 }
 
+type Outcome = { data: Json; context: Json; ended: boolean };
+
+/**
+ * Run one scope as a native graph. `bindings` holds loop variables only: every task derives its
+ * own `$input` and `$output`, so neither is visible to nested tasks.
+ */
 async function runScope(
-  tasks: readonly Task[], input: Json, budget: { steps: number }, vars: Variables = {},
-): Promise<{ data: Json; ended: boolean }> {
+  tasks: readonly Task[], input: Json, inherited: Json, budget: { steps: number }, bindings: Variables = {},
+  progress?: Progress,
+): Promise<Outcome> {
   const builder = new StateGraph<typeof State.spec, typeof State.State, typeof State.Update, string>(State);
   for (const task of tasks) {
     builder.addNode(task.key, async (state) => {
       if (++budget.steps > MAX_STEPS) {
         throw new WorkflowExecutionError("workflow_execution_error", "workflow step limit exceeded", task.reference);
       }
+      const settle = (outcome: Outcome, next: string, endsWorkflow: boolean) => {
+        const ended = outcome.ended || endsWorkflow;
+        if (progress !== undefined) {
+          progress.data = outcome.data;
+          progress.context = outcome.context;
+        }
+        return { data: outcome.data, context: outcome.context, ended, next: ended ? END : next };
+      };
+      const outer: Variables = { ...bindings, context: state.context };
+      if (task.flow.condition !== undefined && !holds(task, state.data, task.flow.condition, outer)) {
+        // A skipped task keeps its data and context but still follows its own transition.
+        return settle({ data: state.data, context: state.context, ended: false }, task.next, task.endsWorkflow);
+      }
+      const data = task.flow.from === undefined ? structuredClone(state.data) : evaluateSlot(task, state.data, task.flow.from, outer);
+      const vars: Variables = { ...outer, input: data };
       if (task.problem !== undefined) {
         const message = task.problem.detail || task.problem.title || task.problem.type;
         throw new WorkflowExecutionError("workflow_execution_error", String(message), task.reference, task.problem);
       }
       let next = task.next;
       let endsWorkflow = task.endsWorkflow;
-      let result: { data: Json; ended: boolean };
+      let result: Outcome;
       if (task.attempt !== undefined) {
+        const reached: Progress = { data, context: state.context };
         try {
-          result = await runScope(task.attempt, structuredClone(state.data), budget, vars);
+          result = await runScope(task.attempt, data, state.context, budget, bindings, reached);
         } catch (error) {
           const handler = task.handler!;
           if (!(error instanceof WorkflowExecutionError) || (error.problem === undefined && error.catchView === undefined) || !catchMatches(handler.filter, error)) throw error;
-          result = await runScope(handler.children, structuredClone(state.data), budget, vars);
+          // The handler continues from the last task that completed directly in `try`.
+          result = await runScope(handler.children, reached.data, reached.context, budget, bindings);
           if (handler.next !== undefined) {
             next = handler.next;
             endsWorkflow = handler.endsWorkflow === true;
           }
         }
       } else if (task.cases !== undefined || task.fallback !== undefined) {
-        const chosen = selectCase(task, state.data, vars);
+        const chosen = selectCase(task, data, vars);
         if (chosen !== undefined) {
           next = chosen.next;
           endsWorkflow = chosen.endsWorkflow;
         }
-        result = { data: structuredClone(state.data), ended: false };
+        result = { data, context: state.context, ended: false };
       } else if (task.loop !== undefined) {
         const loop = task.loop;
-        const source = evaluateSet(task, state.data, loop.source, vars);
+        const source = evaluateSlot(task, data, loop.source, vars);
         if (!Array.isArray(source)) {
           throw new WorkflowExecutionError("workflow_semantic_error", "for.in must evaluate to an array", task.reference, {});
         }
-        let data: Json = structuredClone(state.data);
-        let finished = false;
+        result = { data, context: state.context, ended: false };
         for (const [index, item] of source.entries()) {
-          const scoped: Variables = { ...vars, [loop.each]: item, [loop.at]: index };
-          if (loop.guard !== undefined) {
-            // Observed core behavior: `.` is the data the loop task received, not the running data.
-            const proceed = hasExpression(loop.guard) ? evaluateSet(task, state.data, loop.guard, scoped) : loop.guard;
-            if (proceed === null || proceed === false) break;
-          }
-          const iteration = await runScope(loop.children, data, budget, scoped);
-          data = iteration.data;
-          if (iteration.ended) {
-            finished = true;
-            break;
-          }
+          const own: Variables = { [loop.each]: item, [loop.at]: index };
+          // Observed core behavior: `.` is the data the loop task received, not the running data.
+          if (loop.guard !== undefined && !holds(task, data, loop.guard, { ...vars, context: result.context, ...own })) break;
+          result = await runScope(loop.children, result.data, result.context, budget, { ...bindings, ...own });
+          if (result.ended) break;
         }
-        result = { data, ended: finished };
       } else if (task.branches !== undefined) {
-        const settled = await Promise.allSettled(task.branches.map((branch) => runScope(branch, structuredClone(state.data), budget, vars)));
+        const settled = await Promise.allSettled(task.branches.map((branch) => runScope(branch, data, state.context, budget, bindings)));
         const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
         if (failed !== undefined) throw failed.reason;
-        result = { data: settled.map((outcome) => (outcome as PromiseFulfilledResult<{ data: Json }>).value.data), ended: false };
+        // Branch contexts are discarded; only the fork's own `export` can change the context.
+        result = { data: settled.map((outcome) => (outcome as PromiseFulfilledResult<Outcome>).value.data), context: state.context, ended: false };
+      } else if (task.children !== undefined) {
+        result = await runScope(task.children, data, state.context, budget, bindings);
       } else {
-        result = task.children !== undefined
-          ? await runScope(task.children, structuredClone(state.data), budget, vars)
-          : { data: task.dynamic ? evaluateSet(task, state.data, task.value, vars) : structuredClone(task.value!), ended: false };
+        result = { data: task.dynamic ? evaluateSlot(task, data, task.value!, vars) : structuredClone(task.value!), context: state.context, ended: false };
       }
-      const ended = result.ended || endsWorkflow;
-      return { data: result.data, ended, next: ended ? END : next };
+      const after: Variables = { ...vars, context: result.context };
+      const output = task.flow.as === undefined ? result.data : evaluateSlot(task, result.data, task.flow.as, after);
+      const context = task.flow.exported === undefined ? result.context : evaluateSlot(task, output, task.flow.exported, { ...after, output });
+      return settle({ data: output, context, ended: result.ended }, next, endsWorkflow);
     });
     builder.addConditionalEdges(task.key, (state) => state.next,
       Object.fromEntries([...tasks.map((item) => item.key), END].map((key) => [key, key])));
   }
   builder.addEdge(START, tasks[0].key);
-  const result = await builder.compile().invoke({ data: structuredClone(input), next: END, ended: false },
+  const result = await builder.compile().invoke(
+    { data: structuredClone(input), context: structuredClone(inherited), next: END, ended: false },
     { recursionLimit: MAX_STEPS + 2 });
-  return { data: result.data, ended: result.ended };
+  return { data: result.data, context: result.context, ended: result.ended };
 }
 
 const DEFAULT_WORKFLOW = {
@@ -411,7 +491,7 @@ export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set"], jq: "1.8.2", catalogCalls: false, nativeExtensions: [],
+    expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", catalogCalls: false, nativeExtensions: [],
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -432,7 +512,7 @@ export async function executeLiteralWorkflow(
   const tasks = compileScope(definition.do, "/do", { tasks: 0 });
   const selectedInput = bounded(input, "/input");
   try {
-    const result = await runScope(tasks, selectedInput, { steps: 0 });
+    const result = await runScope(tasks, selectedInput, selectedInput, { steps: 0 });
     return { status: "completed", output: structuredClone(result.data) };
   } catch (error) {
     if (error instanceof WorkflowExecutionError) throw error;
