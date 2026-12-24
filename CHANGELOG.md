@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.
 - The experimental JavaScript engine component runs task `if`, `input.from`,
-  `output.as` and `export.as`, matching both Python engines on shared fixtures.
+  `output.as` and `export.as`, and workflow-level `input.from` and `output.as`,
+  matching both Python engines on shared fixtures.
 
 ### Security
 
@@ -26,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A task that contains nested tasks (`do`, `try`/`catch`) now follows its own `then`
+  when its last nested task used `then: continue` or `then: exit`. Previously the
+  outer `then`, including `then: end`, was ignored and the next task ran.
 - The common runtime type check no longer fails on the optional `psycopg`
   imports in native memory storage when the `postgres` extra is not installed.
 

@@ -27,9 +27,9 @@ async function main() {
   for (const [index, filename] of fixtures.entries()) {
     const bytes = await readFile(resolve(root, filename));
     hashes[filename] = hash(bytes);
-    const cases = JSON.parse(bytes.toString("utf8")) as { id: string; tasks: unknown[]; input?: unknown }[];
+    const cases = JSON.parse(bytes.toString("utf8")) as { id: string; workflow?: object; tasks: unknown[]; input?: unknown }[];
     for (const fixture of cases) {
-      const source = JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: fixture.id, version: "1.0.0" }, do: fixture.tasks });
+      const source = JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: fixture.id, version: "1.0.0" }, do: fixture.tasks, ...fixture.workflow });
       try {
         const result = await executeLiteralWorkflow(source, index === 0 ? fixture.input : { private: "not-error-data" });
         records.push({ id: fixture.id, status: result.status, output: result.output });

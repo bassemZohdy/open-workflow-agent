@@ -10,10 +10,10 @@ import { StateGraph } from "@langchain/langgraph";
 import { executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError } from "../src/workflow-execution.js";
 
 const cases = JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-literal-execution.json", import.meta.url), "utf8")) as {
-  id: string; tasks: unknown[]; input: unknown; expected: unknown;
+  id: string; workflow?: object; tasks: unknown[]; input: unknown; expected: unknown;
 }[];
 const faults = JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-literal-faults.json", import.meta.url), "utf8")) as {
-  id: string; tasks: unknown[]; expected: unknown;
+  id: string; workflow?: object; tasks: unknown[]; expected: unknown;
 }[];
 
 function workflow(tasks: unknown[], extras = {}) {
@@ -41,7 +41,7 @@ test("capture rejects an unverified checkout and preserves an existing report", 
 for (const fixture of cases) {
   test(`actual JavaScript native execution matches shared literal fixture: ${fixture.id}`, async () => {
     const input = structuredClone(fixture.input);
-    const result = await executeLiteralWorkflow(workflow(fixture.tasks), input);
+    const result = await executeLiteralWorkflow(workflow(fixture.tasks, fixture.workflow), input);
     assert.deepEqual(result, { status: "completed", output: fixture.expected });
     assert.deepEqual(input, fixture.input);
     assert.deepEqual(Object.keys(result).sort(), ["output", "status"]);
@@ -50,7 +50,7 @@ for (const fixture of cases) {
 
 for (const fixture of faults) {
   test(`actual JavaScript native fault matches shared literal fixture: ${fixture.id}`, async () => {
-    await assert.rejects(executeLiteralWorkflow(workflow(fixture.tasks), { private: "not-error-data" }), (error: unknown) => {
+    await assert.rejects(executeLiteralWorkflow(workflow(fixture.tasks, fixture.workflow), { private: "not-error-data" }), (error: unknown) => {
       assert.ok(error instanceof WorkflowExecutionError);
       assert.deepEqual(error.asDict(), fixture.expected);
       Object.assign(error.asDict().details, { title: "mutated caller projection" });
@@ -213,6 +213,25 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
       });
     }
     const body = [{ b: { set: { n: 1 } } }];
+    for (const [extras, reference] of [
+      [{ input: { from: "${ $context }" } }, "/input/from"],
+      [{ input: { from: "${ $input }" }, output: { as: "${ $nope }" } }, "/input/from"],
+      [{ output: { as: "${ $input }" } }, "/output/as"],
+      [{ output: { as: { k: "${ $output }" } } }, "/output/as"],
+    ] as const) {
+      await assert.rejects(executeLiteralWorkflow(workflow(body, extras), {}), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.deepEqual(error.asDict(), { code: "expression_error", message: "invalid jq expression", details: { reference } });
+        return true;
+      });
+    }
+    for (const extras of [{ input: { schema: { document: true } } }, { output: { as: "${ . }", schema: { document: true } } }]) {
+      await assert.rejects(executeLiteralWorkflow(workflow(body, extras), {}), (error: unknown) => {
+        assert.ok(error instanceof WorkflowExecutionError);
+        assert.equal(error.code, "unsupported_workflow_feature");
+        return true;
+      });
+    }
     for (const name of ["input", "output", "context", "task", "workflow", "secrets", "ENV"]) {
       for (const [task, reference] of [
         [{ for: { each: name, in: "${ [1] }" }, do: body }, "/do/0/s/for/each"],

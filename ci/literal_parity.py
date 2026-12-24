@@ -93,14 +93,17 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     tasks = [task for scope in plan.scopes for task in scope.tasks]
     if len(tasks) > 256:
         raise ParityError("literal capture task count exceeds its profile")
+    if set(plan.source) - {"document", "do", "input", "output"}:
+        raise ParityError("literal capture contains an unsupported workflow field")
+    for body in (plan.source, *(task.definition for task in tasks)):
+        if any(set(body.get(section, {})) - {slot} for section, slot in _DATA_FLOW):
+            raise ParityError("literal capture contains an unsupported data schema")
     for task in tasks:
         body = task.definition
         # Control-flow and sandboxed jq only: anything that can reach a catalog, protocol,
         # process, event or timer (call, run, emit, listen, wait, ...) is still rejected.
         if task.kind not in _SAFE_KINDS or set(body) - _SAFE_FIELDS:
             raise ParityError("literal capture contains an unsupported operation")
-        if any(set(body.get(section, {})) - {slot} for section, slot in _DATA_FLOW):
-            raise ParityError("literal capture contains an unsupported data schema")
         # jq runs with env, input, debug, halt and now disabled; raise stays literal-only.
         if task.kind == "raise" and not literal(body["raise"]):
             raise ParityError("literal capture cannot evaluate expressions")
@@ -283,6 +286,7 @@ async def capture(engine_name: str, source: str) -> dict[str, Any]:
                             "version": "1.0.0",
                         },
                         "do": fixture["tasks"],
+                        **fixture.get("workflow", {}),
                     }
                 )
                 validate_literal_plan(plan)

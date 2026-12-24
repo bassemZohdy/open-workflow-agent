@@ -370,12 +370,12 @@ treated as a deferred task or as additional feature completion.
 - [ ] **S4-03** (L) — Implement and independently qualify JavaScript/TypeScript; keep Python-only and JS-only differences visible.
   The optional TypeScript package admits official OWS definitions and executes
   literal set/do/raise, try/catch (literal error filters), non-competing fork
-  jq 1.8.2 `set` expressions, `switch`, `for` and task `if`, `input.from`, `output.as`
-  and `export.as` (with `$context`, `$input` and `$output`) through actual native
-  graphs. One hundred thirty-eight shared success/fault fixtures match locally across
+  jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
+  `export.as`, and workflow `input.from` and `output.as` (with `$context`, `$input` and `$output`) through actual native
+  graphs. One hundred seventy-two shared success/fault fixtures match locally across
   ADK, LangGraph Python and Node (the first 111 also hosted at `ed70e43`); the
-  Node package has 183 tests. This remains a component, not a complete engine adapter.
-  Public identity, durable services, workflow-level data flow, data schemas, the
+  Node package has 217 tests. This remains a component, not a complete engine adapter.
+  Public identity, durable services, data schemas, the
   remaining runtime variables, calls and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),

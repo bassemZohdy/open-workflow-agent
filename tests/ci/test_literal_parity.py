@@ -120,7 +120,7 @@ def reports():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 138 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 172 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]
@@ -258,6 +258,24 @@ def test_capture_admission_accepts_the_sandboxed_control_flow_profile(body):
     validate_literal_plan(plan)
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"input": {"schema": {"document": True}}},
+        {"output": {"as": "${ . }", "schema": {"document": True}}},
+        {"evaluate": {"mode": "loose"}},
+        {"timeout": {"after": {"seconds": 1}}},
+    ],
+)
+def test_capture_admission_rejects_workflow_fields_outside_the_literal_profile(extra):
+    from open_workflow_agent.workflow import compile_workflow
+
+    document = {"dsl": "1.0.3", "namespace": "tests", "name": "capture", "version": "1.0.0"}
+    plan = compile_workflow({"document": document, "do": [{"a": {"set": {"n": 1}}}], **extra})
+    with pytest.raises(ParityError):
+        validate_literal_plan(plan)
+
+
 def test_capture_profile_accepts_every_shared_fixture():
     from open_workflow_agent.workflow import compile_workflow
 
@@ -269,4 +287,5 @@ def test_capture_profile_accepts_every_shared_fixture():
                 "name": fixture["id"],
                 "version": "1.0.0",
             }
-            validate_literal_plan(compile_workflow({"document": document, "do": fixture["tasks"]}))
+            source = {"document": document, "do": fixture["tasks"], **fixture.get("workflow", {})}
+            validate_literal_plan(compile_workflow(source))

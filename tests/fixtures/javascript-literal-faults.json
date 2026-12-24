@@ -173,5 +173,28 @@
     "id": "flow-try-does-not-catch-its-own-output-failure",
     "tasks": [{"g": {"try": [{"s": {"set": {"n": 1}}}], "catch": {"do": [{"h": {"set": {"h": 1}}}]}, "output": {"as": "${ 1/0 }"}}}],
     "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/g"}}
+  },
+  {
+    "id": "workflow-input-from-failure-has-no-instance",
+    "workflow": {"input": {"from": "${ 1/0 }"}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {}}
+  },
+  {
+    "id": "workflow-output-as-failure-has-no-instance",
+    "workflow": {"output": {"as": "${ 1/0 }"}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {}}
+  },
+  {
+    "id": "workflow-task-fault-skips-output-as",
+    "workflow": {"output": {"as": "${ 1/0 }"}},
+    "tasks": [{"boom": {"raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}],
+    "expected": {"code": "workflow_execution_error", "message": "t", "details": {"status": 400, "title": "t", "type": "https://errors.test/x", "instance": "/do/0/boom"}}
+  },
+  {
+    "id": "for-non-array-catch-filter-other-status",
+    "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"status": 500}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
+    "expected": {"code": "workflow_semantic_error", "message": "for.in must evaluate to an array", "details": {"instance": "/do/0/g/try/0/l"}}
   }
 ]

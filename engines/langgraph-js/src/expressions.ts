@@ -233,7 +233,8 @@ function evaluateAtom(source: string, data: Json, variables: Variables): Json {
   validateExpressionData(data);
   let results: unknown[];
   try {
-    results = jq().json(structuredClone(data), program(source, bindingsFor(source, variables)));
+    // jq-wasm parses a string input as JSON text, so string data must be encoded first.
+    results = jq().json(typeof data === "string" ? JSON.stringify(data) : structuredClone(data), program(source, bindingsFor(source, variables)));
   } catch {
     throw new ExpressionFailure("jq expression evaluation failed");
   }

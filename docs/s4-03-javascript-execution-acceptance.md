@@ -239,7 +239,7 @@ still unimplemented).
 
 Every supported task type accepts `if`, `input.from`, `output.as` and `export.as`.
 Behavior was probed on actual ADK and LangGraph Python, which agreed on every case,
-and 27 more shared fixtures (23 success, 4 fault; 138 in total) are consumed
+and 61 more shared fixtures (53 success, 8 fault; 172 in total) are consumed
 identically by Node and both Python engines.
 
 Semantics, as observed:
@@ -257,6 +257,9 @@ Semantics, as observed:
   restarted the handler from the data `try` received. A failure in a `try` task's own
   `output.as` or `export.as` is not caught by that task.
 - Nested `then: exit` and `then: end` still apply the enclosing tasks' transforms.
+- Workflow-level `input.from` selects the first data, `$context` and `$input`.
+  Workflow-level `output.as` runs after the last task, also after `then: end`, and sees
+  the final `$context`. A failure in either has no `instance`, because no task owns it.
 
 Each slot sees only core's variables: `if` and `input.from` have `$context` and loop
 bindings, `output.as` adds `$input`, and `export.as` adds `$output`. Anything else is an
@@ -265,9 +268,32 @@ rejected with core's error.
 
 Two profile limits are deliberate. Data schemas are rejected, not ignored. `then: end`
 anywhere inside a `fork` branch is rejected, because which branch ends the workflow
-first depends on timing; both Python engines accept it. Workflow-level `input` and
-`output`, and variables such as `$workflow` and `$task`, also remain rejected.
+first depends on timing; both Python engines accept it. Variables such as `$workflow`
+and `$task` also remain rejected.
 
-Local evidence: Node 183/183 passes; the shared-fixture contract passes on ADK and
+### Generated-workflow comparison
+
+Node was also compared with the Python engines on 2168 generated workflows (668 on ADK,
+1500 on LangGraph) that combine the task-level features. 2147 matched exactly. The
+other 21, and separate string-data probes, exposed three defects. All are now fixed and
+covered by fixtures:
+
+- **Both Python engines** ignored a task's own `then` when its last nested task used
+  `then: continue` or `then: exit`. A `do` task marked `then: end` therefore let the
+  next task run (7 cases). The fix is in core.
+- Node gave the "for.in must evaluate to an array" error no `type` or `status`, so
+  `catch` filters missed it (1 case).
+- Node parsed string task data as JSON text, so plain text failed and `"5"` became a
+  number (found by the probes).
+
+Thirteen cases still differ, for known reasons:
+
+- Nine differ in object key order, inside text built with `tostring`. The Python engines
+  can reorder keys between steps and Node keeps insertion order, so expressions that
+  expose key order are not portable.
+- Three report a different branch when several `fork` branches fault.
+- One reports a different message when two values in the same object both fail.
+
+Local evidence: Node 217/217 passes; the shared-fixture contract passes on ADK and
 LangGraph. This is not hosted qualification and promotes no proposed-test or
 schema-constraint row; S4-03 remains open.

@@ -66,7 +66,7 @@ export class WorkflowExecutionError extends Error {
     return {
       code: this.code, message: this.message,
       details: this.problem === undefined ? { reference: this.reference, ...structuredClone(this.admission ?? {}) }
-        : { ...structuredClone(this.problem), instance: this.reference },
+        : { ...structuredClone(this.problem), ...(this.reference === "" ? {} : { instance: this.reference }) },
     };
   }
 }
@@ -166,7 +166,7 @@ function admitSlotExpressions(value: Json, reference: string, names: readonly st
 
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
 
-function evaluateSlot(task: Task, data: Json, value: Json, variables: Variables): Json {
+function evaluateSlot(task: Pick<Task, "reference">, data: Json, value: Json, variables: Variables): Json {
   try {
     const result = evaluateExpression(value, data, variables);
     if (Buffer.byteLength(JSON.stringify(result), "utf8") > MAX_VALUE_BYTES) {
@@ -210,22 +210,25 @@ function admitBinding(name: string, reference: string): string {
   return name;
 }
 
+function compileDataSlot(
+  body: Record<string, unknown>, section: string, key: string, reference: string, names: readonly string[],
+): Json | undefined {
+  const declaration = body[section];
+  if (declaration === undefined) return undefined;
+  // A schema would change which values are accepted, so it is not ignored here.
+  if (!object(declaration) || Object.keys(declaration).some((field) => field !== key)) reject(`${reference}/${section}`);
+  if (declaration[key] === undefined) return undefined;
+  const at = `${reference}/${section}/${key}`;
+  const value = bounded(declaration[key], at);
+  if (hasExpression(value)) admitSlotExpressions(value, at, names);
+  return value;
+}
+
 /** `if` and `input.from` run before `$input` exists; only `export.as` also sees `$output`. */
 function compileDataFlow(body: Record<string, unknown>, reference: string, outer: readonly string[]): DataFlow {
-  const slot = (section: string, key: string, names: readonly string[]): Json | undefined => {
-    const declaration = body[section];
-    if (declaration === undefined) return undefined;
-    // A schema would change which values are accepted, so it is not ignored here.
-    if (!object(declaration) || Object.keys(declaration).some((field) => field !== key)) reject(`${reference}/${section}`);
-    if (declaration[key] === undefined) return undefined;
-    const at = `${reference}/${section}/${key}`;
-    const value = bounded(declaration[key], at);
-    if (hasExpression(value)) admitSlotExpressions(value, at, names);
-    return value;
-  };
-  const from = slot("input", "from", outer);
-  const as = slot("output", "as", [...outer, "input"]);
-  const exported = slot("export", "as", [...outer, "input", "output"]);
+  const from = compileDataSlot(body, "input", "from", reference, outer);
+  const as = compileDataSlot(body, "output", "as", reference, [...outer, "input"]);
+  const exported = compileDataSlot(body, "export", "as", reference, [...outer, "input", "output"]);
   let condition: Json | undefined;
   if (body.if !== undefined) {
     if (typeof body.if !== "string") reject(`${reference}/if`);
@@ -446,7 +449,10 @@ async function runScope(
         const loop = task.loop;
         const source = evaluateSlot(task, data, loop.source, vars);
         if (!Array.isArray(source)) {
-          throw new WorkflowExecutionError("workflow_semantic_error", "for.in must evaluate to an array", task.reference, {});
+          throw new WorkflowExecutionError("workflow_semantic_error", "for.in must evaluate to an array", task.reference, {}, {
+            type: "https://serverlessworkflow.io/spec/1.0.0/errors/validation", status: 400,
+            title: "workflow_semantic_error", detail: "for.in must evaluate to an array",
+          });
         }
         result = { data, context: state.context, ended: false };
         for (const [index, item] of source.entries()) {
@@ -504,16 +510,22 @@ export async function executeLiteralWorkflow(
   await loadExpressions();
   const definition = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW));
   // Admission of the complete definition precedes graph construction and execution.
-  if (Object.keys(definition).some((field) => !["document", "do"].includes(field))) reject("/");
+  if (Object.keys(definition).some((field) => !["document", "do", "input", "output"].includes(field))) reject("/");
   const document = definition.document as Record<string, unknown>;
   const metadata = object(document.metadata) ? document.metadata : undefined;
   const owa = metadata !== undefined && object(metadata.owa) ? metadata.owa : undefined;
   if (owa?.nativeExtensions !== undefined || owa?.nativeExtensionData !== undefined) reject("/document/metadata/owa");
+  const from = compileDataSlot(definition, "input", "from", "", []);
+  const as = compileDataSlot(definition, "output", "as", "", ["context"]);
   const tasks = compileScope(definition.do, "/do", { tasks: 0 });
   const selectedInput = bounded(input, "/input");
   try {
-    const result = await runScope(tasks, selectedInput, selectedInput, { steps: 0 });
-    return { status: "completed", output: structuredClone(result.data) };
+    // A failure in either workflow-level slot belongs to no task, so it has no instance.
+    const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
+    const result = await runScope(tasks, start, start, { steps: 0 });
+    const output = as === undefined ? structuredClone(result.data)
+      : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
+    return { status: "completed", output };
   } catch (error) {
     if (error instanceof WorkflowExecutionError) throw error;
     throw new WorkflowExecutionError("workflow_execution_error", "native JavaScript workflow execution failed", "/do");

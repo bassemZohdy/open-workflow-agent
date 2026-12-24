@@ -43,6 +43,7 @@ async def test_same_literal_execution_fixtures_match_python(tmp_path, fixture, n
                     "version": "1.0.0",
                 },
                 "do": fixture["tasks"],
+                **fixture.get("workflow", {}),
             }
         )
         handle = services.invocations.create(
@@ -81,6 +82,7 @@ async def test_same_literal_fault_fixtures_match_python(tmp_path, fixture, name,
                     "version": "1.0.0",
                 },
                 "do": fixture["tasks"],
+                **fixture.get("workflow", {}),
             }
         )
         handle = services.invocations.create(

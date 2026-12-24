@@ -813,5 +813,194 @@
     "tasks": [{"s": {"set": {"n": 1}, "output": {}, "export": {}, "input": {}}}],
     "input": {"a": 1, "b": 2},
     "expected": {"n": 1}
+  },
+  {
+    "id": "workflow-input-from-expression",
+    "workflow": {"input": {"from": "${ .a }"}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": 1, "d": 1, "i": 1}
+  },
+  {
+    "id": "workflow-input-from-object",
+    "workflow": {"input": {"from": {"x": "${ .b }", "k": "lit"}}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": {"k": "lit", "x": 2}, "d": {"k": "lit", "x": 2}, "i": {"k": "lit", "x": 2}}
+  },
+  {
+    "id": "workflow-input-from-literal-text",
+    "workflow": {"input": {"from": "plain"}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": "plain", "d": "plain", "i": "plain"}
+  },
+  {
+    "id": "workflow-output-as-expression",
+    "workflow": {"output": {"as": "${ .n + 1 }"}},
+    "tasks": [{"s": {"set": {"n": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": 2
+  },
+  {
+    "id": "workflow-output-as-sees-exported-context",
+    "workflow": {"output": {"as": {"d": "${ . }", "c": "${ $context }"}}},
+    "tasks": [{"s": {"set": {"n": 1}, "export": {"as": "E"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": "E", "d": {"n": 1}}
+  },
+  {
+    "id": "workflow-input-and-output",
+    "workflow": {"input": {"from": "${ .a }"}, "output": {"as": {"d": "${ . }", "c": "${ $context }"}}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": 1, "d": {"c": 1, "d": 1, "i": 1}}
+  },
+  {
+    "id": "workflow-output-as-after-end",
+    "workflow": {"output": {"as": "${ {w: .} }"}},
+    "tasks": [{"s": {"set": {"n": 1}, "then": "end"}}, {"x": {"set": {"bad": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"w": {"n": 1}}
+  },
+  {
+    "id": "workflow-output-as-after-skipped-task",
+    "workflow": {"output": {"as": "${ {w: .} }"}},
+    "tasks": [{"s": {"if": "${ false }", "set": {"n": 1}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"w": {"a": 1, "b": 2}}
+  },
+  {
+    "id": "workflow-input-from-null",
+    "workflow": {"input": {"from": "${ null }"}},
+    "tasks": [{"s": {"set": {"d": "${ . }", "c": "${ $context }", "i": "${ $input }"}}}],
+    "input": {"a": 1, "b": 2},
+    "expected": {"c": null, "d": null, "i": null}
+  },
+  {
+    "id": "string-data-plain-text-stays-a-string",
+    "tasks": [{"s": {"input": {"from": "${ .v }"}, "set": {"d": "${ . }", "t": "${ type }", "i": "${ $input }"}}}, {"o": {"set": {"n": 1}, "output": {"as": "${ $context.v }"}}}, {"r": {"if": "${ type == \"string\" }", "set": {"d": "${ . }", "text": "<${ . }>"}}}],
+    "input": {"v": "plain"},
+    "expected": {"d": "plain", "text": "<plain>"}
+  },
+  {
+    "id": "string-data-numeric-text-stays-a-string",
+    "tasks": [{"s": {"input": {"from": "${ .v }"}, "set": {"d": "${ . }", "t": "${ type }", "i": "${ $input }"}}}, {"o": {"set": {"n": 1}, "output": {"as": "${ $context.v }"}}}, {"r": {"if": "${ type == \"string\" }", "set": {"d": "${ . }", "text": "<${ . }>"}}}],
+    "input": {"v": "5"},
+    "expected": {"d": "5", "text": "<5>"}
+  },
+  {
+    "id": "string-data-empty-text-stays-a-string",
+    "tasks": [{"s": {"input": {"from": "${ .v }"}, "set": {"d": "${ . }", "t": "${ type }", "i": "${ $input }"}}}, {"o": {"set": {"n": 1}, "output": {"as": "${ $context.v }"}}}, {"r": {"if": "${ type == \"string\" }", "set": {"d": "${ . }", "text": "<${ . }>"}}}],
+    "input": {"v": ""},
+    "expected": {"d": "", "text": "<>"}
+  },
+  {
+    "id": "string-data-json-text-stays-a-string",
+    "tasks": [{"s": {"input": {"from": "${ .v }"}, "set": {"d": "${ . }", "t": "${ type }", "i": "${ $input }"}}}, {"o": {"set": {"n": 1}, "output": {"as": "${ $context.v }"}}}, {"r": {"if": "${ type == \"string\" }", "set": {"d": "${ . }", "text": "<${ . }>"}}}],
+    "input": {"v": "{\"a\":1}"},
+    "expected": {"d": "{\"a\":1}", "text": "<{\"a\":1}>"}
+  },
+  {
+    "id": "string-data-expression-text-stays-a-string",
+    "tasks": [{"s": {"input": {"from": "${ .v }"}, "set": {"d": "${ . }", "t": "${ type }", "i": "${ $input }"}}}, {"o": {"set": {"n": 1}, "output": {"as": "${ $context.v }"}}}, {"r": {"if": "${ type == \"string\" }", "set": {"d": "${ . }", "text": "<${ . }>"}}}],
+    "input": {"v": "${ .a }"},
+    "expected": {"d": "${ .a }", "text": "<${ .a }>"}
+  },
+  {
+    "id": "string-workflow-input-stays-a-string",
+    "tasks": [{"s": {"set": {"d": "${ . }", "t": "${ type }"}}}],
+    "input": "7",
+    "expected": {"d": "7", "t": "string"}
+  },
+  {
+    "id": "string-loop-items-as-task-data",
+    "tasks": [{"s": {"for": {"in": "${ [\"1\",\"b\"] }"}, "do": [{"b": {"input": {"from": "${ $item }"}, "set": {"d": "${ . + \"!\" }", "c": "${ $item }"}}}]}}],
+    "input": {},
+    "expected": {"c": "b", "d": "b!"}
+  },
+  {
+    "id": "scope-then-exit-do-z",
+    "tasks": [{"p": {"do": [{"i": {"set": {"n": 1}, "then": "exit"}}], "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {"n": 1}}
+  },
+  {
+    "id": "scope-then-exit-do-end",
+    "tasks": [{"p": {"do": [{"i": {"set": {"n": 1}, "then": "exit"}}], "then": "end"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "scope-then-exit-try-exit",
+    "tasks": [{"p": {"try": [{"i": {"set": {"n": 1}, "then": "exit"}}], "catch": {"do": [{"h": {"set": {"h": 1}}}]}, "then": "exit"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "scope-then-exit-catch-z",
+    "tasks": [{"p": {"try": [{"r": {"raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}], "catch": {"do": [{"i": {"set": {"n": 1}, "then": "exit"}}]}, "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {"n": 1}}
+  },
+  {
+    "id": "scope-then-cont-do-end",
+    "tasks": [{"p": {"do": [{"i": {"set": {"n": 1}, "then": "continue"}}], "then": "end"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "scope-then-cont-try-z",
+    "tasks": [{"p": {"try": [{"i": {"set": {"n": 1}, "then": "continue"}}], "catch": {"do": [{"h": {"set": {"h": 1}}}]}, "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {"n": 1}}
+  },
+  {
+    "id": "scope-then-cont-catch-end",
+    "tasks": [{"p": {"try": [{"r": {"raise": {"error": {"status": 400, "type": "https://errors.test/x", "title": "t"}}}}], "catch": {"do": [{"i": {"set": {"n": 1}, "then": "continue"}}]}, "then": "end"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"n": 1}
+  },
+  {
+    "id": "scope-then-skipexit-do-z",
+    "tasks": [{"p": {"do": [{"i": {"if": "${ false }", "set": {"n": 1}, "then": "exit"}}], "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {}}
+  },
+  {
+    "id": "scope-then-named-do-end",
+    "tasks": [{"p": {"do": [{"i": {"set": {"n": 1}, "then": "j"}}, {"k": {"set": {"no": 1}}}, {"j": {"set": {"m": 1}}}], "then": "end"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"m": 1}
+  },
+  {
+    "id": "scope-then-exit-for-z",
+    "tasks": [{"p": {"for": {"in": "${ [1] }"}, "do": [{"i": {"set": {"n": 1}, "then": "exit"}}], "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {"n": 1}}
+  },
+  {
+    "id": "scope-then-switch-exit-then",
+    "tasks": [{"p": {"do": [{"w": {"switch": [{"d": {"then": "exit"}}]}}, {"q": {"set": {"q": 1}}}], "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"z": "${ . }"}}}],
+    "input": {},
+    "expected": {"z": {}}
+  },
+  {
+    "id": "for-non-array-catch-filter-status",
+    "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"status": 400}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {},
+    "expected": {"caught": true}
+  },
+  {
+    "id": "for-non-array-catch-filter-type",
+    "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation"}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {},
+    "expected": {"caught": true}
+  },
+  {
+    "id": "for-non-array-catch-filter-title-and-detail",
+    "tasks": [{"g": {"try": [{"l": {"for": {"in": "${ . }"}, "do": [{"b": {"set": {"n": 1}}}]}}], "catch": {"errors": {"with": {"title": "workflow_semantic_error", "detail": "for.in must evaluate to an array"}}, "do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {},
+    "expected": {"caught": true}
   }
 ]

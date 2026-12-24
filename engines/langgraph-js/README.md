@@ -21,14 +21,14 @@ program, and builds actual LangGraph nodes for literal `set`, inline `raise`, ne
 `try`/`catch` (literal error filters only), non-competing `fork` tasks and jq 1.8.2
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
 Tasks support `if`, `input.from`, `output.as` and `export.as`, with `$context`, `$input`
-and `$output` available where core provides them.
+and `$output` available where core provides them. The workflow itself supports
+`input.from` and `output.as`.
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which explicitly rejects because catalog calls are outside this component.
 
 The profile rejects expressions outside those slots, the other workflow-state variables
-(`$workflow`, `$runtime`, `$task`, `$event` and similar), workflow-level data flow, data
-schemas, `then: end` inside a fork branch, calls, other task types,
+(`$workflow`, `$runtime`, `$task`, `$event` and similar), data schemas, `then: end` inside a fork branch, calls, other task types,
 native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
@@ -51,8 +51,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 183 tests; each actual Python SDK passes all
-138 shared success/fault cases. This finite comparison does not establish full
+The current package suite passes 217 tests; each actual Python SDK passes all
+172 shared success/fault cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format
