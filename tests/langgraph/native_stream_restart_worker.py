@@ -23,6 +23,7 @@ async def run() -> None:
         three_nested_loop_subgraph_waiting_workflow,
         try_loop_subgraph_waiting_workflow,
         try_subgraph_waiting_workflow,
+        with_messages,
         workflow,
     )
     from open_workflow_agent.catalog import FakeModel
@@ -81,6 +82,8 @@ async def run() -> None:
         )
     elif request.get("try_subgraph_stream"):
         plan = try_subgraph_waiting_workflow(fault=request.get("catch_subgraph_stream", False))
+    elif request.get("message_stream"):
+        plan = with_messages(workflow(waiting=True))
     handle = services.invocations.create(
         engine="langgraph",
         session_id="same",

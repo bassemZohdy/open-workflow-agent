@@ -31,11 +31,13 @@ from open_workflow_agent.expressions import (
     ExpressionMode,
     validate_expression_data,
 )
+from open_workflow_agent.model_text import model_text_observer
 from open_workflow_agent.native_extensions import (
     LANGGRAPH_COMMAND,
     LANGGRAPH_SEND,
     LANGGRAPH_STREAM_CHECKPOINTS,
     LANGGRAPH_STREAM_DEBUG,
+    LANGGRAPH_STREAM_MESSAGES,
     LANGGRAPH_STREAM_SUBGRAPHS,
     LANGGRAPH_STREAM_TASKS,
     MAX_CHANNEL_VALUE_BYTES,
@@ -349,6 +351,10 @@ class LangGraphScopeExecutor:
         )
         self.native_stream_debug = any(
             item.required and item.capability_id == LANGGRAPH_STREAM_DEBUG
+            for item in plan.native_extensions
+        )
+        self.native_stream_messages = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_MESSAGES
             for item in plan.native_extensions
         )
         self.native_stream_subgraphs = any(
@@ -1415,13 +1421,16 @@ class LangGraphScopeExecutor:
                     }
                 try:
                     try:
-                        await executor._run_task_item(
-                            task.name,
-                            task.definition,
-                            state,
-                            task.reference,
-                            execution_reference=task.execution_reference,
-                        )
+                        # Always replace the observer: an in-process child
+                        # invocation must not report to its parent's stream.
+                        with model_text_observer(self._message_observer()):
+                            await executor._run_task_item(
+                                task.name,
+                                task.definition,
+                                state,
+                                task.reference,
+                                execution_reference=task.execution_reference,
+                            )
                     except (TimerSuspension, ChildSuspension) as suspension:
                         kind = "child" if isinstance(suspension, ChildSuspension) else "timer"
                         payload = {
@@ -1700,6 +1709,18 @@ class LangGraphScopeExecutor:
         self._record_completed_scope(cast(_GraphState, result), prefix, occurrence)
         state.scope_exit = False
 
+    def _message_observer(self) -> Any:
+        observer = self.stream_observer
+        if not self.native_stream_messages or observer is None or not observer.available:
+            return None
+        try:
+            from .native_messages import NativeMessageObserver
+
+            return NativeMessageObserver(observer, get_config())
+        except Exception:
+            observer.fail("projection_failure")
+            return None
+
     async def _invoke_scope_graph(
         self, graph: Any, native_input: Any, config: Any, scope: ScopePlan
     ) -> Any:
@@ -1717,6 +1738,8 @@ class LangGraphScopeExecutor:
             modes.append("debug")
         if self.native_custom_events and scope.reference == "/do":
             modes.append("custom")
+        if self.native_stream_messages:
+            modes.append("messages")
         root_subgraphs = self.native_stream_subgraphs and scope.reference == "/do"
         async for event in graph.astream(
             native_input,
@@ -1731,13 +1754,32 @@ class LangGraphScopeExecutor:
                 if namespace:
                     if mode == "updates":
                         self._observe_subgraph_update(namespace, payload)
+                    # Each child scope's own stream already reports its messages.
                     continue
             else:
                 mode, payload = event
             if mode == "values":
                 result = payload
-            self._observe_scope_event(mode, payload, scope)
+            if mode == "messages":
+                self._observe_message(payload, scope)
+            else:
+                self._observe_scope_event(mode, payload, scope)
         return result
+
+    def _observe_message(self, payload: Any, scope: ScopePlan) -> None:
+        observer = self.stream_observer
+        if observer is None:
+            return
+        try:
+            from .native_messages import project_message
+
+            node, data = project_message(payload)
+            task = next(task for task in scope.tasks if _node_name(task) == node)
+            observer.append("messages", data, scope=scope.reference, task_reference=task.reference)
+        except (StopIteration, TypeError, ValueError, OwaError):
+            observer.fail("projection_failure")
+        except RuntimeError:
+            pass  # A closed observation never stops or cancels execution.
 
     def _observe_subgraph_update(self, namespace: Any, payload: Any) -> None:
         observer = self.stream_observer

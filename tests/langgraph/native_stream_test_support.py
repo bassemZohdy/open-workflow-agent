@@ -135,6 +135,18 @@ def workflow(
     return compile_workflow(definition)
 
 
+def with_messages(plan, *, required=True, do=None):
+    import copy
+
+    source = copy.deepcopy(plan.source)
+    source["document"]["metadata"]["owa"]["nativeExtensions"].append(
+        {"name": "langgraph.streams.messages", "version": "1.0.0", "required": required}
+    )
+    if do is not None:
+        source["do"] = do
+    return compile_workflow(source)
+
+
 def subgraph_waiting_workflow():
     import copy
 

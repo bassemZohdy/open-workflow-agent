@@ -20,7 +20,8 @@ def test_capability_document_only_advertises_enabled_checkpoint_profile():
     assert enabled["modes"] == baseline["modes"] + ["checkpoints"]
     assert enabled["checkpointModeProfile"] == "langgraph.streams.checkpoints@1.0.0"
     assert enabled["disconnectCancelsInvocation"] is False
-    assert "messages" not in enabled["modes"]
+    assert "messages" in baseline["modes"]
+    assert baseline["messageModeProfile"] == "langgraph.streams.messages@1.0.0"
 
 
 @pytest.mark.asyncio

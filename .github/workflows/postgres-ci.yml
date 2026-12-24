@@ -199,6 +199,8 @@ on:
       - "tests/contract/test_native_state_consistency.py"
       - "tests/langgraph/test_state_replay_api.py"
       - "tests/langgraph/test_native_stream_api.py"
+      - "tests/langgraph/test_native_stream_messages.py"
+      - "tests/core/test_model_text.py"
       - "tests/langgraph/test_native_stream_projection.py"
       - "tests/langgraph/test_native_subgraph_sdk_boundary.py"
       - "tests/langgraph/native_stream_test_support.py"
@@ -527,6 +529,7 @@ jobs:
             uv run --directory engines/langgraph --locked --exact --extra knowledge --extra postgres --extra sqlite \
             --with pytest --with pytest-asyncio --with httpx pytest \
             ../../tests/langgraph/test_native_stream_api.py \
+            ../../tests/langgraph/test_native_stream_messages.py \
             ../../tests/langgraph/test_native_stream_projection.py \
             ../../tests/langgraph/test_native_subgraph_sdk_boundary.py \
             ../../tests/langgraph/test_native_subgraph_saver.py \
@@ -606,6 +609,16 @@ jobs:
               "test_loop_checkpoint_binding_rejects_invalid_occurrence",
               "test_loop_subgraph_projection_rejects_invalid_occurrence_namespace",
               "test_direct_scope_rejects_a_loop_occurrence_namespace",
+              "test_message_stream_requires_opt_in_and_reports_ordered_fragments",
+              "test_message_fragments_are_live_before_the_model_returns",
+              "test_message_stream_attributes_nested_scopes_once",
+              "test_message_stream_separates_concurrent_fork_branches",
+              "test_message_stream_resume_does_not_repeat_completed_text",
+              "test_message_observation_failure_does_not_change_workflow_execution",
+              "test_message_stream_requires_base_profile_before_invocation",
+              "test_child_invocation_text_is_not_reported_to_its_parent",
+              "test_replay_target_does_not_repeat_retained_message_text",
+              "test_process_exit_loses_message_replay_but_not_native_resume",
           } <= names
           PY
       - name: Upload native stream results

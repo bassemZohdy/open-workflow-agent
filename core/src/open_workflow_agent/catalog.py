@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 from .credential_guard import credential_scope
 from .errors import ModelError, OwaError, ToolError, _ModelOutcomeUncertain
 from .model_responses import bounded_model_json, completion_message
+from .model_streams import assemble_completion
+from .model_text import observe_model_text, publish_model_text
 from .security import SecretReference, resolve_secret
 
 if TYPE_CHECKING:
@@ -45,11 +47,17 @@ class FakeModel:
             response = response(prompt)
         if response is not None:
             if hasattr(response, "__await__"):
-                return await response
+                response = await response
+            with credential_scope():
+                await publish_model_text(response)
             return response
         if isinstance(prompt, dict):
-            return {"response": prompt.get("input", prompt.get("prompt", prompt))}
-        return {"response": prompt}
+            result = {"response": prompt.get("input", prompt.get("prompt", prompt))}
+        else:
+            result = {"response": prompt}
+        with credential_scope():
+            await publish_model_text(result["response"])
+        return result
 
 
 def _completion_due(seconds: float, *, started: float | None = None) -> float:
@@ -276,25 +284,44 @@ class LiteLLMModel:
                     # above the configured duration (for example 30.00000000000003).
                     # Keep the provider-side timeout within the explicit bound.
                     remaining = min(remaining, timeout)
-                    pending = acompletion(
-                        model=self.name,
-                        messages=messages,
-                        temperature=self.temperature,
-                        timeout=remaining,
-                        **kwargs,
-                        **selected,
-                    )
-                    if not inspect.isawaitable(pending):
-                        raise ModelError("provider async interface is invalid")
-                    attempted = True
-                    response = await pending
-                    returned = True
-                    result = completion_message(
-                        response,
-                        max_output_bytes=self.bounds.max_output_bytes,
-                        max_tool_calls=self.bounds.max_tool_calls,
-                        max_argument_bytes=self.bounds.max_argument_bytes,
-                    )
+                    # Request provider streaming only for a selected observation;
+                    # every other completion keeps its existing request shape.
+                    async with observe_model_text() as text:
+                        if text is not None:
+                            kwargs["stream"] = True
+                        pending = acompletion(
+                            model=self.name,
+                            messages=messages,
+                            temperature=self.temperature,
+                            timeout=remaining,
+                            **kwargs,
+                            **selected,
+                        )
+                        if not inspect.isawaitable(pending):
+                            raise ModelError("provider async interface is invalid")
+                        attempted = True
+                        response = await pending
+                        returned = True
+                        streamed = text is not None and hasattr(response, "__aiter__")
+                        if text is not None and streamed:
+                            response = await assemble_completion(
+                                response,
+                                text.feed,
+                                max_output_bytes=self.bounds.max_output_bytes,
+                                max_tool_calls=self.bounds.max_tool_calls,
+                                max_argument_bytes=self.bounds.max_argument_bytes,
+                            )
+                        result = completion_message(
+                            response,
+                            max_output_bytes=self.bounds.max_output_bytes,
+                            max_tool_calls=self.bounds.max_tool_calls,
+                            max_argument_bytes=self.bounds.max_argument_bytes,
+                        )
+                        if text is not None:
+                            content = result["content"] if isinstance(result, dict) else result
+                            if not streamed and content:
+                                await text.feed(content)
+                            await text.finish()
                     if loop.time() >= due:
                         raise TimeoutError
                     return guard.project(result)
@@ -304,6 +331,8 @@ class LiteLLMModel:
                         "model provider outcome remains unresolved", details={"reason": "timeout"}
                     ) from None
                 raise ModelError("model preparation deadline expired") from None
+            except _ModelOutcomeUncertain:
+                raise
             except OwaError as error:
                 if returned:
                     raise _ModelOutcomeUncertain(

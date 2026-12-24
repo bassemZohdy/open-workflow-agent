@@ -18,7 +18,7 @@ from uuid import uuid4
 from .expressions import validate_expression_data
 
 NativeStreamMode = Literal[
-    "values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs"
+    "values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages"
 ]
 
 
@@ -152,6 +152,7 @@ class NativeStreamLog:
             "debug",
             "custom",
             "subgraphs",
+            "messages",
         }:
             raise ValueError("native observation mode is unsupported")
         for reference in (scope, task_reference):
@@ -162,7 +163,8 @@ class NativeStreamLog:
             ):
                 raise ValueError("native observation task reference is invalid")
         if scope is None or (
-            mode in {"updates", "tasks", "custom", "subgraphs"} and task_reference is None
+            mode in {"updates", "tasks", "custom", "subgraphs", "messages"}
+            and task_reference is None
         ):
             raise ValueError("native observation requires its public scope/task reference")
         if mode == "tasks" and (
@@ -229,6 +231,17 @@ class NativeStreamLog:
             or not task_reference.startswith(scope + "/")
         ):
             raise ValueError("native subgraph observation requires a public child update")
+        if mode == "messages" and (
+            not isinstance(data, dict)
+            or set(data) != {"message", "index", "text"}
+            or not isinstance(data["message"], str)
+            or re.fullmatch(r"[0-9a-f]{32}", data["message"]) is None
+            or type(data["index"]) is not int
+            or data["index"] < 0
+            or not isinstance(data["text"], str)
+            or not data["text"]
+        ):
+            raise ValueError("native message observation must contain an ordered text fragment")
         validate_expression_data(data)
         sequence = self._sequence + 1
         event_id = f"{self._epoch}:{sequence}"

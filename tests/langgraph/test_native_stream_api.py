@@ -45,9 +45,12 @@ async def stream_runtime(request, tmp_path, monkeypatch):
     state = options.pop("state", False)
     state_denied = options.pop("state_denied", False)
     allow_emit = options.pop("allow_emit", False)
+    allow_children = options.pop("allow_children", False)
     config = configuration(**{"max_events": 4, **options})
     if allow_emit:
         config.execution_authorization.policy.rules[0].actions.append("event.emit")
+    if allow_children:
+        config.execution_authorization.policy.rules[0].actions.append("workflow.run")
     if lineage:
         enable_lineage(config)
         if lineage_timeout is not None:

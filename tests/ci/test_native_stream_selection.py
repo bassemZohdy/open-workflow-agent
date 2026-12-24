@@ -36,9 +36,11 @@ def test_postgres_job_runs_stream_profiles_on_both_stores_without_skips():
     assert "test_subgraph_stream_accepts_two_protected_loops" in command
     assert "test_sdk_nested_streaming_and_checkpoint_namespace_are_independent" in command
     assert "test_prototype_resume_after_reopening_preserves_child_checkpoint_and_work" in command
+    assert "test_child_invocation_text_is_not_reported_to_its_parent" in command
     assert "test_actual_process_exit_loses_observation_replay_but_not_native_resume" in command
     for path in (
         "tests/langgraph/test_native_stream_api.py",
+        "tests/langgraph/test_native_stream_messages.py",
         "tests/langgraph/test_native_stream_projection.py",
         "tests/langgraph/test_native_subgraph_sdk_boundary.py",
         "tests/core/test_native_streams.py",

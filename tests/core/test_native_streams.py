@@ -263,3 +263,27 @@ def test_custom_stream_rejects_unbound_or_malformed_envelopes(data, scope, refer
         NativeStreamLog("invocation-a").append(
             "custom", data, scope=scope, task_reference=reference
         )
+
+
+MESSAGE = {"message": "a" * 32, "index": 0, "text": "part"}
+
+
+@pytest.mark.parametrize(
+    "data,reference",
+    [
+        (MESSAGE, None),
+        ("part", "/do/0/answer"),
+        ({**MESSAGE, "message": "A" * 32}, "/do/0/answer"),
+        ({**MESSAGE, "message": None}, "/do/0/answer"),
+        ({**MESSAGE, "index": -1}, "/do/0/answer"),
+        ({**MESSAGE, "index": True}, "/do/0/answer"),
+        ({**MESSAGE, "text": ""}, "/do/0/answer"),
+        ({**MESSAGE, "text": ["part"]}, "/do/0/answer"),
+        ({**MESSAGE, "tool_calls": []}, "/do/0/answer"),
+    ],
+)
+def test_message_stream_rejects_malformed_or_extra_provider_fields(data, reference):
+    log = NativeStreamLog("inv")
+    log.append("messages", MESSAGE, scope="/do", task_reference="/do/0/answer")
+    with pytest.raises(ValueError, match="native"):
+        log.append("messages", data, scope="/do", task_reference=reference)
