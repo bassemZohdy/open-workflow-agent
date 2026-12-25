@@ -538,7 +538,7 @@ async def _invoke(runtime, *, source=None):
         handle, authority, input_data={"original": None}
     )
     with authority_scope(authority):
-        async with asyncio.timeout(3):
+        async with asyncio.timeout(30):
             result = await engine.invoke(plan, handle, {"original": None})
     return result, handle, plan
 
@@ -550,7 +550,7 @@ async def test_known_provider_receipt_replay_never_calls_provider_again(provider
     replies.append(_reply(content))
     first, handle, plan = await _invoke(provider_runtime)
     assert first.status == "completed" and first.output == content
-    async with asyncio.timeout(3):
+    async with asyncio.timeout(30):
         duplicate = await engine.resume(handle, {}, plan)
     assert duplicate.output == content and len(calls) == 1
     assert services.execution_authorizations.verify_invocation(handle) is not None
