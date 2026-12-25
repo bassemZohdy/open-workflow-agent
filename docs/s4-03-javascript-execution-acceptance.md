@@ -101,7 +101,7 @@ is not matched), an empty `catch`, `catch.then` together with a task-level `then
 expressions. The official schema separately rejects a `try` without `catch` and
 malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
 `catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
-[runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries).
+[runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries). For `timeout`, see [timeouts](#timeouts).
 
 Local evidence: Node 66/66 passes; the shared-fixture contract selection passes on
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
@@ -616,3 +616,33 @@ LangGraph Python described under [key order](#key-order). The native events of 5
 generated workflows with retries were compared with LangGraph Python; one differed, by
 which of two failing `fork` branches is reported. This is local evidence; S4-03 remains
 open.
+
+## Timeouts
+
+A workflow and every task can have a `timeout`, as in core:
+
+- The time limit of a task covers everything from its `if` to its result, but not
+  `output.as` and `export`. The limit of a workflow also covers its input, but not its
+  output.
+- When the time is over, the tasks inside are stopped. The task fails with status 408 and
+  the message `task <name> timed out`. A `catch` around the task may handle that, but its
+  own `catch` may not. Nothing handles `workflow timed out`.
+- An expression cannot be interrupted. The time is checked when it ends, before another
+  task starts.
+- If a model or tool call was still running, the call is stopped and the whole workflow
+  fails, as with [retries](#retries).
+- Durations have the same units as in retries. Core finds a duration it does not accept
+  only when the task starts; Node rejects it before the run, along with negative and very
+  large ones. Named timeouts need `use` and are rejected too.
+
+This comparison found a defect in core. If `model.bounds` was configured and a time limit
+around a nested scope ended during a model call, both Python engines reported an ordinary
+timeout, so `catch` or a retry could repeat a call that may have acted. They now fail the
+workflow, as they already did without `model.bounds`.
+
+34 shared cases cover timeouts on Node, ADK and LangGraph Python, and Node tests cover
+stopped calls. Generated workflows with timeouts, which are not committed, were compared
+once: all 119 on ADK gave the same result as Node, and 136 of 137 on LangGraph; the other
+differed by which of two failing `fork` branches is reported. The native events of 52
+generated workflows with timeouts match LangGraph Python. This is local evidence; S4-03
+remains open.

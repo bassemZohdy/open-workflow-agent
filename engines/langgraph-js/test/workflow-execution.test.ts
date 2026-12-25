@@ -422,7 +422,6 @@ test("unsupported late tasks reject before constructing a native graph", async (
       [{ output: { set: { ok: true }, output: { schema: { resource: { endpoint: "https://example.test/schema" } } } } }],
       [{ input: { set: { ok: true }, input: { schema: { format: "avro", document: {} } } } }],
       [{ exported: { set: { ok: true }, export: { schema: { document: "text" } } } }],
-      [{ timeout: { set: { ok: true }, timeout: { after: { seconds: 1 } } } }],
     ]) {
       await assert.rejects(executeLiteralWorkflow(workflow(tasks), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);

@@ -17,6 +17,8 @@ export type RetryPolicy = Readonly<{
 
 /** The policy is schema-valid but core does not accept its values. */
 export class RetryPolicyError extends Error {}
+/** The duration is schema-valid but is not one that core accepts. */
+export class DurationError extends RetryPolicyError {}
 
 type Declaration = { readonly [key: string]: Json | undefined };
 
@@ -24,12 +26,12 @@ const UNITS = { days: 86_400, hours: 3_600, minutes: 60, seconds: 1, millisecond
 const ISO_DURATION = /^P(?:([0-9]+(?:\.[0-9]+)?)D)?(?:T(?:([0-9]+(?:\.[0-9]+)?)H)?(?:([0-9]+(?:\.[0-9]+)?)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)?$/;
 
 /** Core has no years, months or weeks, and evaluates no expression here. */
-function seconds(value: Json | undefined): number | undefined {
+export function seconds(value: Json | undefined): number | undefined {
   if (value === undefined) return undefined;
   let total = 0;
   if (typeof value === "string") {
     const parts = ISO_DURATION.exec(value)?.slice(1);
-    if (parts === undefined || parts.every((part) => part === undefined)) throw new RetryPolicyError(`invalid duration: ${value}`);
+    if (parts === undefined || parts.every((part) => part === undefined)) throw new DurationError(`invalid duration: ${value}`);
     const units = [UNITS.days, UNITS.hours, UNITS.minutes, UNITS.seconds];
     for (const [index, unit] of units.entries()) total += Number(parts[index] ?? 0) * unit;
   } else {

@@ -30,7 +30,7 @@ ENGINES = frozenset({"adk", "langgraph", "langgraph-js"})
 _SAFE_KINDS = frozenset({"set", "do", "raise", "try", "fork", "switch", "for"})
 _SAFE_FIELDS = frozenset(
     {"set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata"}
-    | {"if", "input", "output", "export"}
+    | {"if", "input", "output", "export", "timeout"}
 )
 # A data schema can name an external resource, so only an inline document is allowed.
 _DATA_FLOW = (("input", "from"), ("output", "as"), ("export", "as"))
@@ -93,7 +93,7 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     tasks = [task for scope in plan.scopes for task in scope.tasks]
     if len(tasks) > 256:
         raise ParityError("literal capture task count exceeds its profile")
-    if set(plan.source) - {"document", "do", "input", "output"}:
+    if set(plan.source) - {"document", "do", "input", "output", "timeout"}:
         raise ParityError("literal capture contains an unsupported workflow field")
     for body in (plan.source, *(task.definition for task in tasks)):
         for section, slot in _DATA_FLOW:
@@ -106,7 +106,7 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     for task in tasks:
         body = task.definition
         # Control-flow and sandboxed jq only: anything that can reach a catalog, protocol,
-        # process, event or timer (call, run, emit, listen, wait, ...) is still rejected.
+        # process or event, or that waits (call, run, emit, listen, wait, ...) is still rejected.
         if task.kind not in _SAFE_KINDS or set(body) - _SAFE_FIELDS:
             raise ParityError("literal capture contains an unsupported operation")
         # jq runs with env, input, debug, halt and now disabled; raise stays literal-only.
