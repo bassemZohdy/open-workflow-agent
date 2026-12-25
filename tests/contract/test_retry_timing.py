@@ -160,7 +160,8 @@ async def test_retry_clock_and_rng_determine_actual_attempts(
         workflow_fingerprint=plan.fingerprint,
     )
     try:
-        result = await asyncio.wait_for(engine.invoke(plan, handle, {"original": True}), timeout=15)
+        # This only ends a run that hangs. The run waits for the disk several hundred times.
+        result = await asyncio.wait_for(engine.invoke(plan, handle, {"original": True}), timeout=60)
         assert result.status == "completed", result.error
         assert result.output == expected_output, {
             "output": result.output,
