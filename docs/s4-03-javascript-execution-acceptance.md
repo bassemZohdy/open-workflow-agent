@@ -438,9 +438,29 @@ Later additions, with 254 more shared cases that also pass in
   130000 were matched with eight texts each, and for 28000 pairs of a schema and a value.
 - An `$anchor` that two subschemas share is rejected. Core uses one of them.
 
-Rejected before execution: external resources and references, other dialects, unknown
-keywords, `$id`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
-they revisit the same value. Core accepts most of these. One validation is limited to
+<a id="schema-documents"></a>
+
+`schema.resource`, and references to other documents, work for the documents that the host passes in
+`options.schemas`: a map from the exact `https` address to the JSON or YAML text. As in core's
+[captured resources](schema-resources.md), the deployment decides which documents exist, and a
+workflow cannot approve one.
+
+- Nothing is fetched. A workflow that needs a document that is not in the map is rejected before the
+  run. Core retrieves the documents itself and compares them with a digest; here the host does that.
+- A host can pass up to 32 documents of at most 1 MiB each, 16 MB in all. Each is parsed under the
+  rules for workflows, and must be an object or a boolean. Child workflows can use them too.
+- A whole document must be valid if a workflow uses any part of it. A missing target, a target that is not a
+  schema, and two documents with the same address or `$id` in one workflow are refused with core's message and position.
+- `$id` can stand at the root of a schema, as an absolute address. Relative references then start from it.
+- Rejected, although core may accept them: an `$id` in a subschema, a reference to the `$id` of
+  another document, a relative reference that core would read from two different bases, and an inline
+  schema that has the `$id` of a document it uses.
+
+55 shared cases cover this. A local comparison of 11600 more generated sets of documents found 3261 pairs with the same
+result, none with another one, and no schema that runs here although core refuses it. This part is local evidence.
+
+Rejected before execution: other dialects, unknown keywords, `$dynamicRef` and `$dynamicAnchor`,
+and references that never finish because they revisit the same value. Core accepts most of these. One validation is limited to
 100000 evaluations; exceeding that is a `workflow_execution_error` that `catch` does not
 handle.
 

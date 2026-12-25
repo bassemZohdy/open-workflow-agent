@@ -27,8 +27,8 @@ defined in `use` and named where they are needed, and `call` can run the workflo
 [functions](../../docs/s4-03-javascript-execution-acceptance.md#functions). Expressions see core's
 [runtime variables](../../docs/s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
 where core provides them, and `evaluate.mode` can be
-[`strict` or `loose`](../../docs/s4-03-javascript-execution-acceptance.md#strict-and-loose-mode). Each `input`, `output` and `export` also accepts an inline
-JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
+[`strict` or `loose`](../../docs/s4-03-javascript-execution-acceptance.md#strict-and-loose-mode). Each `input`, `output` and `export` also accepts a
+JSON Schema (2020-12). `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
 [model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
@@ -39,6 +39,8 @@ run when the host passes `options.model`. The agent can use only the tools in
 [A2A calls](../../docs/s4-03-javascript-execution-acceptance.md#a2a-calls).
 `run: workflow` can start the workflows that the host passes in `options.workflows`; see
 [child workflows](../../docs/s4-03-javascript-execution-acceptance.md#child-workflows).
+`schema.resource` can use the documents that the host passes in `options.schemas`; nothing is fetched, see
+[schema documents](../../docs/s4-03-javascript-execution-acceptance.md#schema-documents).
 `emit` publishes events through the function in `options.events`; see
 [emitted events](../../docs/s4-03-javascript-execution-acceptance.md#emitted-events).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
@@ -56,7 +58,7 @@ optionally its `tasks`, `messages` and `custom` extensions, reports the
 to that function. They match LangGraph Python on 92 shared runs.
 
 The profile rejects expressions outside those slots, the variables `$event` and
-`$resume_input`, external data schemas, schema keywords listed in the
+`$resume_input`, schema keywords listed in the
 [execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), every other call, every other kind of `run`, other task types,
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
@@ -80,7 +82,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 2515 tests; each actual Python SDK passes all
+The current package suite passes 2519 tests; each actual Python SDK passes all
 411 shared success/fault cases, 124 shared model-call cases, 55 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.

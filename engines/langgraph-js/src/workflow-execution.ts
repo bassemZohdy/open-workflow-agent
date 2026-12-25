@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgraph";
 
-import { admitDataSchema, byCodePoint, DataSchemaError, firstViolation } from "./data-schema.js";
+import { admitDataSchema, byCodePoint, DataSchemaError, firstViolation, SchemaDocuments } from "./data-schema.js";
 import {
   admitExpressions, evaluateExpression, ExpressionCrash, ExpressionFailure, hasExpression, INVALID_DATA, isDynamic, loadExpressions,
   type Jq, type Json, type Variables,
@@ -25,7 +25,7 @@ import {
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy } from "./retry.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
-import { loadWorkflowDefinition, WorkflowDefinitionError } from "./workflow-definition.js";
+import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
 /**
@@ -90,6 +90,9 @@ const MAX_STEPS = 512;
 const MAX_SCOPE_DEPTH = 8;
 const MAX_VALUE_BYTES = 1_048_576;
 const MAX_WORKFLOWS = 256;
+/** Core's limits for the schema documents of one workflow. Here they count all that the host passes. */
+const MAX_SCHEMAS = 32;
+const MAX_SCHEMAS_BYTES = 16_000_000;
 /** Core's default limits for the workflows below the first one. */
 const MAX_CHILD_DEPTH = 32;
 const MAX_CHILDREN = 1000;
@@ -445,26 +448,40 @@ function compileDataSlot(
   return value;
 }
 
-/** Only inline JSON Schema 2020-12 documents are admitted; external resources are never fetched. */
-function compileDataSchema(body: Record<string, unknown>, section: string, reference: string): Json | undefined {
+/** The messages of core. A reference within an inline document has one message for everything that is wrong. */
+const SCHEMA_ERRORS = {
+  invalid: "invalid data schema", reference: "unresolved or invalid inline schema reference",
+  target: "schema reference target is not a schema", conflict: "conflicting schema resource identifiers",
+} as const;
+
+/** JSON Schema 2020-12, inline or from the documents of the host. No schema is ever fetched. */
+function compileDataSchema(body: Record<string, unknown>, section: string, reference: string, documents: SchemaDocuments): Json | undefined {
   const declaration = body[section];
   if (!object(declaration) || declaration.schema === undefined) return undefined;
   const at = `${reference}/${section}/schema`;
   const schema = declaration.schema;
   if (!object(schema)) reject(at);
   if (schema.format !== undefined && schema.format !== "json" && schema.format !== "json:2020-12") reject(`${at}/format`);
-  if (schema.resource !== undefined) reject(`${at}/resource`);
-  if (typeof schema.document !== "boolean" && !object(schema.document)) reject(`${at}/document`);
-  const document = bounded(schema.document, `${at}/document`);
+  let document: Json;
+  if (schema.resource === undefined) {
+    if (typeof schema.document !== "boolean" && !object(schema.document)) reject(`${at}/document`);
+    document = bounded(schema.document, `${at}/document`);
+  } else {
+    const endpoint = object(schema.resource) ? schema.resource.endpoint : undefined;
+    // Only the host decides how a document is retrieved, so an endpoint has no credentials.
+    const uri = object(endpoint) && Object.keys(endpoint).every((key) => key === "uri") ? endpoint.uri : endpoint;
+    if (typeof uri !== "string" || !uri.startsWith("https://")) reject(`${at}/resource`);
+    document = { $ref: uri };
+  }
   try {
-    admitDataSchema(document);
+    admitDataSchema(document, documents);
   } catch (error) {
     if (!(error instanceof DataSchemaError)) throw error;
-    if (error.reason === "invalid") throw new WorkflowExecutionError("workflow_semantic_error", "invalid inline data schema", at);
-    if (error.reason === "reference") {
-      throw new WorkflowExecutionError("workflow_semantic_error", "unresolved or invalid inline schema reference", `${at}/document${error.path}`);
-    }
-    reject(`${at}/document${error.path}`);
+    const inline = error.path === "" || error.path.startsWith("/");
+    const place = !inline ? error.path : error.outside ? `${at}${error.path}` : `${at}/document${error.path}`;
+    if (error.reason === "unsupported" || error.reason === "limit") reject(inline && schema.resource !== undefined ? `${at}/resource` : place);
+    if (error.reason === "invalid" && inline) throw new WorkflowExecutionError("workflow_semantic_error", "invalid inline data schema", at);
+    throw new WorkflowExecutionError("workflow_semantic_error", SCHEMA_ERRORS[error.reason], place);
   }
   return document;
 }
@@ -541,13 +558,13 @@ function startTime(): Json {
 }
 
 /** `if` and `input.from` run before `$input` exists; only `export.as` also sees `$output`. */
-function compileDataFlow(jq: Jq, body: Record<string, unknown>, reference: string, outer: readonly string[]): DataFlow {
+function compileDataFlow({ jq, schemas }: Admission, body: Record<string, unknown>, reference: string, outer: readonly string[]): DataFlow {
   const from = compileDataSlot(jq, body, "input", "from", reference, outer);
   const as = compileDataSlot(jq, body, "output", "as", reference, [...outer, "input"]);
   const exported = compileDataSlot(jq, body, "export", "as", reference, [...outer, "input", "output"]);
-  const inputSchema = compileDataSchema(body, "input", reference);
-  const outputSchema = compileDataSchema(body, "output", reference);
-  const exportSchema = compileDataSchema(body, "export", reference);
+  const inputSchema = compileDataSchema(body, "input", reference, schemas);
+  const outputSchema = compileDataSchema(body, "output", reference, schemas);
+  const exportSchema = compileDataSchema(body, "export", reference, schemas);
   let condition: Json | undefined;
   if (body.if !== undefined) {
     if (typeof body.if !== "string") reject(`${reference}/if`);
@@ -571,7 +588,7 @@ const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
-type Admission = { tasks: number; readonly events: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
+type Admission = { tasks: number; readonly events: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string>; readonly schemas: SchemaDocuments };
 /** Where events place a scope: inside a function, below its call, as in core. */
 function observedScope(reference: string, { call, body }: Scope): string {
   return call === undefined || body === undefined ? reference : `${call}/${body.slice(body.lastIndexOf("/") + 1)}${reference.slice(body.length)}`;
@@ -623,7 +640,7 @@ function compileScope(
     };
     const outer = [...scope.bindings, "context", "task"];
     const visible = [...outer, "input"];
-    const flow = compileDataFlow(budget.jq, body, taskReference, outer);
+    const flow = compileDataFlow(budget, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
     let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event">;
@@ -1052,10 +1069,10 @@ type AdmittedWorkflow = Readonly<{
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
-type HostFunctions = Pick<Admission, "calls" | "events">;
+type HostFunctions = Pick<Admission, "calls" | "events"> & Readonly<{ documents: ReadonlyMap<string, Json> }>;
 
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: HostFunctions, observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, documents }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate"].includes(field))) reject("/");
   const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
@@ -1067,9 +1084,10 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: 
   const from = compileDataSlot(jq, definition, "input", "from", "", RUN_VARIABLES);
   const as = compileDataSlot(jq, definition, "output", "as", "", [...RUN_VARIABLES, "context"]);
   const timeout = compileTimeout(reusable.resolve(definition.timeout, "timeouts", "/timeout"), "/timeout");
-  const inputSchema = compileDataSchema(definition, "input", "");
-  const outputSchema = compileDataSchema(definition, "output", "");
-  const admission: Admission = { tasks: 0, calls, events, jq, reusable, used: new Set() };
+  const schemas = new SchemaDocuments(documents);
+  const inputSchema = compileDataSchema(definition, "input", "", schemas);
+  const outputSchema = compileDataSchema(definition, "output", "", schemas);
+  const admission: Admission = { tasks: 0, calls, events, jq, reusable, used: new Set(), schemas };
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
@@ -1093,6 +1111,27 @@ async function admitCatalog(jq: Jq, sources: readonly string[], functions: HostF
     }
   }
   return catalog;
+}
+
+/** The schema documents of the host. Their addresses are written as in core's configuration. */
+function admitSchemas(schemas: Readonly<Record<string, string>>): Map<string, Json> {
+  const entries = Object.entries(schemas);
+  if (entries.length > MAX_SCHEMAS || entries.some(([, source]) => typeof source !== "string")
+    || entries.reduce((size, [, source]) => size + Buffer.byteLength(source, "utf8"), 0) > MAX_SCHEMAS_BYTES) throw new RangeError("schemas is outside its bound");
+  return new Map(entries.map(([uri, source]) => {
+    const url = URL.parse(uri);
+    if (url?.protocol !== "https:" || url.href !== uri || url.hash !== "" || uri.endsWith("#") || url.username !== "" || url.password !== "") {
+      throw new TypeError("schemas needs exact https addresses without a fragment or credentials");
+    }
+    try {
+      const document = parseWorkflowDocument(source);
+      if (typeof document !== "boolean" && !object(document)) throw new WorkflowDefinitionError("schema resource must be a JSON Schema object or boolean");
+      return [uri, sortKeys(document as Json)];
+    } catch (error) {
+      if (error instanceof WorkflowDefinitionError) error.message = `schemas[${uri}]: ${error.message}`;
+      throw error;
+    }
+  }));
 }
 
 /** One run of an admitted workflow, from its input schema to its output schema. */
@@ -1178,10 +1217,10 @@ export function literalExecutionCapabilities() {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit"], runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
-    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "inline-2020-12-subset", catalogCalls: false,
+    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: false,
     timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
-    maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN,
+    maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN, maxSchemas: MAX_SCHEMAS,
   } as const;
 }
 
@@ -1193,6 +1232,11 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
    * the other options. A workflow that starts another one gets a catchable error if it is not in here.
    */
   workflows?: readonly string[];
+  /**
+   * The documents, as JSON or YAML, that `schema.resource` and references in data schemas can use, by
+   * their exact `https` address. Nothing is fetched: a workflow that needs another one is rejected.
+   */
+  schemas?: Readonly<Record<string, string>>;
   /**
    * Receives the native events of a workflow that requires `langgraph.streams@1.0.0`, in order and all
    * of them before the run settles. A workflow that requires them is rejected without it. A slow
@@ -1237,7 +1281,7 @@ export async function executeLiteralWorkflow(
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
   ]);
-  const functions: HostFunctions = { calls, events: events !== undefined };
+  const functions: HostFunctions = { calls, events: events !== undefined, documents: admitSchemas(options.schemas ?? {}) };
   const loaded = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Record<string, Json>;
   const workflow = admitWorkflow(jq, loaded, functions, report !== undefined);
   const catalog = await admitCatalog(jq, workflows, functions);

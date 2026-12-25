@@ -1,10 +1,10 @@
 /**
- * Inline JSON Schema 2020-12 validation for task and workflow data.
+ * JSON Schema 2020-12 validation for task and workflow data.
  *
  * Core reports one violation: the first one after sorting by data path, visiting keywords in sorted
  * order. This validator reproduces that choice, so both runtimes return the same error. Dynamic scope,
- * other base addresses and what could give another result here than in core are rejected at admission instead
- * of being approximated or ignored.
+ * an `$id` below the root and what could give another result here than in core are rejected at admission
+ * instead of being approximated or ignored.
  */
 import type { Json } from "./expressions.js";
 import { compilePattern, type Pattern, PatternError } from "./pattern.js";
@@ -19,9 +19,13 @@ const MAX_EVALUATIONS = 100_000;
 /** For the patterns of one validation. */
 const MAX_PATTERN_STEPS = 10_000_000;
 
-/** `invalid` is a malformed schema; the other reasons carry the position core reports. */
+/**
+ * `path` is the position core reports, which starts with the address of a document of the host. Of a
+ * malformed schema (`invalid`) it is only the document. `target` is a reference to something else than a schema.
+ * `outside` tells that the reference at `path` is to another document.
+ */
 export class DataSchemaError extends Error {
-  constructor(readonly reason: "invalid" | "unsupported" | "reference" | "limit", readonly path = "") {
+  constructor(readonly reason: "invalid" | "unsupported" | "reference" | "target" | "conflict" | "limit", readonly path = "", readonly outside = false) {
     super(reason);
     this.name = "DataSchemaError";
   }
@@ -143,69 +147,135 @@ function anchorsOf(root: Json): Anchors {
   return found;
 }
 
-function target(root: Json, reference: string): Json | undefined {
-  return anchorsOf(root).get(reference.slice(1))?.schema ?? resolve(root, reference);
+/** A schema document: the inline one has the address "", and only its `$id` as a base for relative references. */
+type SchemaDocument = Readonly<{ uri: string; root: Json; id?: string }>;
+
+const isMalformedId = (value: Json) => typeof value !== "string" || !/^[^#]*#?\n?$/.test(value);
+/** An absolute address that every library writes in the same way. */
+const isPlainId = (value: Json | undefined): value is string => typeof value === "string" && /^[a-z][a-z0-9+.-]*:[\w.~:/@!$&'()*+,;=%?-]*[\w/]$/.test(value);
+
+/**
+ * The schema documents that the host passes, by their exact address. Nothing is fetched. One object
+ * belongs to one workflow: like core, a workflow cannot use two documents that claim the same address.
+ */
+export class SchemaDocuments {
+  /** The schemas that have been checked, and those from which every chain of references ends. */
+  readonly seen = new Set<Json>();
+  readonly done = new Set<Json>();
+  private readonly used = new Map<string, Json>();
+
+  constructor(private readonly documents: ReadonlyMap<string, Json> = new Map()) {}
+
+  open(uri: string): SchemaDocument | undefined {
+    const root = this.documents.get(uri);
+    if (root === undefined) return undefined;
+    const id = mapping(root) && isPlainId(root.$id) ? root.$id : undefined;
+    for (const address of id === undefined ? [uri] : [uri, id]) {
+      const other = this.used.get(address);
+      if (other !== undefined && !equal(other, root)) throw new DataSchemaError("conflict", address);
+      this.used.set(address, root);
+    }
+    return { uri, root, id };
+  }
+
+  claims(address: string): boolean {
+    return this.used.has(address);
+  }
 }
 
-/** Reject a schema before execution; `path` positions are relative to the document. */
-export function admitDataSchema(root: Json): void {
-  const seen = new Set<Json>();
+/** What each `$ref` of an admitted schema refers to. */
+const links = new WeakMap<SchemaObject, Json>();
+
+/** The address that a reference to another document means, if every base that core uses gives the same one. */
+function absolute(document: SchemaDocument, reference: string): string | undefined {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(reference)) return reference;
+  if (!/^\/?[\w.~-]+(?:\/[\w.~-]+)*\/?(?:#.*)?$/s.test(reference)) return undefined;
+  const bases = [document.uri, document.id ?? ""].filter((base) => base !== "");
+  if (bases.length === 0 || bases.some((base) => !/^https?:\/\/[^/?]+(?:\/[^/?]+)*\/?(?:\?.*)?$/.test(base))) return undefined;
+  const [address, ...others] = bases.map((base) => new URL(reference, base).href);
+  return others.every((other) => other === address) ? address : undefined;
+}
+
+/** Reject a schema before execution, with all documents of the host that it refers to. */
+export function admitDataSchema(root: Json, documents = new SchemaDocuments()): void {
+  const { seen, done } = documents;
+  const found: Json[] = [];
   const deferred: DataSchemaError[] = [];
-  const visit = (schema: Json, path: string): void => {
+  const visit = (schema: Json, path: string, document: SchemaDocument): void => {
     if (typeof schema === "boolean") return;
-    if (!mapping(schema)) throw new DataSchemaError("invalid");
+    const invalid = () => new DataSchemaError("invalid", document.uri);
+    if (!mapping(schema)) throw invalid();
     if (seen.has(schema)) return;
     seen.add(schema);
+    found.push(schema);
     const admitPattern = (source: string, at: string): void => {
       try {
         compilePattern(source);
       } catch (error) {
         if (!(error instanceof PatternError)) throw error;
-        if (error.reason === "invalid") throw new DataSchemaError("invalid");
+        if (error.reason === "invalid") throw invalid();
         deferred.push(new DataSchemaError("unsupported", at));
       }
     };
     for (const [key, value] of Object.entries(schema)) {
       const at = `${path}/${pointer(key)}`;
       if (Object.hasOwn(PLAIN, key)) {
-        if (!PLAIN[key](value)) throw new DataSchemaError("invalid");
+        if (!PLAIN[key](value)) throw invalid();
         if (key === "pattern") admitPattern(value as string, at);
-      } else if (SINGLE.includes(key)) visit(value, at);
+      } else if (key === "$id") {
+        if (isMalformedId(value)) throw invalid();
+        if (schema !== document.root || !isPlainId(value)) deferred.push(new DataSchemaError("unsupported", at));
+      } else if (SINGLE.includes(key)) visit(value, at, document);
       else if (LISTS.includes(key)) {
-        if (!Array.isArray(value) || value.length === 0) throw new DataSchemaError("invalid");
-        value.forEach((item, index) => visit(item, `${at}/${index}`));
+        if (!Array.isArray(value) || value.length === 0) throw invalid();
+        value.forEach((item, index) => visit(item, `${at}/${index}`, document));
       } else if (MAPS.includes(key)) {
-        if (!mapping(value)) throw new DataSchemaError("invalid");
+        if (!mapping(value)) throw invalid();
         for (const [name, item] of Object.entries(value)) {
           if (key === "patternProperties") admitPattern(name, `${at}/${pointer(name)}`);
-          visit(item, `${at}/${pointer(name)}`);
+          visit(item, `${at}/${pointer(name)}`, document);
         }
       } else deferred.push(new DataSchemaError("unsupported", at));
       if (key === "propertyNames" && mapping(value) && (Object.keys(value).length > 1 || !NAME_RULES.includes(Object.keys(value)[0] ?? "not"))) {
         deferred.push(new DataSchemaError("unsupported", at));
       }
       // Core takes the last of two equal names, in the order of the document.
-      if (key === "$anchor" && anchorsOf(root).get(value as string)?.schema !== schema) deferred.push(new DataSchemaError("unsupported", at));
+      if (key === "$anchor" && anchorsOf(document.root).get(value as string)?.schema !== schema) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$schema" && String(value).replace(/#+$/, "") !== DIALECT) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$ref" && isString(value)) {
         const reference = value as string;
-        const referred = target(root, reference);
-        if (!reference.startsWith("#")) deferred.push(new DataSchemaError("unsupported", at));
-        else if (typeof referred !== "boolean" && !mapping(referred)) deferred.push(new DataSchemaError("reference", at));
-        else visit(referred, anchorsOf(root).get(reference.slice(1))?.path ?? reference.slice(1));
+        const address = reference.startsWith("#") ? document.uri : absolute(document, reference)?.split("#", 1)[0];
+        const other = address === document.uri || (address !== undefined && address === document.id) ? document
+          : address === undefined ? undefined : documents.open(address);
+        if (other === undefined) {
+          deferred.push(new DataSchemaError("unsupported", at));
+          continue;
+        }
+        const fragment = reference.includes("#") ? reference.slice(reference.indexOf("#")) : "#";
+        const anchor = anchorsOf(other.root).get(fragment.slice(1));
+        const referred = anchor?.schema ?? resolve(other.root, fragment);
+        if (typeof referred !== "boolean" && !mapping(referred)) {
+          deferred.push(new DataSchemaError(referred === undefined || (other === document && document.uri === "") ? "reference" : "target", at, other !== document));
+        }
+        // The whole document must be valid, as in core, and not only what the reference uses.
+        if (other !== document) visit(other.root, other.uri, other);
+        if (typeof referred !== "boolean" && !mapping(referred)) continue;
+        links.set(schema, referred);
+        visit(referred, `${other.uri}${anchor?.path ?? fragment.slice(1)}`, other);
       }
     }
   };
-  visit(root, "");
+  const id = mapping(root) && isPlainId(root.$id) ? root.$id : undefined;
+  visit(root, "", { uri: "", root, id });
   // A malformed schema is reported first, as in core.
   if (deferred.length > 0) throw deferred[0];
+  if (id !== undefined && documents.claims(id)) throw new DataSchemaError("unsupported", "/$id");
 
-  const done = new Set<Json>();
   const follow = (schema: Json, active: ReadonlySet<Json>): void => {
     if (!mapping(schema) || done.has(schema)) return;
     if (active.has(schema)) throw new DataSchemaError("unsupported");
     const next = new Set(active).add(schema);
-    if (schema.$ref !== undefined) follow(target(root, schema.$ref as string)!, next);
+    if (schema.$ref !== undefined) follow(links.get(schema)!, next);
     for (const key of IN_PLACE) {
       const value = schema[key];
       if (value === undefined) continue;
@@ -214,7 +284,7 @@ export function admitDataSchema(root: Json): void {
     }
     done.add(schema);
   };
-  for (const schema of seen) follow(schema, new Set());
+  for (const schema of found) follow(schema, new Set());
 }
 
 function hasType(value: Json, name: string): boolean {
@@ -256,7 +326,7 @@ export function firstViolation(root: Json, data: Json): Violation | undefined {
 
   /** The subschemas that also decide what is evaluated, when they apply to the value. */
   function* applied(rules: SchemaObject, value: Json): Generator<Json> {
-    if (rules.$ref !== undefined) yield target(root, rules.$ref as string)!;
+    if (rules.$ref !== undefined) yield links.get(rules)!;
     if (rules.if !== undefined) {
       const holds = valid(rules.if, value);
       if (holds) yield rules.if;
@@ -303,7 +373,7 @@ export function firstViolation(root: Json, data: Json): Violation | undefined {
     const number = typeof value === "number" ? value : undefined;
     const limit = rule as number;
     switch (key) {
-      case "$ref": return check(target(root, rule as string)!, value, path);
+      case "$ref": return check(links.get(rules)!, value, path);
       case "type": return fail(![rule].flat().some((name) => hasType(value, name as string)));
       case "const": return fail(!equal(value, rule));
       case "enum": return fail(!(rule as Json[]).some((item) => equal(item, value)));
