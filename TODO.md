@@ -378,10 +378,11 @@ treated as a deferred task or as additional feature completion.
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
   host and match 124 more shared cases, also in hosted CI at `9146fd2`;
   a fork branch that fails or ends the workflow stops the others as in 15 shared cases on both Python engines;
+  `call: http` reaches only hosts that the host allows and matches 62 shared cases locally;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 59 shared runs, the first 49 also in hosted CI at `dac57fd`, as do the 11 failed-fork cases; the Node package has 822 tests. This remains a component, not
+  Python on 59 shared runs, the first 49 also in hosted CI at `dac57fd`, as do the 11 failed-fork cases; the Node package has 900 tests. This remains a component, not
   a complete engine adapter.
-  Public identity, durable services, external and regular-expression schemas, built-in agent tools, protocol calls, and full runtime behavior
+  Public identity, durable services, external and regular-expression schemas, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and

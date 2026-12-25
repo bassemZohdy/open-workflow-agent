@@ -137,7 +137,7 @@ task and workflow data flow, inline data schemas, core's runtime variables, retr
 success/fault cases. The first 352 pass the hosted comparison at `9146fd2`. The `llm` and `agent` calls run with a
 model and tools supplied by the host and match 124 shared cases, also in hosted CI at `9146fd2`. A fork branch that
 fails or ends the workflow stops the others, and the host can observe native value, update, task and message events; both match Python
-on shared cases, also in hosted CI at `dac57fd`. Public identity, durable services, built-in agent tools, protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
+on shared cases, also in hosted CI at `dac57fd`. HTTP calls to hosts that the host allows match 62 shared cases locally. Public identity, durable services, built-in agent tools, other protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes
 at `5310f5a`. Broader CTK/proposed/schema coverage remains unverified. These
 later candidates do not qualify the integration

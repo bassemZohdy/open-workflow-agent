@@ -445,7 +445,7 @@ generated default workflow runs too.
   Core reports an unexpected exception from a tool as a catchable
   `workflow_execution_error`; here `catch` does not handle it. A value that breaks two
   limits at once can report the other `reason`.
-- Not included: built-in knowledge and memory tools, HTTP, MCP, OpenAPI and A2A tools,
+- Not included: built-in knowledge and memory tools, and HTTP, MCP, OpenAPI and A2A tools,
   per-call authorization, agent roles, sessions, and a time limit for the whole agent call.
 
 Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
@@ -727,3 +727,44 @@ not committed and were compared once: 232 of 247 on ADK and 245 of 255 on LangGr
 same result as Node. In the other 25, a branch fails or reaches a short time limit at almost
 the same moment as another branch fails or ends the workflow. Starting one branch later gives
 Python's result in 23 of them. This is local evidence; S4-03 remains open.
+
+## HTTP calls
+
+`call: http` works when the host passes `options.http`. Without it a workflow that calls HTTP
+is rejected before it runs. The host decides where calls may go:
+
+| Option | Meaning |
+| --- | --- |
+| `allowedHosts` | Exact host names or IP addresses, at most 64. Required; there are no wildcards. |
+| `allowPrivateAddresses` | Also allows addresses that are not public, such as those of an internal network. Off by default. |
+| `timeoutMs` | Limit for a whole call, from the name lookup to the end of the response. 30 seconds by default, at most 120. |
+| `maxResponseBytes` | 1 MiB by default, which is also the most. Core allows about 4 MB. |
+| `ca` | Certificate authorities to trust instead of Node's own. Certificates are always checked. |
+
+As in core:
+
+- The method, headers, query, body and the three `output` forms work, and `redirect` accepts a
+  3xx status as a result. No redirect is ever followed.
+- A name is looked up once, every address found must be allowed, and the connection uses
+  only those addresses.
+- A status outside the accepted range is a `tool_error` with the `status`, which a `catch`
+  can select. So are a failed connection, the call's own time limit and a response that is too large.
+- `Idempotency-Key` and `X-OWA-Operation-ID` belong to the runtime. A retry sends the same key,
+  and every other repetition, such as a loop pass, sends a new one.
+- If a task or workflow `timeout` ends while a request is running, the outcome is unknown. The
+  workflow fails, and nothing catches or repeats the call.
+
+Different from core:
+
+- Endpoint templates such as `/items/{id}` and `endpoint.authentication` are rejected. Build
+  the endpoint with an expression instead. This component holds no credentials.
+- A workflow cannot set the headers of the connection itself, such as `Host`. It also ignores
+  proxies of the environment, and refuses compressed responses, which it does not ask for.
+- A response with a number that JavaScript cannot hold exactly, or that is nested deeper than
+  64 levels, fails the workflow with an unknown outcome instead of being changed.
+- The key is a hash and has another form than core's. It is new for every run, because a run cannot
+  be resumed. With `output: response`, the headers that the client adds itself also differ.
+
+62 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
+compare the requests as well as the results. Node tests cover the address, certificate, size and
+time limits. This is local evidence; S4-03 remains open.
