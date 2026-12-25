@@ -96,6 +96,7 @@ test("try/catch outside the literal profile rejects before constructing a native
       { try: [raise] },
       { catch: { do: handler } },
       { try: [raise], catch: { do: handler, as: 7 } },
+      { try: [raise], catch: { do: handler, when: 7 } },
       { try: [raise], catch: { errors: { with: {} }, do: handler } },
       { try: [raise], catch: { errors: { with: { status: "400" } }, do: handler } },
     ]) {
@@ -109,8 +110,6 @@ test("try/catch outside the literal profile rejects before constructing a native
     for (const body of [
       { try: [raise], catch: {} },
       { try: [raise], catch: { errors: { with: { status: 400 } } } },
-      { try: [raise], catch: { do: handler, when: "${ true }" } },
-      { try: [raise], catch: { do: handler, exceptWhen: "${ false }" } },
       { try: [raise], catch: { do: handler, retry: { limit: { attempt: { count: 2 } } } } },
       { try: [raise], catch: { do: handler, then: "end" }, then: "end" },
       { try: [raise], catch: { errors: { with: { code: "x" } }, do: handler } },
@@ -168,6 +167,9 @@ test("expression admission mirrors core: errors are raised before any native gra
     for (const [expression, message] of [
       ["${ .a + }", "invalid jq expression"],
       ["${ $nope }", "invalid jq expression"],
+      ["${ $secrets }", "invalid jq expression"],
+      ["${ $authorization }", "invalid jq expression"],
+      ["${ $error }", "invalid jq expression"],
       ["${ .a", "unterminated runtime expression"],
       ["${ $ENV }", "ambient environment access is not enabled"],
       ["${ import \"x\" as x; 1 }", "expression modules are not enabled"],
@@ -180,8 +182,8 @@ test("expression admission mirrors core: errors are raised before any native gra
         return true;
       });
     }
-    // Variables core binds from workflow state are not bound here, so they reject as outside the profile.
-    for (const name of ["$workflow", "$task", "$event", "$secrets", "$runtime"]) {
+    // Core defines these for tasks that wait, which this profile does not have.
+    for (const name of ["$event", "$resume_input"]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ a: { set: `\${ ${name} }` } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");
@@ -205,6 +207,11 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
       [{ set: { n: 1 }, output: { as: "${ $output }" } }, "/do/0/s/output/as"],
       [{ set: { n: 1 }, export: { as: { k: "${ $nope }" } } }, "/do/0/s/export/as"],
       [{ for: { in: "${ [1] }" }, do: [{ b: { set: { n: 1 } } }], output: { as: "${ $item }" } }, "/do/0/s/output/as"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { when: "${ $output }", do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/catch/when"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { as: "e", exceptWhen: "${ $error }", do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/catch/exceptWhen"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { as: "e", do: [{ h: { set: "${ $error }" } }] } }, "/do/0/s/catch/do/0/h/set"],
+      [{ try: [{ b: { set: "${ $error }" } }], catch: { do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/try/0/b/set"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { do: [{ h: { set: { n: 1 } } }] }, output: { as: "${ $error }" } }, "/do/0/s/output/as"],
     ] as const) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ s: task }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -215,6 +222,8 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
     const body = [{ b: { set: { n: 1 } } }];
     for (const [extras, reference] of [
       [{ input: { from: "${ $context }" } }, "/input/from"],
+      [{ input: { from: "${ $task }" } }, "/input/from"],
+      [{ output: { as: "${ $task }" } }, "/output/as"],
       [{ input: { from: "${ $input }" }, output: { as: "${ $nope }" } }, "/input/from"],
       [{ output: { as: "${ $input }" } }, "/output/as"],
       [{ output: { as: { k: "${ $output }" } } }, "/output/as"],
@@ -356,16 +365,6 @@ test("switch admission mirrors core: errors are raised before any native graph i
         return true;
       });
     }
-    // Schema-valid shapes outside the profile reject as unsupported.
-    for (const cases of [
-      [{ a: { when: "${ $workflow }", then: "continue" } }],
-    ]) {
-      await assert.rejects(executeLiteralWorkflow(route(cases), {}), (error: unknown) => {
-        assert.ok(error instanceof WorkflowExecutionError);
-        assert.equal(error.code, "unsupported_workflow_feature");
-        return true;
-      });
-    }
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
@@ -398,11 +397,6 @@ test("for admission mirrors core: bindings, scopes and errors are checked before
         return true;
       });
     }
-    // Workflow-state variables stay unbound here, even inside a loop body.
-    await assert.rejects(
-      executeLiteralWorkflow(loop({ each: "x", in: "${ .items }" }, {}, [{ step: { set: { v: "${ $workflow }" } } }]), { items: [1] }),
-      (error: unknown) => error instanceof WorkflowExecutionError && error.code === "unsupported_workflow_feature",
-    );
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
@@ -447,7 +441,36 @@ test("unsupported late tasks reject before constructing a native graph", async (
   }
 });
 
-test("invalid transitions, duplicate names, unsupported numbers and cyclic input fail closed", async () => {
+test("every run has its own ID, and the runtime variable names this package", async () => {
+  const source = workflow([{ t: { set: { id: "${ $workflow.id }", runtime: "${ $runtime }" } } }]);
+  const outputs = await Promise.all([1, 2].map(async () => (await executeLiteralWorkflow(source, {})).output as { id: string; runtime: unknown }));
+  assert.match(outputs[0].id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.notEqual(outputs[0].id, outputs[1].id);
+  const { version } = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+  assert.deepEqual(outputs[0].runtime, { name: "open-workflow-agent", version, metadata: { engine: "langgraph-js" } });
+});
+
+test("values that core refuses anywhere in a workflow or its input reject before execution", async () => {
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  let deep: unknown = 1;
+  for (let level = 0; level < 65; level++) deep = [deep];
+  const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
+  const plain = { set: { ok: true } };
+  for (const [task, input] of [
+    [{ set: { unsafe } }, {}], [{ ...plain, metadata: { unsafe } }, {}], [{ ...plain, if: "${ false }", metadata: { unsafe: -unsafe } }, {}],
+    [plain, { unsafe }], [plain, { nonfinite: Infinity }], [plain, { deep }], [plain, cyclic],
+  ]) {
+    await assert.rejects(executeLiteralWorkflow(workflow([{ t: task }]), input), (error: unknown) => {
+      assert.ok(error instanceof WorkflowExecutionError);
+      assert.deepEqual(error.asDict(), {
+        code: "expression_error", message: "expression data must be finite JSON with safe integers and bounded nesting", details: { reason: "invalid_json" },
+      });
+      return true;
+    });
+  }
+});
+
+test("invalid transitions, duplicate names and values that are not plain data fail closed", async () => {
   for (const tasks of [
     [{ first: { set: { ok: true }, then: "missing" } }],
     [{ same: { set: { one: true } } }, { same: { set: { two: true } } }],
@@ -458,10 +481,7 @@ test("invalid transitions, duplicate names, unsupported numbers and cyclic input
       return true;
     });
   }
-  const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
-  for (const input of [cyclic, { unsafe: Number.MAX_SAFE_INTEGER + 1 }, { nonfinite: Infinity }, { object: new Date() }]) {
-    await assert.rejects(executeLiteralWorkflow(workflow([{ value: { set: { ok: true } } }]), input), WorkflowExecutionError);
-  }
+  await assert.rejects(executeLiteralWorkflow(workflow([{ value: { set: { ok: true } } }]), { object: new Date() }), WorkflowExecutionError);
 });
 
 // Core sorts these keys as text: 01, 10, 9, b. A JavaScript object cannot hold that order.

@@ -18,11 +18,12 @@ invocation identity or a production-qualified engine adapter.
 `executeLiteralWorkflow(source, input, options)` is an experimental execution component.
 It validates the complete official definition, derives a typed immutable private
 program, and builds actual LangGraph nodes for literal `set`, inline `raise`, nested `do` and
-`try`/`catch` (literal error filters only), non-competing `fork` tasks and jq 1.8.2
+`try`/`catch` (literal error filters, `when` and `exceptWhen`), non-competing `fork` tasks and jq 1.8.2
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
-Tasks support `if`, `input.from`, `output.as` and `export.as`, with `$context`, `$input`
-and `$output` available where core provides them. The workflow itself supports
-`input.from` and `output.as`. Each `input`, `output` and `export` also accepts an inline
+Tasks support `if`, `input.from`, `output.as` and `export.as`. The workflow itself supports
+`input.from` and `output.as`. Expressions see core's
+[runtime variables](../../docs/s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
+where core provides them. Each `input`, `output` and `export` also accepts an inline
 JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
@@ -41,8 +42,8 @@ optionally its `tasks` and `messages` extensions, reports the
 [native events](../../docs/s4-03-javascript-execution-acceptance.md#native-events) of its run
 to that function. They match LangGraph Python on 49 shared runs.
 
-The profile rejects expressions outside those slots, the other workflow-state variables
-(`$workflow`, `$runtime`, `$task`, `$event` and similar), external data schemas, schema keywords listed in the
+The profile rejects expressions outside those slots, the variables `$event` and
+`$resume_input`, `catch.retry`, external data schemas, schema keywords listed in the
 [execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
@@ -66,8 +67,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 462 tests; each actual Python SDK passes all
-204 shared success/fault cases, 113 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 496 tests; each actual Python SDK passes all
+234 shared success/fault cases, 115 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

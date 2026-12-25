@@ -95,14 +95,13 @@ and `detail` (all must match by equality; `title` falls back to the error code a
 (`continue`, `exit`, `end` or a scope-local name), nested `try` and a handler
 fault propagating with its own instance. Unmatched errors propagate unchanged.
 
-Rejected before any native graph is constructed: `catch.when`, `catch.exceptWhen`,
-`catch.retry`, a `catch` without `do` (the partially updated data it would expose
+Rejected before any native graph is constructed: `catch.retry`, a `catch` without `do` (the partially updated data it would expose
 is not matched), an empty `catch`, `catch.then` together with a task-level `then`
 (precedence not proven), unknown filter keys or wrongly typed filter values, and
 expressions. The official schema separately rejects a `try` without `catch` and
-malformed `as`/`with` values. Only errors raised by literal `raise` are catchable;
-the step-limit bound is deliberately not. Because expressions are unsupported,
-the data a handler would see after a partial failure is not observable here.
+malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
+`catch.when`, `catch.exceptWhen` and the caught error were added later; see
+[runtime variables](#runtime-variables-and-catch-conditions).
 
 Local evidence: Node 66/66 passes; the shared-fixture contract selection passes on
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
@@ -164,11 +163,10 @@ unterminated expressions, `$ENV`, modules) are raised before any graph is built 
 the shared fault harness cannot express, so they are covered by Node tests that
 quote core's values.
 
-Not supported and rejected as outside the profile: variables core binds from
-workflow state (`$workflow`, `$runtime`, `$context`, `$event`, `$input`, `$output`,
-`$secrets` and similar), and expressions anywhere except `set` values (`raise`,
-`catch` filters and transitions stay literal). `for`, `switch` and conditions are
-still unimplemented.
+Not supported and rejected as outside the profile: expressions in `raise`, `catch`
+filters and transitions, which stay literal. The variables that core binds from
+workflow state were added later; see
+[runtime variables](#runtime-variables-and-catch-conditions).
 
 Known limits:
 
@@ -184,6 +182,8 @@ Known limits:
 - JavaScript always lists keys that look like array indexes, such as `"10"`, before an
   object's other keys. Python sorts them as text. Only expressions that show key order
   are affected.
+- JavaScript has one number type, so a number written as `1.0` or `1e2` appears as `1` or
+  `100` in text. Python keeps `1.0` and `100.0`.
 
 `engines/langgraph-js/test/jq-limits.test.ts` covers the memory and length limits. In
 earlier versions of this component all runs in a process shared one jq instance, and
@@ -269,8 +269,7 @@ binding names (`ENV`, non-identifiers) at `.../for/each` or `.../for/at`, equal 
 index names at the loop task, and invalid `in`, `while` and body expressions at
 `.../for/in`, `.../while` and `.../set`. Not probed, so not claimed: the catch-filter
 values (`type`, `status`) that the "for.in must evaluate to an array" error presents,
-and loops combined with `fork` or `try` beyond the fixtures. Workflow-state variables
-remain rejected as outside the profile.
+and loops combined with `fork` or `try` beyond the fixtures.
 
 Local evidence: Node 155/155 passes; the shared-fixture contract and CI selection passes
 on ADK and LangGraph. This is not hosted qualification and promotes no proposed-test or
@@ -304,14 +303,14 @@ Semantics, as observed:
   the final `$context`. A failure in either has no `instance`, because no task owns it.
 
 Each slot sees only core's variables: `if` and `input.from` have `$context` and loop
-bindings, `output.as` adds `$input`, and `export.as` adds `$output`. Anything else is an
-`expression_error` at that slot. Loop and `catch.as` names that core reserves are now
+bindings, `output.as` adds `$input`, and `export.as` adds `$output`.
+[Other variables](#runtime-variables-and-catch-conditions) are listed below. Anything
+else is an `expression_error` at that slot. Loop and `catch.as` names that core reserves are now
 rejected with core's error.
 
 One profile limit is deliberate. `then: end`
 anywhere inside a `fork` branch is rejected, because which branch ends the workflow
-first depends on timing; both Python engines accept it. Variables such as `$workflow`
-and `$task` also remain rejected.
+first depends on timing; both Python engines accept it.
 
 ### Generated-workflow comparison
 
@@ -515,7 +514,9 @@ workflows with 4,192 events, which are not committed, were compared once:
 - In one, two branches failed at almost the same moment, and the engines reported
   different ones as first.
 
-This is local evidence; S4-03 remains open.
+At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51731669917)
+passes all 23 jobs, with 449 Node tests, the 49 shared runs and the 11 failing-fork cases.
+The comparison of generated workflows is local only. S4-03 remains open.
 
 ## Separation from the host's own graphs
 
@@ -540,3 +541,43 @@ packages does not change.
 At `6d709df` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51724855707)
 passes all 23 jobs, with 373 Node tests. The changes to a failing fork and the native
 events came later.
+
+## Runtime variables and `catch` conditions
+
+Expressions can use the variables that core defines:
+
+| Variable | Where | Value |
+| --- | --- | --- |
+| `$runtime` | everywhere | `name`, `version` and `metadata.engine`, which is `langgraph-js`; the version is this package's |
+| `$workflow` | everywhere | `id`, `definition`, `input`, `startedAt` |
+| `$task` | in a task | `name`, `reference`, `definition`, `input`, `startedAt`; `output.as` and `export.as` also see `output` |
+| `$error`, or the name in `catch.as` | in the tasks and conditions of `catch` | `code`, `message`, `status`, `type`, `title`, `detail`, `instance` and any other details of the error |
+
+- `$workflow.input` and `$task.input` are the input before `input.from`, and `$task.output`
+  is the result before `output.as`.
+- This component stores no invocations, so `$workflow.id` is a new random ID for every run.
+- `catch.when` and `catch.exceptWhen` are evaluated after the `errors` filter, and
+  `exceptWhen` only if `when` allows the handler. They see the data and context that the
+  handler would start from. As in jq, only `null` and `false` are false, so the text
+  `"false"` is true. A condition that fails replaces the error with its own
+  `expression_error`, which an outer `try` can catch.
+- `$secrets` and `$authorization` are undefined, as in core without that configuration.
+  Core also accepts `$event` and `$resume_input` in every task and fails when a task
+  without an event uses them. Node rejects them before the run.
+
+Expressions can now read the whole definition, so Node applies core's check to all of it.
+A whole number outside JavaScript's safe range, even in unused `metadata`, stops the
+workflow before it starts with core's `expression_error` and the reason `invalid_json`. An
+input with such a number or with too much nesting now gives the same error.
+
+Two small differences remain. Node accepts values nested up to 64 levels deep, and Python
+refuses some of them one or two levels earlier. Node also rejects an expression that uses a
+variable the workflow has named `__loc__`, which Python replaces with jq's own `$__loc__`.
+
+32 shared cases cover this on Node, ADK and LangGraph Python. Generated workflows that
+combine these features, which are not committed, were compared once, including the key order
+inside text. All 2,058 on ADK gave the same result as Node. On LangGraph, 4 of 1,443
+differed. Three show the key sorting described under [key order](#key-order). In the other,
+two branches of a `fork` fail without waiting for anything: both Python engines always
+report one of them and Node always reports the other. The specification sets no order
+there. This is local evidence; S4-03 remains open.

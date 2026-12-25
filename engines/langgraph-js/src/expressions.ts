@@ -54,13 +54,9 @@ const POSTLUDE = `
     then error("non-finite expression output") else . end
 `;
 
-// Variables core binds from workflow state that this profile does not have.
-// `$context`, `$input` and `$output` exist only in the slots that declare them; elsewhere
-// they are undefined, exactly as in core.
-const UNBOUND_AMBIENT = new Set([
-  "$workflow", "$runtime", "$event", "$resume_input", "$task",
-  "$secrets", "$authorization", "$error",
-]);
+// Core defines these for tasks that wait, which this profile does not have. Every other variable
+// is undefined outside the slots that declare it, exactly as in core.
+const UNBOUND_AMBIENT = new Set(["$event", "$resume_input"]);
 
 let compiled: Promise<WebAssembly.Module> | undefined;
 
@@ -75,10 +71,10 @@ export async function loadExpressions(): Promise<Jq> {
   }
 }
 
+export const INVALID_DATA = "expression data must be finite JSON with safe integers and bounded nesting";
+
 export function validateExpressionData(value: unknown, depth = 0, maxDepth = 64): asserts value is Json {
-  const invalid = () => new ExpressionFailure(
-    "expression data must be finite JSON with safe integers and bounded nesting", "invalid_json",
-  );
+  const invalid = () => new ExpressionFailure(INVALID_DATA, "invalid_json");
   if (depth > maxDepth) throw invalid();
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
@@ -212,7 +208,7 @@ function admit(jq: Jq, source: string, scope: readonly string[]): void {
   if (Buffer.byteLength(source, "utf8") > MAX_EXPRESSION_BYTES) throw new ExpressionFailure("expression is too long", "unsupported_profile");
   for (const [token, position] of tokens(source)) {
     if (token === "$ENV") throw new ExpressionFailure("ambient environment access is not enabled");
-    if (UNBOUND_AMBIENT.has(token) && !scope.includes(token.slice(1))) throw new ExpressionFailure("expression variables are not enabled in this profile", "unsupported_profile");
+    if (UNBOUND_AMBIENT.has(token)) throw new ExpressionFailure("expression variables are not enabled in this profile", "unsupported_profile");
     if (token === "include" || token === "import") {
       const before = source.slice(0, position).trimEnd();
       const after = source.slice(position + token.length).trimStart();
