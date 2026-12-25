@@ -497,7 +497,7 @@ jobs:
     # provide a finite aggregate budget, separate from per-fixture deadlines.
     name: Root quality gates
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       OWA_TEST_REQUIRED_JAVASCRIPT: "1"
       UV_PYTHON_PREFERENCE: only-system
@@ -554,7 +554,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 45m \
+          # This suite reached 98% at the former 45-minute cap on a slower runner.
+          timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked pytest tests -vv --durations=20 \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
               --cov-fail-under=90 --cov-precision=2
