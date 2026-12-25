@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import test from "node:test";
 
-import { Annotation, END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
+import { Annotation, END, getConfig, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 
+import { ModelCallError } from "../src/model-call.js";
 import { executeLiteralWorkflow } from "../src/workflow-execution.js";
 
 const AGENT = { call: "agent:1.0.0@default" };
@@ -82,6 +83,30 @@ test("aborting the graph that started a run stops the run before its next step",
   assert.equal(calls, 2);
 });
 
+test("aborting the graph that started a run stops the run's current call", { timeout: 15_000 }, async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  let stopped = false;
+  let run: Promise<unknown> | undefined;
+  const { graph } = hostGraph(() => {
+    run = executeLiteralWorkflow(workflow([{ a: { try: [{ t: AGENT }], catch: { do: [{ h: AGENT }] } } }]), {}, {
+      model: { async complete(_, { signal }) {
+        calls++;
+        setImmediate(() => controller.abort());
+        await new Promise((resolve) => signal.addEventListener("abort", resolve));
+        await new Promise(setImmediate);
+        stopped = true;
+        return ASK;
+      } },
+      agentTools: [{ name: "remember", async invoke() { calls++; } }],
+    });
+    return run;
+  });
+  await assert.rejects(graph.invoke({}, { configurable: { thread_id: "host" }, signal: controller.signal }));
+  await assert.rejects(run!, { code: "workflow_execution_error", message: "native JavaScript workflow execution failed" });
+  assert.deepEqual({ calls, stopped }, { calls: 1, stopped: true });
+});
+
 test("a host's model and tool run in the context the host called from", async () => {
   const request = new AsyncLocalStorage<string>();
   const seen: unknown[] = [];
@@ -94,4 +119,22 @@ test("a host's model and tool run in the context the host called from", async ()
     agentTools: [{ name: "remember", async invoke() { seen.push(request.getStore()); } }],
   }));
   assert.deepEqual(seen, ["request-1", "request-1", "request-1"]);
+});
+
+test("a listener a host adds to a call's signal runs outside the run's own graphs", { timeout: 15_000 }, async () => {
+  const contexts: unknown[] = [];
+  const call = (act: string) => ({ call: "llm:1.0.0@default", with: { act } });
+  const run = (tasks: unknown[]) => executeLiteralWorkflow(workflow(tasks), {}, {
+    modelTimeoutMs: 100,
+    model: { async complete(prompt, { signal }) {
+      if ((prompt as { act: string }).act === "fail") throw new ModelCallError("controlled failure");
+      return new Promise((_, fail) => signal.addEventListener("abort", () => {
+        contexts.push(getConfig());
+        fail(new Error("stopped"));
+      }));
+    } },
+  });
+  await assert.rejects(run([{ t: call("hold") }]), { message: "model outcome remains unresolved" });
+  await assert.rejects(run([{ f: { fork: { branches: [{ a: call("hold") }, { b: call("fail") }] } } }]), { message: "controlled failure" });
+  assert.deepEqual(contexts, [undefined, undefined]);
 });

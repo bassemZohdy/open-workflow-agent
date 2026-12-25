@@ -32,7 +32,7 @@ Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
 
 A node of the host's own LangGraph graph may call this function. That graph then neither
-stores nor streams the run's state, and aborting it stops the run before its next step.
+stores nor streams the run's state, and aborting it stops the run and its current call.
 The host's model and tools run in the context the host called from, so a graph that a tool
 runs keeps its own saved state.
 
@@ -61,8 +61,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 373 tests; each actual Python SDK passes all
-198 shared success/fault cases and 111 shared model-call cases. This finite comparison does not establish full
+The current package suite passes 389 tests; each actual Python SDK passes all
+198 shared success/fault cases, 111 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

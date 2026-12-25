@@ -127,8 +127,14 @@ The shared step and task bounds apply across all branches.
 Rejected before any native graph is constructed: `compete: true` (the winner is
 timing-dependent), any other `fork` field, a `then` on a branch task (branch-local
 transitions are not proven), non-literal values and unsupported task types.
-When several branches fault, the one reported is the first in branch order; Python's
-choice for that case is not probed, so it is not claimed as matching.
+
+The first branch to fail ends the fork, as in both Python engines. The other branches
+take no further step, and the `signal` of a model or tool call that they are running is
+aborted. The fork fails with the first error once those calls have ended; it gives up on
+a call that ignores its signal at that call's own time limit. A `catch` inside another branch does not see the stop. Node, ADK and LangGraph
+Python run the 11 cases in `tests/fixtures/javascript-fork-failure.json`, which count the
+calls that were made and stopped. Earlier versions of this component let every branch
+finish and reported the first failure in branch order.
 
 Local evidence: Node 76/76 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (315 passed). This is not hosted qualification and
@@ -358,8 +364,9 @@ call, so the hosted exact-source comparison does not cover them.
   `model_error` with `reason` `data_limit` or `invalid_data`, and the model is not asked.
   An answer outside them, or with a malformed tool request, is unusable.
 - A well-formed tool request in the answer is returned as data.
-- The time limit is 30 seconds by default and at most 120 seconds, and it aborts the
-  model's `signal`. Prompts and answers are copied.
+- The time limit is 30 seconds by default and at most 120 seconds. The model's `signal`
+  aborts at that limit, or when another branch of the same fork fails. Prompts and
+  answers are copied.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
@@ -421,9 +428,10 @@ directions:
 
 - A node of a host's graph can call `executeLiteralWorkflow`. The host's graph neither
   streams nor checkpoints the run's private state. Aborting the host's graph still stops
-  the run before its next step.
-- The host's model and tools run in the context the host called from. A graph that a tool
-  runs with its own checkpointer and thread keeps its saved state between calls.
+  the run before its next step and aborts the `signal` of a call that is running.
+- The host's model and tools, and the listeners they add to a call's `signal`, run in the
+  context the host called from. A graph that a tool runs with its own checkpointer and
+  thread keeps its saved state between calls.
 
 Without this, the SDK treats both as subgraphs: the host's checkpoint store received the
 run's data and context, and a tool's graph started from an empty thread on every call.

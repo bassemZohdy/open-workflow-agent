@@ -4,8 +4,8 @@ import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgr
 import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
 import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Json, type Variables } from "./expressions.js";
 import {
-  admitHost, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent, ToolCallError,
-  type HostOptions, type ModelHost,
+  admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
+  ToolCallError, type HostOptions, type ModelHost,
 } from "./model-call.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
@@ -84,8 +84,8 @@ export class WorkflowExecutionError extends Error {
 /** An action may have happened without a known result, so `catch` never handles this. */
 class UnresolvedActionError extends WorkflowExecutionError {}
 
-/** What one workflow run shares across its scopes. */
-type Run = { steps: number; readonly host?: ModelHost; readonly signal?: AbortSignal };
+/** What the scopes of one workflow run share. The branches of a fork also have a `signal` that stops only them. */
+type Run = Readonly<{ count: { steps: number }; host?: ModelHost; signal?: AbortSignal }>;
 
 /**
  * A node of the host's own graph may call this component. Without this, the SDK would make the run a
@@ -216,7 +216,7 @@ async function callModel(task: Task, data: Json, variables: Variables, run: Run)
   const { agent, payload } = task.completion!;
   const value = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(task, data, payload, variables) : payload;
   try {
-    return await (agent ? runAgent(run.host!, value) : completeModel(run.host!, value));
+    return await (agent ? runAgent(run.host!, value, run.signal) : completeModel(run.host!, value, run.signal));
   } catch (error) {
     if (error instanceof OutcomeUnknown) {
       throw new UnresolvedActionError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
@@ -500,7 +500,8 @@ async function runScope(
   const builder = new StateGraph<typeof State.spec, typeof State.State, typeof State.Update, string>(State);
   for (const task of tasks) {
     builder.addNode(task.key, async (state) => {
-      if (++budget.steps > MAX_STEPS) {
+      assertRunning(budget.signal);
+      if (++budget.count.steps > MAX_STEPS) {
         throw new WorkflowExecutionError("workflow_execution_error", "workflow step limit exceeded", task.reference);
       }
       const settle = (outcome: Outcome, next: string, endsWorkflow: boolean) => {
@@ -565,11 +566,18 @@ async function runScope(
           if (result.ended) break;
         }
       } else if (task.branches !== undefined) {
-        const settled = await Promise.allSettled(task.branches.map((branch) => runScope(branch, data, state.context, budget, bindings)));
-        const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
-        if (failed !== undefined) throw failed.reason;
-        // Branch contexts are discarded; only the fork's own `export` can change the context.
-        result = { data: settled.map((outcome) => (outcome as PromiseFulfilledResult<Outcome>).value.data), context: state.context, ended: false };
+        const stop = new AbortController();
+        const signal = budget.signal === undefined ? stop.signal : AbortSignal.any([budget.signal, stop.signal]);
+        const branches = task.branches.map((branch) => runScope(branch, data, state.context, { ...budget, signal }, bindings));
+        try {
+          // Branch contexts are discarded; only the fork's own `export` can change the context.
+          result = { data: (await Promise.all(branches)).map((outcome) => outcome.data), context: state.context, ended: false };
+        } catch (error) {
+          // The first branch to fail stops the others, and the fork fails once they have ended.
+          stop.abort();
+          await Promise.allSettled(branches);
+          throw error;
+        }
       } else if (task.children !== undefined) {
         result = await runScope(task.children, data, state.context, budget, bindings);
       } else if (task.completion !== undefined) {
@@ -590,7 +598,7 @@ async function runScope(
   builder.addEdge(START, tasks[0].key);
   const result = await builder.compile().invoke(
     { data: structuredClone(input), context: structuredClone(inherited), next: END, ended: false },
-    { recursionLimit: MAX_STEPS + 2, signal: budget.signal });
+    { recursionLimit: MAX_STEPS + 2 });
   return { data: result.data, context: result.context, ended: result.ended };
 }
 
@@ -637,8 +645,7 @@ export async function executeLiteralWorkflow(
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
     enforceSchema(inputSchema, selectedInput, "workflow input", "");
     const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
-    const run: Run = { steps: 0, ...(host === undefined ? {} : { host }), ...(signal === undefined ? {} : { signal }) };
-    const result = await outsideCallingGraph(() => runScope(tasks, start, start, run));
+    const result = await outsideCallingGraph(() => runScope(tasks, start, start, { count: { steps: 0 }, host, signal }));
     const output = as === undefined ? structuredClone(result.data)
       : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
     enforceSchema(outputSchema, output, "workflow output", "");

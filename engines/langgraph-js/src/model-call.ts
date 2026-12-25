@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { Json } from "./expressions.js";
 
-/** `signal` aborts when the action's time limit passes. */
+/** `signal` aborts when the answer is no longer needed: at the time limit, or when the run stops. */
 type ActionOptions = Readonly<{ signal: AbortSignal }>;
 
 /** A model supplied by the host. This package ships no provider client and reads no credentials. */
@@ -62,6 +62,16 @@ export class OutcomeUnknown extends Error {
   }
 }
 
+/**
+ * This part of the run is over: another branch of its fork failed, or the graph that called this
+ * component was aborted. It is not a workflow error, so no `catch` handles it.
+ */
+export class RunStopped extends Error {}
+
+export function assertRunning(run: AbortSignal | undefined): void {
+  if (run?.aborted) throw new RunStopped("the run was stopped");
+}
+
 // Core's defaults and limits when a deployment configures `model.bounds`.
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 120_000;
@@ -86,6 +96,7 @@ export type ModelHost = Readonly<{
   instruction: string;
   tools: ReadonlyMap<string, AgentTool["invoke"]>;
   toolTimeoutMs: number;
+  abort: (call: AbortController) => void;
   admit: Admit;
 }>;
 
@@ -120,6 +131,8 @@ export function admitHost(options: HostOptions, admit: Admit): ModelHost | undef
   if (model === undefined) return undefined;
   return {
     complete: AsyncLocalStorage.bind((prompt: Json, action: ActionOptions) => model.complete(prompt, action)),
+    // Listeners the host adds to a call's signal run where the host's own code runs.
+    abort: AsyncLocalStorage.bind((call: AbortController) => call.abort()),
     modelTimeoutMs, instruction, tools, toolTimeoutMs, admit,
   };
 }
@@ -181,35 +194,43 @@ function toolRequests(answer: Json): readonly JsonObject[] {
   return requests;
 }
 
-/** Runs one host action within its time limit. Only a `Known` failure keeps its message. */
+/**
+ * Runs one host action within its time limit. Only a `Known` failure keeps its message. If the run
+ * stops, the action is told to end, and the run still waits for it within the same time limit.
+ */
 async function dispatch(
+  host: ModelHost, run: AbortSignal | undefined,
   subject: "model" | "agent tool", Known: typeof ModelCallError | typeof ToolCallError, timeoutMs: number,
   action: (options: ActionOptions) => Promise<unknown>,
 ): Promise<unknown> {
-  const controller = new AbortController();
+  assertRunning(run);
+  const call = new AbortController();
+  const stop = () => host.abort(call);
+  run?.addEventListener("abort", stop, { once: true });
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, fail) => {
     timer = setTimeout(() => {
       // Settle first: a host that rejects on abort must not change the reported reason.
       fail(new OutcomeUnknown(subject, "timeout"));
-      controller.abort();
+      stop();
     }, timeoutMs);
   });
   try {
-    return await Promise.race([(async () => action({ signal: controller.signal }))(), expired]);
+    return await Promise.race([(async () => action({ signal: call.signal }))(), expired]);
   } catch (error) {
     if (error instanceof Known || error instanceof OutcomeUnknown) throw error;
     // The original message may hold private details, so it is dropped.
     throw new OutcomeUnknown(subject, "transport_failure");
   } finally {
     clearTimeout(timer);
+    run?.removeEventListener("abort", stop);
   }
 }
 
-async function ask(host: ModelHost, prompt: Json): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
+async function ask(host: ModelHost, prompt: Json, run?: AbortSignal): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
   const violation = profileViolation(prompt, MAX_DATA_BYTES);
   if (violation !== undefined) throw new PromptProfileError(violation);
-  const response = await dispatch("model", ModelCallError, host.modelTimeoutMs,
+  const response = await dispatch(host, run, "model", ModelCallError, host.modelTimeoutMs,
     (options) => host.complete(structuredClone(prompt), options));
   try {
     host.admit(response);
@@ -222,14 +243,15 @@ async function ask(host: ModelHost, prompt: Json): Promise<Readonly<{ answer: Js
 }
 
 /** One direct model call. A tool request in the answer is returned as data. */
-export async function completeModel(host: ModelHost, prompt: Json): Promise<Json> {
-  return (await ask(host, prompt)).answer;
+export async function completeModel(host: ModelHost, prompt: Json, run?: AbortSignal): Promise<Json> {
+  return (await ask(host, prompt, run)).answer;
 }
 
-async function invokeTool(host: ModelHost, name: string, request: Json): Promise<Json> {
+async function invokeTool(host: ModelHost, name: string, request: Json, run?: AbortSignal): Promise<Json> {
   const tool = host.tools.get(name);
   if (tool === undefined) throw new ToolCallError(`agent tool is not approved for managed function context: ${name}`);
-  const result = await dispatch("agent tool", ToolCallError, host.toolTimeoutMs, (options) => tool(structuredClone(request), options));
+  const result = await dispatch(host, run, "agent tool", ToolCallError, host.toolTimeoutMs,
+    (options) => tool(structuredClone(request), options));
   if (result === undefined) return null;
   try {
     host.admit(result);
@@ -242,7 +264,7 @@ async function invokeTool(host: ModelHost, name: string, request: Json): Promise
 }
 
 /** Core's agent loop: ask, run the requested tools in order, and ask again with their results. */
-export async function runAgent(host: ModelHost, payload: Json): Promise<Json> {
+export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal): Promise<Json> {
   // The host's instruction and tool list replace any the workflow supplies.
   const prompt: JsonObject = {
     ...(isObject(payload) ? payload : { input: payload }), instruction: host.instruction, tools: [...host.tools.keys()],
@@ -250,13 +272,13 @@ export async function runAgent(host: ModelHost, payload: Json): Promise<Json> {
   const messages: Json[] = [{ role: "user", content: Object.hasOwn(prompt, "input") ? prompt.input : prompt }];
   let current = prompt;
   for (let round = 0; round < MAX_AGENT_ROUNDS; round++) {
-    const { answer, requests } = await ask(host, current);
+    const { answer, requests } = await ask(host, current, run);
     if (requests.length === 0) return answer;
     messages.push({ role: "assistant", tool_calls: [...requests] });
     const results: Json[] = [];
     for (const request of requests) {
       const { name } = request;
-      const result = await invokeTool(host, name as string, requestValue(request));
+      const result = await invokeTool(host, name as string, requestValue(request), run);
       results.push({ name, result });
       messages.push({ role: "tool", name, content: result });
     }
