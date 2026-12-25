@@ -11,7 +11,7 @@ Commands (Linux, Node 24.24.0), from `engines/adk` (extra `native`), `engines/la
 (extra `sqlite`) and `engines/langgraph-js`:
 
 ```
-OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest --with pytest-asyncio --with httpx pytest ../../tests/contract/test_proposed_tests.py
+OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest --with pytest-asyncio --with httpx pytest ../../tests/contract/test_proposed_tests.py ../../tests/contract/test_proposed_field_tests.py
 npm test
 ```
 
@@ -53,9 +53,32 @@ Notes on the evidence:
   controlled clock.
 - The branch delays in T06 and T64 come from retries, because Node does not support `wait`.
 
+<a id="proposed-field-run"></a>
+
+## One schema field per test
+
+365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
+A valid value must be kept and have an effect, a wrong value must be refused, and a parent
+test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
+covers 63 of them, whose parents are T04, T06, T12, T17 and T18:
+
+- The definition that each language loads equals the written one.
+- Two values of the field, or a value and no value, give two different outcomes. For eight
+  rows one of the two is a refusal before the run.
+- The schema refuses values of the wrong type and, for most required fields, a missing one.
+
+These rows of the same parents are not covered:
+
+| Rows | Reason |
+| --- | --- |
+| `P-AS269`, `instance` of a raised error | The row allows no ignored field, but the [specification](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md) requires runtimes to set it themselves and to ignore a written one. All three engines do. |
+| `P-AS276`, `details` in an error filter | The packaged schema names it `detail`, which works. |
+| `P-AS081` to `P-AS084`, `P-AS092` to `P-AS095`, `P-AS126` | HTTP, OpenAPI and MCP calls, which the JavaScript engine does not have. |
+| `P-AS143`, `P-AS305`, `P-AS337` | Competing forks, extensions and external schemas, which it does not have either. |
+
 ## Bridge status
 
-Eleven tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+74 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T13 stays unmapped. It requires that unsupported expressions are rejected before the run.

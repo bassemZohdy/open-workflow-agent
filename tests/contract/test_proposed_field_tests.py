@@ -1,0 +1,107 @@
+"""Rows ``P-AS…`` of the feature tracker: a field of the official schema has its effect.
+
+Each row of ``tests/fixtures/proposed-field-tests.json`` holds a workflow with a value for one
+field and its outcome. With ``other`` instead, or without the field if ``other`` has no value, the
+outcome is a different one, so the field is not ignored. With an ``invalid`` value, or without a
+required field, the schema refuses the workflow.
+``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same rows.
+"""
+
+import copy
+import json
+import os
+from pathlib import Path
+
+import pytest
+from engine_cases import engine_cases
+from open_workflow_agent.catalog import FakeModel
+from open_workflow_agent.config import RuntimeConfig
+from open_workflow_agent.errors import OwaError, WorkflowSchemaError
+from open_workflow_agent.services import RuntimeServices
+from open_workflow_agent.workflow import compile_workflow
+
+ROOT = Path(__file__).resolve().parents[2]
+ROWS = json.loads((ROOT / "tests/fixtures/proposed-field-tests.json").read_text(encoding="utf-8"))
+
+
+def parent(document, pointer):
+    *path, last = pointer.split("/")[1:]
+    for part in path:
+        document = document[int(part) if isinstance(document, list) else part]
+    return document, int(last) if isinstance(document, list) else last
+
+
+def changed(row, change):
+    workflow = copy.deepcopy(row["workflow"])
+    node, key = parent(workflow, row["at"])
+    if "value" in change:
+        node[key] = change["value"]
+    else:
+        del node[key]
+    return workflow
+
+
+def definition(row, workflow):
+    document = {"dsl": "1.0.3", "namespace": "tests", "name": row["id"].lower(), "version": "1.0.0"}
+    return {"document": document, **workflow}
+
+
+async def run(row, workflow, services, engine, name):
+    model = services.model
+    script = row.get("model", {})
+    model.response = copy.deepcopy(script.get("responses"))
+    model.failures = script.get("failures", 0)
+    try:
+        plan = compile_workflow(definition(row, workflow))
+    except OwaError as error:
+        return {"refused": error.code}
+    # The plan keeps the definition as it was written.
+    assert plan.source == definition(row, workflow)
+    handle = services.invocations.create(
+        engine=name,
+        session_id=None,
+        user_id=None,
+        workflow_name=plan.name,
+        workflow_version=plan.version,
+        workflow_fingerprint=plan.fingerprint,
+    )
+    result = await engine.invoke(plan, handle, row["input"])
+    if result.status == "completed":
+        return {"output": result.output}
+    return {"error": result.error}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,engine_type", engine_cases())
+@pytest.mark.parametrize("row", ROWS, ids=lambda row: row["id"])
+async def test_field_has_its_effect_and_wrong_values_are_refused(tmp_path, row, name, engine_type):
+    for change in row["invalid"]:
+        with pytest.raises(WorkflowSchemaError):
+            compile_workflow(definition(row, changed(row, change)))
+
+    services = RuntimeServices(RuntimeConfig(), model=FakeModel(), database_root=tmp_path)
+    engine = engine_type()
+    if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
+        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+        assert available, "the proposed tests must run on the engine's own SDK"
+    await engine.initialize(services)
+    try:
+        assert row["expected"] != row["other"]["expected"]
+        assert await run(row, row["workflow"], services, engine, name) == row["expected"]
+        other = changed(row, row["other"])
+        assert await run(row, other, services, engine, name) == row["other"]["expected"]
+    finally:
+        await engine.shutdown()
+        services.close()
+
+
+def test_rows_change_the_field_that_the_tracker_names():
+    tracker = json.loads(
+        (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
+    )
+    names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 63
+    for row in ROWS:
+        node, key = parent(row["workflow"], row["at"])
+        assert node[key] is not None
+        assert names[row["id"]].endswith(f"/properties/{key}")

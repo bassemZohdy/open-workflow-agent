@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Observation } from "../src/native-streams.js";
+import { loadWorkflowDefinition, WorkflowDefinitionError } from "../src/workflow-definition.js";
 import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-execution.js";
 import { type ModelScript, readFixture, scriptedModel } from "./scripted-host.js";
 
@@ -68,5 +69,55 @@ for (const run of await readFixture<Case[]>("proposed-tests.json")) {
     if (run.waits !== undefined) checkWaits(run.waits, events.filter(({ event }) => event.endsWith("/try/0/call")));
     // Reading the history needs a declaration that ADK does not accept. Without it the outcome is the same.
     if (run.waits === undefined) await outcome(false);
+  });
+}
+
+type Change = { value?: unknown };
+type Expected = { output?: unknown; error?: unknown; refused?: string };
+/** `tests/contract/test_proposed_field_tests.py` explains the rows and runs them in Python. */
+type Field = {
+  id: string; at: string; workflow: Record<string, unknown>; input: unknown; model?: ModelScript;
+  expected: Expected; other: Change & { expected: Expected }; invalid: Change[];
+};
+
+function changed({ workflow, at }: Field, change: Change): Record<string, unknown> {
+  const copy = structuredClone(workflow);
+  const path = at.split("/").slice(1);
+  const last = path.pop()!;
+  const node = path.reduce((value, part) => value[part] as Record<string, unknown>, copy);
+  if ("value" in change) node[last] = change.value;
+  else delete node[last];
+  return copy;
+}
+
+const fieldSource = ({ id }: Field, workflow: object) =>
+  JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: id.toLowerCase(), version: "1.0.0" }, ...workflow });
+
+async function checkField(field: Field, workflow: object, expected: Expected): Promise<void> {
+  let definition: object;
+  try {
+    definition = await loadWorkflowDefinition(fieldSource(field, workflow));
+  } catch (error) {
+    assert.ok(error instanceof WorkflowDefinitionError, String(error));
+    assert.deepEqual({ refused: "workflow_schema_error" }, expected);
+    return;
+  }
+  assert.deepEqual(definition, JSON.parse(fieldSource(field, workflow)));
+  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { model: scriptedModel(field.model ?? {}) })
+    .then(({ output }): Expected => ({ output }), (error: unknown): Expected => {
+      assert.ok(error instanceof WorkflowExecutionError, String(error));
+      return expected.refused === undefined ? { error: error.asDict() } : { refused: error.code };
+    });
+  assert.deepEqual(actual, expected);
+}
+
+for (const field of await readFixture<Field[]>("proposed-field-tests.json")) {
+  test(`proposed test ${field.id}: ${field.at}`, { timeout: 30_000 }, async () => {
+    await checkField(field, field.workflow, field.expected);
+    await checkField(field, changed(field, field.other), field.other.expected);
+    for (const change of field.invalid) {
+      await assert.rejects(loadWorkflowDefinition(fieldSource(field, changed(field, change))),
+        (error) => error instanceof WorkflowDefinitionError && error.message.startsWith("schema validation failed"));
+    }
   });
 }

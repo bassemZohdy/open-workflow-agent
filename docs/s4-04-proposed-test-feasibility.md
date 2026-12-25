@@ -2,7 +2,7 @@
 
 Updated 2026-12-25: this analysis is older than most of the JavaScript engine. That engine
 now runs expressions, `switch`, `for`, data flow, retries, timeouts, functions and the `llm`
-and `agent` calls, and reports task histories. Eleven rows are therefore
+and `agent` calls, and reports task histories. 74 rows are therefore
 [executed](validation-history/s4-04-proposed-tests.md) on all three engines, T04 and T06
 among them. The rest of this page is kept as recorded.
 
