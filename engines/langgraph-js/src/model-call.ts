@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { Json } from "./expressions.js";
 
 /** `signal` aborts when the action's time limit passes. */
@@ -79,7 +81,7 @@ export const MAX_AGENT_ROUNDS = 8;
 type Admit = (value: unknown) => asserts value is Json;
 type JsonObject = { [key: string]: Json };
 export type ModelHost = Readonly<{
-  model: WorkflowModel;
+  complete: WorkflowModel["complete"];
   modelTimeoutMs: number;
   instruction: string;
   tools: ReadonlyMap<string, AgentTool["invoke"]>;
@@ -93,7 +95,11 @@ function timeLimit(value: number | undefined, name: string): number {
   return selected;
 }
 
-/** Checks the host's options and copies its tool list, so a later change cannot add a tool to a run. */
+/**
+ * Checks the host's options and copies its tool list, so a later change cannot add a tool to a run.
+ * Call it in the host's own context: its model and tools run there. Otherwise a graph that a tool
+ * runs would become a subgraph of this run and lose its saved state.
+ */
 export function admitHost(options: HostOptions, admit: Admit): ModelHost | undefined {
   const modelTimeoutMs = timeLimit(options.modelTimeoutMs, "modelTimeoutMs");
   const toolTimeoutMs = timeLimit(options.toolTimeoutMs, "toolTimeoutMs");
@@ -108,10 +114,14 @@ export function admitHost(options: HostOptions, admit: Admit): ModelHost | undef
     if (typeof tool?.name !== "string" || !TOOL_NAME.test(tool.name) || tools.has(tool.name) || typeof tool.invoke !== "function") {
       throw new RangeError("agentTools has an invalid or repeated tool");
     }
-    tools.set(tool.name, tool.invoke.bind(tool));
+    tools.set(tool.name, AsyncLocalStorage.bind(tool.invoke.bind(tool)));
   }
-  if (options.model === undefined) return undefined;
-  return { model: options.model, modelTimeoutMs, instruction, tools, toolTimeoutMs, admit };
+  const { model } = options;
+  if (model === undefined) return undefined;
+  return {
+    complete: AsyncLocalStorage.bind((prompt: Json, action: ActionOptions) => model.complete(prompt, action)),
+    modelTimeoutMs, instruction, tools, toolTimeoutMs, admit,
+  };
 }
 
 const isObject = (value: Json | undefined): value is JsonObject =>
@@ -200,7 +210,7 @@ async function ask(host: ModelHost, prompt: Json): Promise<Readonly<{ answer: Js
   const violation = profileViolation(prompt, MAX_DATA_BYTES);
   if (violation !== undefined) throw new PromptProfileError(violation);
   const response = await dispatch("model", ModelCallError, host.modelTimeoutMs,
-    (options) => host.model.complete(structuredClone(prompt), options));
+    (options) => host.complete(structuredClone(prompt), options));
   try {
     host.admit(response);
     if (profileViolation(response, MAX_DATA_BYTES) !== undefined) throw new OutcomeUnknown("model", "invalid_response");

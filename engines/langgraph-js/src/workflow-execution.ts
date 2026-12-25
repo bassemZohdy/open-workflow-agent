@@ -1,4 +1,5 @@
-import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgraph";
 
 import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
 import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Json, type Variables } from "./expressions.js";
@@ -84,7 +85,15 @@ export class WorkflowExecutionError extends Error {
 class UnresolvedActionError extends WorkflowExecutionError {}
 
 /** What one workflow run shares across its scopes. */
-type Run = { steps: number; readonly host?: ModelHost };
+type Run = { steps: number; readonly host?: ModelHost; readonly signal?: AbortSignal };
+
+/**
+ * A node of the host's own graph may call this component. Without this, the SDK would make the run a
+ * subgraph of that graph, which then stores and streams the run's private state.
+ */
+function outsideCallingGraph<T>(run: () => Promise<T>): Promise<T> {
+  return AsyncLocalStorageProviderSingleton.runWithConfig(undefined, run, true);
+}
 
 function reject(reference: string): never {
   throw new WorkflowExecutionError(
@@ -581,7 +590,7 @@ async function runScope(
   builder.addEdge(START, tasks[0].key);
   const result = await builder.compile().invoke(
     { data: structuredClone(input), context: structuredClone(inherited), next: END, ended: false },
-    { recursionLimit: MAX_STEPS + 2 });
+    { recursionLimit: MAX_STEPS + 2, signal: budget.signal });
   return { data: result.data, context: result.context, ended: result.ended };
 }
 
@@ -608,6 +617,8 @@ export async function executeLiteralWorkflow(
 ): Promise<{ status: "completed"; output: Json }> {
   // No depth limit here (`-Infinity`): the model profile has a lower one and reports it as core does.
   const host = admitHost(options, (value) => jsonValue(value, "/", -Infinity));
+  // Aborting the graph that called this component also stops the run.
+  const signal: AbortSignal | undefined = getConfig()?.signal;
   await loadExpressions();
   const definition = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW));
   // Admission of the complete definition precedes graph construction and execution.
@@ -626,7 +637,8 @@ export async function executeLiteralWorkflow(
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
     enforceSchema(inputSchema, selectedInput, "workflow input", "");
     const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
-    const result = await runScope(tasks, start, start, { steps: 0, ...(host === undefined ? {} : { host }) });
+    const run: Run = { steps: 0, ...(host === undefined ? {} : { host }), ...(signal === undefined ? {} : { signal }) };
+    const result = await outsideCallingGraph(() => runScope(tasks, start, start, run));
     const output = as === undefined ? structuredClone(result.data)
       : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
     enforceSchema(outputSchema, output, "workflow output", "");

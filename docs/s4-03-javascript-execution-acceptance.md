@@ -410,3 +410,22 @@ Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph
 12500 generated scripts give the same results, prompts and tool calls as core's own agent
 and `llm` functions; they are not committed. Hosted CI has not run on this slice. S4-03
 remains open.
+
+## Separation from the host's own graphs
+
+A host may use LangGraph itself, so a run is kept apart from the host's graphs in both
+directions:
+
+- A node of a host's graph can call `executeLiteralWorkflow`. The host's graph neither
+  streams nor checkpoints the run's private state. Aborting the host's graph still stops
+  the run before its next step.
+- The host's model and tools run in the context the host called from. A graph that a tool
+  runs with its own checkpointer and thread keeps its saved state between calls.
+
+Without this, the SDK treats both as subgraphs: the host's checkpoint store received the
+run's data and context, and a tool's graph started from an empty thread on every call.
+`engines/langgraph-js/test/calling-graph.test.ts` reproduces both.
+
+The component uses the SDK's own context API from `@langchain/core` 1.2.18. LangGraph
+already requires that package, so the manifest now names it and the set of installed
+packages does not change.

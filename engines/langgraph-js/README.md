@@ -31,6 +31,11 @@ Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are 
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
 
+A node of the host's own LangGraph graph may call this function. That graph then neither
+stores nor streams the run's state, and aborting it stops the run before its next step.
+The host's model and tools run in the context the host called from, so a graph that a tool
+runs keeps its own saved state.
+
 The profile rejects expressions outside those slots, the other workflow-state variables
 (`$workflow`, `$runtime`, `$task`, `$event` and similar), external data schemas, schema keywords listed in the
 [execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
@@ -56,7 +61,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 369 tests; each actual Python SDK passes all
+The current package suite passes 373 tests; each actual Python SDK passes all
 198 shared success/fault cases and 111 shared model-call cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.

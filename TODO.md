@@ -376,7 +376,7 @@ treated as a deferred task or as additional feature completion.
   ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
   host and match 111 more shared cases locally (the first 35 also hosted at `157f2b2`);
-  the Node package has 369 tests. This remains a component, not a complete engine adapter.
+  the Node package has 373 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
   remaining runtime variables, built-in agent tools, protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
