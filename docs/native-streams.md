@@ -228,8 +228,10 @@ either a public task reference with lifecycle status or an opaque root
 checkpoint occurrence without a checkpoint reference. A custom event carries
 its declared name and selected data with the public task reference. A subgraph
 event carries `data: {"mode": "updates", "data": ...}` for a child task.
-A message event carries one ordered text fragment. JavaScript tool stream modes
-remain unsupported.
+A message event carries one ordered text fragment. The experimental JavaScript
+component reports value, update, task and message events to a function in its host
+instead of this endpoint; see its [native events](s4-03-javascript-execution-acceptance.md#native-events).
+JavaScript tool stream modes remain unsupported.
 
 Events follow native emission order and are observations, not proof that a
 checkpoint or business effect committed. The single SDK stream drives normal

@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `output.as` and `export.as`, workflow-level `input.from` and `output.as`, and inline
   JSON Schema 2020-12 data schemas, matching both Python engines on shared fixtures. It also runs the
   `llm:1.0.0@default` and `agent:1.0.0@default` calls, and so the default workflow, with a
-  model and tools supplied by the host.
+  model and tools supplied by the host, and it can report native value, update, task and
+  message events to the host.
 
 ### Security
 

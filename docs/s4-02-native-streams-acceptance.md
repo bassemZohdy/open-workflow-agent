@@ -65,8 +65,11 @@ contracts 3002, ADK contracts 2576),
 [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673624054)
 and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673626754).
 
-JavaScript, tool-call and provider metadata chunks, and the remaining T50
-criteria stay open. No full S4-02 or release acceptance is claimed.
+Tool-call and provider metadata chunks and the remaining T50 criteria stay open. No full
+S4-02 or release acceptance is claimed. The JavaScript component now reports the base,
+task and message events of this profile to its host, with 49 shared runs and 67 shared
+declarations; its [own record](s4-03-javascript-execution-acceptance.md#native-events)
+lists the differences.
 
 ## Two direct loops per protected body candidate — 2026-11-19
 

@@ -1,13 +1,21 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 
 import type { Json } from "./expressions.js";
 
 /** `signal` aborts when the answer is no longer needed: at the time limit, or when the run stops. */
 type ActionOptions = Readonly<{ signal: AbortSignal }>;
+type ModelOptions = ActionOptions & Readonly<{
+  /**
+   * Reports the next part of the answer's text while the model is still writing it. It is present
+   * only when the run reports messages. A text answer is reported at the end if this was not used.
+   */
+  publishText?: (text: string) => void;
+}>;
 
 /** A model supplied by the host. This package ships no provider client and reads no credentials. */
 export interface WorkflowModel {
-  complete(prompt: Json, options: ActionOptions): Promise<unknown>;
+  complete(prompt: Json, options: ModelOptions): Promise<unknown>;
 }
 
 /** A tool the host approves for agent calls. A workflow or a model can name one but never add one. */
@@ -84,6 +92,7 @@ const MAX_REQUESTS = 16;
 const MAX_REQUEST_BYTES = 65_536;
 const MAX_REQUEST_NAME_BYTES = 128;
 const MAX_TOOLS = 64;
+const MESSAGE_PARTS = /[^]{1,4096}/gu;
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
 export const MAX_AGENT_ROUNDS = 8;
 
@@ -130,7 +139,7 @@ export function admitHost(options: HostOptions, admit: Admit): ModelHost | undef
   const { model } = options;
   if (model === undefined) return undefined;
   return {
-    complete: AsyncLocalStorage.bind((prompt: Json, action: ActionOptions) => model.complete(prompt, action)),
+    complete: AsyncLocalStorage.bind((prompt: Json, action: ModelOptions) => model.complete(prompt, action)),
     // Listeners the host adds to a call's signal run where the host's own code runs.
     abort: AsyncLocalStorage.bind((call: AbortController) => call.abort()),
     modelTimeoutMs, instruction, tools, toolTimeoutMs, admit,
@@ -227,11 +236,39 @@ async function dispatch(
   }
 }
 
-async function ask(host: ModelHost, prompt: Json, run?: AbortSignal): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
+/** Part of one answer's text. The parts of an answer share a random `message` ID and count from zero. */
+export type MessagePart = Readonly<{ message: string; index: number; text: string }>;
+type Report = (part: MessagePart) => void;
+
+/** Asks the model and reports the answer's text: as the host publishes it, or else all of it at the end. */
+async function completeAloud(host: ModelHost, prompt: Json, options: ActionOptions, report: Report): Promise<unknown> {
+  const message = randomUUID().replaceAll("-", "");
+  let index = 0;
+  let open = true;
+  const publishText = (text: unknown) => {
+    // A call that has ended, or that the run gave up, reports nothing more.
+    if (!open || options.signal.aborted || typeof text !== "string") return;
+    for (const part of text.match(MESSAGE_PARTS) ?? []) report({ message, index: index++, text: part });
+  };
+  try {
+    const answer = await host.complete(prompt, { ...options, publishText });
+    // As in core, text is visible before the answer is checked.
+    if (index === 0) publishText(typeof answer === "object" && answer !== null ? Object.getOwnPropertyDescriptor(answer, "content")?.value : answer);
+    return answer;
+  } finally {
+    open = false;
+  }
+}
+
+async function ask(
+  host: ModelHost, prompt: Json, run?: AbortSignal, report?: Report,
+): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
   const violation = profileViolation(prompt, MAX_DATA_BYTES);
   if (violation !== undefined) throw new PromptProfileError(violation);
-  const response = await dispatch(host, run, "model", ModelCallError, host.modelTimeoutMs,
-    (options) => host.complete(structuredClone(prompt), options));
+  const response = await dispatch(host, run, "model", ModelCallError, host.modelTimeoutMs, (options) => {
+    const own = structuredClone(prompt);
+    return report === undefined ? host.complete(own, options) : completeAloud(host, own, options, report);
+  });
   try {
     host.admit(response);
     if (profileViolation(response, MAX_DATA_BYTES) !== undefined) throw new OutcomeUnknown("model", "invalid_response");
@@ -243,8 +280,8 @@ async function ask(host: ModelHost, prompt: Json, run?: AbortSignal): Promise<Re
 }
 
 /** One direct model call. A tool request in the answer is returned as data. */
-export async function completeModel(host: ModelHost, prompt: Json, run?: AbortSignal): Promise<Json> {
-  return (await ask(host, prompt, run)).answer;
+export async function completeModel(host: ModelHost, prompt: Json, run?: AbortSignal, report?: Report): Promise<Json> {
+  return (await ask(host, prompt, run, report)).answer;
 }
 
 async function invokeTool(host: ModelHost, name: string, request: Json, run?: AbortSignal): Promise<Json> {
@@ -264,7 +301,7 @@ async function invokeTool(host: ModelHost, name: string, request: Json, run?: Ab
 }
 
 /** Core's agent loop: ask, run the requested tools in order, and ask again with their results. */
-export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal): Promise<Json> {
+export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal, report?: Report): Promise<Json> {
   // The host's instruction and tool list replace any the workflow supplies.
   const prompt: JsonObject = {
     ...(isObject(payload) ? payload : { input: payload }), instruction: host.instruction, tools: [...host.tools.keys()],
@@ -272,7 +309,7 @@ export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal
   const messages: Json[] = [{ role: "user", content: Object.hasOwn(prompt, "input") ? prompt.input : prompt }];
   let current = prompt;
   for (let round = 0; round < MAX_AGENT_ROUNDS; round++) {
-    const { answer, requests } = await ask(host, current, run);
+    const { answer, requests } = await ask(host, current, run, report);
     if (requests.length === 0) return answer;
     messages.push({ role: "assistant", tool_calls: [...requests] });
     const results: Json[] = [];

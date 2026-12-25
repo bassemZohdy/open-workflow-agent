@@ -1,61 +1,21 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { type AgentTool, ModelCallError, ToolCallError, type WorkflowModel } from "../src/model-call.js";
 import { executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError } from "../src/workflow-execution.js";
+import { type ModelScript, readFixture, scriptedModel, scriptedTools, type ToolScript } from "./scripted-host.js";
 
 type Fixture = {
   id: string; instruction?: string; workflow?: object; tasks?: unknown[]; input: unknown; prompts: unknown[]; output?: unknown; error?: unknown;
-  model: { responses?: unknown[]; failures?: number; unresolved?: string };
-  tools?: Record<string, { results: unknown[]; failures?: number }>; toolCalls?: unknown[];
+  model: ModelScript; tools?: ToolScript; toolCalls?: unknown[];
 };
-/** The fixture file writes long repeated text as `{"$repeat": "y", "$times": 65528}`. */
-function expand(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(expand);
-  if (typeof value !== "object" || value === null) return value;
-  const { $repeat, $times } = value as { $repeat?: string; $times?: number };
-  if ($repeat !== undefined && $times !== undefined) return $repeat.repeat($times);
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]));
-}
 
-const fixtures = expand(JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-model-call.json", import.meta.url), "utf8"))) as Fixture[];
+const fixtures = await readFixture<Fixture[]>("javascript-model-call.json");
 const LLM = "llm:1.0.0@default";
 const AGENT = "agent:1.0.0@default";
 
 function workflow(tasks: unknown[], fields: object = {}): string {
   return JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: "llm-call", version: "1.0.0" }, do: tasks, ...fields });
-}
-
-function scripted(script: Fixture["model"], prompts: unknown[]): WorkflowModel {
-  const responses = [...(script.responses ?? [])];
-  let failures = script.failures ?? 0;
-  return {
-    async complete(prompt) {
-      prompts.push(prompt);
-      if (script.unresolved === "timeout") return new Promise(() => undefined);
-      if (script.unresolved === "transport_failure") throw new Error("private provider detail");
-      if (script.unresolved === "invalid_response") return Number.NaN;
-      if (failures-- > 0) throw new ModelCallError("controlled fake model failure");
-      assert.ok(responses.length > 0, "unexpected model call");
-      return responses.shift();
-    },
-  };
-}
-
-function scriptedTools(script: Fixture["tools"], calls: unknown[]): AgentTool[] {
-  return Object.entries(structuredClone(script ?? {})).map(([name, tool]) => ({
-    name,
-    async invoke(request) {
-      calls.push({ name, arguments: request });
-      if ((tool.failures ?? 0) > 0) {
-        tool.failures!--;
-        throw new ToolCallError("controlled fake tool failure");
-      }
-      assert.ok(tool.results.length > 0, "unexpected tool call");
-      return tool.results.shift();
-    },
-  }));
 }
 
 async function fault(run: Promise<unknown>): Promise<WorkflowExecutionError> {
@@ -76,7 +36,7 @@ for (const fixture of fixtures) {
     const run = executeLiteralWorkflow(source, fixture.input, {
       ...(fixture.instruction === undefined ? {} : { agentInstruction: fixture.instruction }),
       agentTools: scriptedTools(fixture.tools, toolCalls),
-      model: scripted(fixture.model, prompts), ...(fixture.model.unresolved === "timeout" ? { modelTimeoutMs: 50 } : {}),
+      model: scriptedModel(fixture.model, prompts), ...(fixture.model.unresolved === "timeout" ? { modelTimeoutMs: 50 } : {}),
     });
     if (fixture.error === undefined) assert.deepEqual((await run).output, fixture.output);
     else assert.deepEqual((await fault(run)).asDict(), fixture.error);
@@ -87,7 +47,7 @@ for (const fixture of fixtures) {
 
 test("calls outside the profile are rejected before the model is reached", async () => {
   const prompts: unknown[] = [];
-  const model = scripted({ responses: ["unused"] }, prompts);
+  const model = scriptedModel({ responses: ["unused"] }, prompts);
   const first = { a: { call: LLM } };
   for (const task of [
     { call: "llm" }, { call: "llm:2.0.0@default" }, { call: "llm:1.0.0@other" }, { call: "agent" }, { call: "agent:2.0.0@default" },
@@ -116,7 +76,7 @@ const ASK = { tool_call: { name: "act", arguments: { a: { b: 1 } } } };
 function askOnce(invoke: AgentTool["invoke"], options: object = {}, prompts: unknown[] = []) {
   const guarded = { g: { try: [{ t: { call: AGENT } }], catch: { do: [{ h: { set: { caught: true } } }] } } };
   return executeLiteralWorkflow(workflow([guarded]), {}, {
-    model: scripted({ responses: [ASK, "done"] }, prompts), agentTools: [{ name: "act", invoke }], ...options,
+    model: scriptedModel({ responses: [ASK, "done"] }, prompts), agentTools: [{ name: "act", invoke }], ...options,
   });
 }
 

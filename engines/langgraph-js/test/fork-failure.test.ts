@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { ModelCallError, ToolCallError } from "../src/model-call.js";
+import { ModelCallError } from "../src/model-call.js";
 import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-execution.js";
+import { actingHost, type ActingPrompt, readFixture } from "./scripted-host.js";
 
 type Fixture = {
   id: string; tasks: unknown[]; input: unknown; calls: string[]; cancelled: number; toolCalls?: number;
   output?: unknown; error?: unknown;
 };
-type Prompt = { act: string; after: number; tool_results?: unknown };
 
-const fixtures = JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-fork-failure.json", import.meta.url), "utf8")) as Fixture[];
+const fixtures = await readFixture<Fixture[]>("javascript-fork-failure.json");
 const LLM = "llm:1.0.0@default";
 const AGENT = "agent:1.0.0@default";
 // A run that does not stop its calls waits for their time limit, which is longer than this.
@@ -24,38 +23,6 @@ function workflow(tasks: unknown[]): string {
 
 function fork(...branches: unknown[]): unknown[] {
   return [{ f: { fork: { branches: branches.map((branch, index) => ({ [`b${index}`]: branch })) } } }];
-}
-
-/** Does what the prompt's `act` says. A held call or tool ends only some time after it is stopped. */
-function actingHost() {
-  const seen = { calls: [] as string[], toolCalls: 0, held: 0, cancelled: 0 };
-  const hold = (signal: AbortSignal, Failure: typeof ModelCallError | typeof ToolCallError) => {
-    seen.held++;
-    return new Promise<never>((_, fail) => signal.addEventListener("abort", () => {
-      void pause(20).then(() => {
-        seen.cancelled++;
-        fail(new Failure("stopped by the run"));
-      });
-    }));
-  };
-  const options = {
-    model: { async complete(prompt: unknown, { signal }: { signal: AbortSignal }) {
-      const { act, after, tool_results } = prompt as Prompt;
-      seen.calls.push(act);
-      if (act === "answer") return "answered";
-      if (act === "fail") {
-        while (seen.held < after) await pause(1);
-        throw new ModelCallError("controlled failure");
-      }
-      if (act === "hold" || tool_results !== undefined) await hold(signal, ModelCallError);
-      return { tool_call: { name: "act", arguments: { held: act === "ask-held-tool" } } };
-    } },
-    agentTools: [{ name: "act", async invoke(request: unknown, { signal }: { signal: AbortSignal }) {
-      seen.toolCalls++;
-      if ((request as { held: boolean }).held) await hold(signal, ToolCallError);
-    } }],
-  };
-  return { seen, options };
 }
 
 for (const fixture of fixtures) {
@@ -86,7 +53,7 @@ test("a stopped call that ignores its signal ends at its time limit without chan
     await assert.rejects(executeLiteralWorkflow(workflow(fork(...branches)), {}, {
       modelTimeoutMs: 200,
       model: { async complete(prompt, { signal }) {
-        if ((prompt as Prompt).act === "fail") throw new ModelCallError("controlled failure");
+        if ((prompt as ActingPrompt).act === "fail") throw new ModelCallError("controlled failure");
         signals.push(signal);
         return new Promise(() => undefined);
       } },
@@ -112,7 +79,7 @@ test("nothing follows from an answer that arrives after the call was stopped", S
     let waiting = false;
     await assert.rejects(executeLiteralWorkflow(workflow(fork(sibling, { call: LLM, with: { act: "fail" } })), {}, {
       model: { async complete(prompt, { signal }) {
-        const { act } = prompt as Prompt;
+        const { act } = prompt as ActingPrompt;
         calls.push(act);
         if (act === "fail") {
           while (!waiting) await pause(1);

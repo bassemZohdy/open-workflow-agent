@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 import pytest
+from acting_model import ActingModel
 from engine_cases import engine_cases
 from open_workflow_agent.config import RuntimeConfig
-from open_workflow_agent.errors import ModelError
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
 
@@ -17,42 +17,6 @@ CASES = json.loads(
         encoding="utf-8"
     )
 )
-
-
-class ActingModel:
-    """Does what the prompt's ``act`` says. A held call or tool ends only when it is cancelled."""
-
-    def __init__(self):
-        self.calls = []
-        self.tool_calls = 0
-        self.held = 0
-        self.cancelled = 0
-
-    async def hold(self):
-        self.held += 1
-        try:
-            await asyncio.Event().wait()
-        finally:
-            self.cancelled += 1
-
-    async def complete(self, prompt, *, options=None):
-        act = prompt["act"]
-        self.calls.append(act)
-        if act == "answer":
-            return "answered"
-        if act == "fail":
-            while self.held < prompt["after"]:
-                await asyncio.sleep(0.001)
-            raise ModelError("controlled failure")
-        if act == "hold" or (act == "ask-then-hold" and "tool_results" in prompt):
-            await self.hold()
-        return {"tool_call": {"name": "act", "arguments": {"held": act == "ask-held-tool"}}}
-
-    async def invoke_tool(self, name, arguments):
-        self.tool_calls += 1
-        if arguments["held"]:
-            await self.hold()
-        return None
 
 
 @pytest.mark.asyncio

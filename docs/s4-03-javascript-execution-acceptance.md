@@ -131,10 +131,12 @@ transitions are not proven), non-literal values and unsupported task types.
 The first branch to fail ends the fork, as in both Python engines. The other branches
 take no further step, and the `signal` of a model or tool call that they are running is
 aborted. The fork fails with the first error once those calls have ended; it gives up on
-a call that ignores its signal at that call's own time limit. A `catch` inside another branch does not see the stop. Node, ADK and LangGraph
-Python run the 11 cases in `tests/fixtures/javascript-fork-failure.json`, which count the
-calls that were made and stopped. Earlier versions of this component let every branch
-finish and reported the first failure in branch order.
+a call that ignores its signal at that call's own time limit. A `catch` inside another
+branch does not see the stop. When two branches fail at almost the same moment, which one
+is first can differ between engines. Node, ADK and LangGraph Python run the 11 cases in
+`tests/fixtures/javascript-fork-failure.json`, which count the calls that were made and
+stopped. Earlier versions of this component let every branch finish and reported the
+first failure in branch order.
 
 Local evidence: Node 76/76 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (315 passed). This is not hosted qualification and
@@ -370,8 +372,8 @@ call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: streaming, real providers, retries, reusable and external catalog functions,
-and protocol calls. There is no durable record of a call, so a restarted workflow would
+Not included: real providers, retries, reusable and external catalog functions, and
+protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
 call the model and any tools again.
 
 At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479)
@@ -420,6 +422,67 @@ and `llm` functions; they are not committed. At `cc781d8`
 passed all 23 jobs: Node 369/369 on the runner and in the test image, the root suite with
 7,358 tests at 90.39% coverage, and the native and contract suites with 2,851 tests on ADK
 and 3,277 on LangGraph. S4-03 remains open.
+
+## Native events
+
+A workflow can require the native events of its run with the declarations that LangGraph
+Python uses:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tasks, version: '1.0.0', required: true}
+        - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+```
+
+The first reports the data of each scope (`values`) and the result of each task
+(`updates`). The other two need it and add when a task starts, completes or faults
+(`tasks`), and the text of model answers (`messages`). The host passes
+`options.onObservation`, a function that receives each event:
+
+```ts
+{ mode: "updates", scope: "/do", task_reference: "/do/0/greet", data: { greeting: "hello" } }
+```
+
+- Events come from the SDK's own streams in the order it emits them, and all of them
+  arrive before the run settles. `scope` and `task_reference` are public workflow
+  references. Context, routing, node names and SDK identifiers are left out, and `data` is
+  a copy.
+- When messages are required, the model's options also contain `publishText(text)`, which
+  reports text while the model is still writing. If the model does not use it, a text
+  answer or a string `content` is reported once the model has answered. Text is split into
+  parts of at most 4096 characters, and the parts of one answer share a random ID. Text
+  that comes after the call has ended or was given up is not reported.
+- Without `onObservation`, a workflow that requires these extensions is rejected with the
+  error of an engine that does not have them. An optional declaration then changes
+  nothing and, as in Python, reports nothing.
+- The function runs in the context the host called from and on the workflow's own thread,
+  so a slow one slows the run down. A promise it returns is not awaited. If it throws or
+  that promise rejects, it gets no more events and the run goes on.
+- A task that is stopped, because another branch failed or the host's graph was aborted, is
+  reported as started and never as completed or faulted.
+
+Differences from Python: an event has no `schema`, `id` or `invocation_id`; events are not
+stored, replayed or limited in size; and text is not filtered for credentials, because this
+component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` extensions,
+`nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
+ADK rejects all of these extensions.
+
+`tests/fixtures/javascript-native-streams.json` holds 49 runs with 477 events, and 67
+declarations of which 55 are refused. Node and LangGraph Python match on all of them;
+inside a fork, only the order within each scope is compared. Another 278 generated
+workflows with 4,192 events, which are not committed, were compared once:
+
+- 263 gave the same outcome and events.
+- 14 gave the same outcome, but a failing fork's other branches were stopped at a
+  different point, so one engine reported more of their events than the other.
+- In one, two branches failed at almost the same moment, and the engines reported
+  different ones as first.
+
+This is local evidence; S4-03 remains open.
 
 ## Separation from the host's own graphs
 
