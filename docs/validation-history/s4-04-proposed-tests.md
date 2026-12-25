@@ -1,7 +1,8 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25. This is a local development run, not hosted CI and not a
-conformance result.
+Recorded 2026-12-25. This is a local development run and not a conformance result. The first 91
+of the 120 tests also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
 
 <a id="proposed-tests-run"></a>
 
@@ -64,11 +65,11 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 88 of them, whose parents are T04, T06, T12, T17, T18 and T36:
+covers 107 of them, whose parents are T04, T06, T12, T17, T18 and T36:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields
-  of an HTTP or OpenAPI call the server returns the request, so the outcome shows it. For eight
+  of an HTTP, OpenAPI or MCP call the server returns the request, so the outcome shows it. For nine
   rows one of the two is a refusal before the run.
 - The schema refuses values of the wrong type and, for most required fields, a missing one.
 
@@ -79,13 +80,16 @@ These rows of the same parents are not covered:
 | `P-AS269`, `instance` of a raised error | The row allows no ignored field, but the [specification](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md) requires runtimes to set it themselves and to ignore a written one. All three engines do. |
 | `P-AS276`, `details` in an error filter | The packaged schema names it `detail`, which works. |
 | `P-AS091` and `P-AS278`, `authentication` of an OpenAPI call and of an endpoint | The JavaScript engine has no credentials and refuses it. |
-| `P-AS035` to `P-AS073`, `P-AS097` to `P-AS138`, `P-AS349` to `P-AS360` | AsyncAPI, gRPC, A2A and MCP calls, which the JavaScript engine does not have. |
+| `P-AS035` to `P-AS073`, `P-AS097` to `P-AS113`, `P-AS349` to `P-AS360` | AsyncAPI, gRPC and A2A calls, which the JavaScript engine does not have. |
+| `P-AS130`, `P-AS134` to `P-AS136` | MCP servers that run as a process, which it does not have either. |
+| `P-AS131`, `options` of an MCP transport | The specification gives them no meaning, and all three engines refuse them. |
+| `P-AS138`, `description` of an MCP client | The packaged schema has `version` instead. All three engines refuse a description. |
 | `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
 | `P-AS143`, `P-AS305`, `P-AS337` | Competing forks, extensions and external schemas, which it does not have either. |
 
 ## Bridge status
 
-101 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+120 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T13 stays unmapped. It requires that unsupported expressions are rejected before the run.

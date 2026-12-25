@@ -123,4 +123,5 @@ passes for this set at `9146fd2`. No bridge row is promoted.
 
 [Ending the workflow from a fork](s4-03-javascript-execution-acceptance.md#ending-the-workflow-from-a-fork)
 adds 22 cases, for 300 success and 74 fault cases. The CI aggregate test now expects 374
-outcomes. This set has only run locally so far. No bridge row is promoted.
+outcomes. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906)
+passes for this set at `d9d7d3a`. No bridge row is promoted.

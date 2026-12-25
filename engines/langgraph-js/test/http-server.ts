@@ -8,7 +8,7 @@ import { selfSigned } from "./certificate.js";
 export type Answer = { status?: number; headers?: Record<string, string>; body?: string; base64?: string; json?: unknown; delayMs?: number; echo?: boolean };
 export type Seen = { method: string; target: string; headers: Record<string, string>; operation: string; sameOperation: boolean; body: unknown };
 
-const RECORDED = ["accept", "authorization", "content-type", "cookie", "x-one", "x-sent"];
+const RECORDED = ["accept", "authorization", "content-type", "cookie", "x-one", "x-sent", "mcp-protocol-version", "mcp-method", "mcp-name"];
 
 /** Runs `use` with the port of a local server, which uses TLS if it gets a certificate. */
 export async function serving<T>(listener: RequestListener, use: (port: number) => Promise<T>, identity?: { key: string; cert: string }): Promise<T> {
@@ -39,10 +39,13 @@ export function scripted(answers: readonly Answer[]): { seen: Seen[]; listener: 
         const asked = {
           method: request.method!, target: request.url!,
           headers: Object.fromEntries(RECORDED.filter((name) => name in request.headers).map((name) => [name, String(request.headers[name])])),
-          body: (text === "" ? null : JSON.parse(text)) as unknown,
+          body: (text === "" ? null : JSON.parse(text)) as { id?: unknown } | null,
         };
+        const id = JSON.stringify(asked.body?.id ?? null);
+        if (asked.body?.id === operation) asked.body.id = "@id";
+        const filled = (content: string) => content.replaceAll('"@id"', () => id).replaceAll('"@request"', () => JSON.stringify(asked));
         seen.push({ ...asked, operation, sameOperation: request.headers["x-owa-operation-id"] === request.headers["idempotency-key"] });
-        const content = echo ? JSON.stringify(asked) : json !== undefined ? withPort(json, request.socket.localPort!) : base64 === undefined ? body : Buffer.from(base64, "base64");
+        const content = echo ? JSON.stringify(asked) : json !== undefined ? filled(withPort(json, request.socket.localPort!)) : base64 === undefined ? filled(body) : Buffer.from(base64, "base64");
         const answer = () => response.writeHead(status, headers).end(content);
         if (delayMs === 0) answer();
         else setTimeout(answer, delayMs);

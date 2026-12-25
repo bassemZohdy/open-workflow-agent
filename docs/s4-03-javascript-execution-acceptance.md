@@ -517,8 +517,9 @@ workflows with 4,192 events, which are not committed, were compared once:
 
 At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51731669917)
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
-cases. The 10 runs with [functions](#functions) and the comparison of generated workflows
-are local only. S4-03 remains open.
+cases. All 59 shared runs pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
 
@@ -700,8 +701,9 @@ result as Node. Ten shared runs cover the events. Of 73 generated workflows whos
 were compared with LangGraph Python, 71 match. One differs by the [key order](#key-order)
 of LangGraph Python, and one is stopped by a 40 ms limit at a point that varies between
 runs. The 33 workflow cases and the model-call case also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`; the
-events and the comparisons are local. S4-03 remains open.
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`, and the ten runs in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+The comparisons are local. S4-03 remains open.
 
 ## Ending the workflow from a fork
 
@@ -726,7 +728,9 @@ LangGraph Python. Generated workflows that end in many places, most of them in a
 not committed and were compared once: 232 of 247 on ADK and 245 of 255 on LangGraph gave the
 same result as Node. In the other 25, a branch fails or reaches a short time limit at almost
 the same moment as another branch fails or ends the workflow. Starting one branch later gives
-Python's result in 23 of them. This is local evidence; S4-03 remains open.
+Python's result in 23 of them. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`;
+the comparison is local. S4-03 remains open.
 
 ## HTTP calls
 
@@ -767,7 +771,9 @@ Different from core:
 
 64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and
-time limits. This is local evidence; S4-03 remains open.
+time limits. The first 62 cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+S4-03 remains open.
 
 ## OpenAPI calls
 
@@ -805,4 +811,46 @@ Different from core:
 
 224 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. Node tests cover the differences and limits. This is
+local evidence; S4-03 remains open.
+
+## MCP calls
+
+`call: mcp` works under the same `options.http`, for MCP servers that are reached over HTTP. A
+call is one request of protocol version `2026-07-28`, as in core. There is no handshake, and
+nothing reconnects or repeats a request.
+
+As in core:
+
+- The seven methods of the workflow language: `tools/list`, `tools/call`, `prompts/list`,
+  `prompts/get`, `resources/list`, `resources/read` and `resources/templates/list`.
+- The answer is JSON or an event stream with exactly one message. It must fit the method. Fields
+  that MCP does not define are dropped.
+- Two answers are a `tool_error` that `catch` and `retry` can handle: a protocol error and a
+  tool's own error. The server's message is not passed on, only the `reason`.
+- So is every failure before the request is sent. After that the outcome is unknown for any other
+  answer, an error status or a timeout: the workflow fails, and nothing catches or repeats the call.
+- A server that asks for more input gets none, and the outcome is unknown.
+- `timeout` can shorten the host's limit. It is an object such as `{seconds: 5}`. Core does not
+  accept ISO 8601 text such as `PT5S` here, although the schema allows it.
+- `transport.options`, and client fields other than `name` and `version`, are refused.
+
+Different from core:
+
+- `transport.stdio`, `authentication` and endpoint templates are always rejected before the run.
+  This component starts no processes and holds no credentials.
+- A header that cannot be sent is a `tool_error`, because nothing was sent. In core the outcome is
+  unknown.
+- Content without its `type` does not fit. Core guesses the type.
+- For a malformed request for more input, the `reason` can differ.
+- The parameter `task` of older protocol versions is refused.
+- The Python client converts some values of the wrong type, such as `isError: "yes"`. This
+  component refuses them.
+- The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
+
+The shapes of the results are written out in `src/mcp-call.ts`. The official JavaScript SDK does
+not give core's results: it fills in a missing `content`, refuses data that is not valid Base64
+and keeps unknown fields.
+
+288 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+compare both requests and the result. The server is a script, not an MCP implementation. This is
 local evidence; S4-03 remains open.

@@ -12,6 +12,7 @@ import {
 } from "./expressions.js";
 import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type HttpPolicy } from "./http-call.js";
 import { callOpenApi } from "./openapi-call.js";
+import { callMcp, MCP_VERSION } from "./mcp-call.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
   RunStopped, ToolCallError, type HostOptions, type ModelHost,
@@ -57,7 +58,7 @@ type Task = Readonly<{
   fallback?: SwitchCase;
   problem?: Readonly<Record<string, Json>>;
   /** A call that the host has made possible. */
-  completion?: "llm" | "agent" | "http" | "openapi";
+  completion?: "llm" | "agent" | "http" | "openapi" | "mcp";
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -269,6 +270,7 @@ const MODEL_CALL = "llm:1.0.0@default";
 const AGENT_CALL = "agent:1.0.0@default";
 const HTTP_CALL = "http";
 const OPENAPI_CALL = "openapi";
+const MCP_CALL = "mcp";
 
 /** What a call passes on: its `with`, or else the task input. */
 function callInput(jq: Jq, task: Task, data: Json, variables: Variables): Json {
@@ -293,8 +295,17 @@ function admitOpenApiArguments(value: unknown, reference: string): void {
   if (typeof endpoint !== "string" || (!hasExpression(endpoint) && hasTemplate(endpoint))) reject(`${reference}/document/endpoint`);
 }
 
+/** Only MCP over HTTP: a server that is a process of its own would need the common sandbox. */
+function admitMcpArguments(value: unknown, reference: string): void {
+  if (!object(value)) reject(reference);
+  const { protocolVersion: version = MCP_VERSION, transport } = value;
+  if (version !== MCP_VERSION && !(typeof version === "string" && hasExpression(version))) reject(`${reference}/protocolVersion`);
+  if (!object(transport) || !object(transport.http)) reject(`${reference}/transport`);
+  admitHttpArguments(transport.http, `${reference}/transport/http`);
+}
+
 /** A response is checked like any other value. The request was made, so nothing may repeat it. */
-function responseValue(value: Json, subject: "HTTP request" | "OpenAPI operation"): Json {
+function responseValue(value: Json, subject: "HTTP request" | "OpenAPI operation" | "MCP call"): Json {
   try {
     return sortKeys(bounded(value, "/"));
   } catch {
@@ -304,12 +315,14 @@ function responseValue(value: Json, subject: "HTTP request" | "OpenAPI operation
 
 async function callHost(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
   const value = callInput(run.jq, task, data, variables);
-  // Reading an OpenAPI description changes nothing, so until its operation is sent the outcome is known.
-  let sent = task.completion !== "openapi";
+  // Until these two send their operation, nothing has changed and the outcome is known.
+  let sent = task.completion !== "openapi" && task.completion !== "mcp";
+  const onSend = () => { sent = true; };
   const operation = () => createHash("sha256").update(run.path).digest("hex");
   try {
     if (task.completion === "http") return responseValue(await callHttp(run.http!, value, operation(), run.signal), "HTTP request");
-    if (task.completion === "openapi") return responseValue(await callOpenApi(run.http!, value, operation(), run.signal, () => { sent = true; }), "OpenAPI operation");
+    if (task.completion === "openapi") return responseValue(await callOpenApi(run.http!, value, operation(), run.signal, onSend), "OpenAPI operation");
+    if (task.completion === "mcp") return responseValue(await callMcp(run.http!, value, operation(), run.signal, onSend), "MCP call");
     const say = run.observation?.say?.bind(undefined, task);
     return sortKeys(await (task.completion === "agent" ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say)));
   } catch (error) {
@@ -587,6 +600,7 @@ function compileScope(
       const payload = body.with === undefined ? undefined : bounded(body.with, at);
       if (completion === "http") admitHttpArguments(body.with, at);
       if (completion === "openapi") admitOpenApiArguments(body.with, at);
+      if (completion === "mcp") admitMcpArguments(body.with, at);
       if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, at, visible);
       operation = {
         ...(payload === undefined ? {} : { payload }),
@@ -934,14 +948,14 @@ export function literalExecutionCapabilities() {
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL], httpRequires: "host_allowed_hosts", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL], httpRequires: "host_allowed_hosts", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
 }
 
 export type WorkflowOptions = HostOptions & Readonly<{
-  /** Allows `call: http` and `call: openapi`, only to the hosts it names. */
+  /** Allows `call: http`, `call: openapi` and `call: mcp`, only to the hosts it names. */
   http?: HttpPolicy;
   /**
    * Receives the native events of a workflow that requires `langgraph.streams@1.0.0`, in order and all
@@ -991,7 +1005,7 @@ export async function executeLiteralWorkflow(
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
   const calls = new Map<string, NonNullable<Task["completion"]>>([
-    ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"]] as const),
+    ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"]] as const),
   ]);
   const admission: Admission = { tasks: 0, calls, jq, reusable, used: new Set() };
   const tasks = compileScope(definition.do, "/do", admission);

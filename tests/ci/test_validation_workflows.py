@@ -207,6 +207,29 @@ def test_lifecycle_native_profiles_keep_actual_receiver_and_cancellation_proofs(
     assert all(f"--ignore=../../tests/contract/{name}" in main for name in fixtures)
 
 
+def test_contract_files_left_out_of_the_engine_job_run_whole_in_another_one():
+    jobs = _workflow("ci.yml")["jobs"]
+    ignored = re.findall(r"--ignore=(\S+/tests/contract/\S+\.py)", _runs(jobs["engines"]))
+    shared = jobs["javascript-shared"]
+    assert "needs" not in shared and shared["strategy"]["fail-fast"] == "false"
+    engines = {entry["engine"] for entry in shared["strategy"]["matrix"]["include"]}
+    assert engines == {"adk", "langgraph"}
+    assert shared["env"]["OWA_TEST_REQUIRED_ENGINE"] == "${{ matrix.engine }}"
+    others = [_runs(jobs[name]).split() for name in ("native-lifecycle", "javascript-shared")]
+    # A -k or -m filter would leave part of a file without any run.
+    assert not {"-k", "-m"} & {word for words in others for word in words}
+    for path in ignored:
+        assert sum(path in words for words in others) == 1, path
+    files = {
+        f"../../tests/contract/{path.name}"
+        for pattern in ("test_javascript_*.py", "test_proposed_*.py")
+        for path in (ROOT / "tests/contract").glob(pattern)
+    }
+    # The sandbox contract needs Node, which the engine job sets up.
+    files.remove("../../tests/contract/test_javascript_sandbox_contract.py")
+    assert files == {word for word in others[1] if word.endswith(".py")}
+
+
 def test_native_suites_left_out_of_the_engine_job_run_whole_on_both_stores():
     main = _runs(_workflow("ci.yml")["jobs"]["engines"])
     ignored = re.findall(r"--ignore=(\.\./\.\./tests/langgraph/\S+\.py)", main)

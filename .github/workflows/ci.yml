@@ -687,6 +687,7 @@ jobs:
           # stores, in dedicated PostgreSQL CI jobs; a guard test enforces that.
           # The hosted ADK profile reached 95% at the 30-minute cap; leave room
           # for the remaining native/shared cases and real JavaScript OS-stop proofs.
+          # The cases shared with the JavaScript engine have their own job, javascript-shared.
           timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked --extra knowledge --extra ${{ matrix.extra }} --with pytest --with pytest-asyncio \
             pytest ../../tests/${{ matrix.test_dir }} ../../tests/contract -vv --durations=20 \
@@ -705,6 +706,13 @@ jobs:
             --ignore=../../tests/contract/test_a2a_sdk_http_json_optional_methods.py \
             --ignore=../../tests/contract/test_a2a_sdk_malformed_streaming_admission.py \
             --ignore=../../tests/contract/test_a2a_initial_delivery.py \
+            --ignore=../../tests/contract/test_javascript_data_schema.py \
+            --ignore=../../tests/contract/test_javascript_fork_failure.py \
+            --ignore=../../tests/contract/test_javascript_http_call.py \
+            --ignore=../../tests/contract/test_javascript_literal_execution.py \
+            --ignore=../../tests/contract/test_javascript_model_call.py \
+            --ignore=../../tests/contract/test_proposed_field_tests.py \
+            --ignore=../../tests/contract/test_proposed_tests.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
             --ignore=../../tests/langgraph/test_state_branch_api.py \
             --ignore=../../tests/langgraph/test_state_branch_example.py \
@@ -780,6 +788,50 @@ jobs:
           name: engine-benchmark-${{ matrix.engine }}
           path: ${{ runner.temp }}/engine-benchmark-${{ matrix.engine }}.json
           if-no-files-found: warn
+
+  javascript-shared:
+    if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    # These took a quarter of the engine job, which had used 56 of its 60 minutes.
+    name: ${{ matrix.engine }} cases shared with the JavaScript engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      OWA_TEST_REQUIRED_ENGINE: ${{ matrix.engine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: adk
+            extra: native
+          - engine: langgraph
+            extra: sqlite
+    defaults:
+      run:
+        working-directory: engines/${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.26"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install "$PYTHON_VERSION"
+      - name: Shared cases on the native engine
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 45m \
+            uv run --locked --extra knowledge --extra ${{ matrix.extra }} \
+            --with pytest --with pytest-asyncio pytest \
+            ../../tests/contract/test_javascript_data_schema.py \
+            ../../tests/contract/test_javascript_fork_failure.py \
+            ../../tests/contract/test_javascript_http_call.py \
+            ../../tests/contract/test_javascript_literal_execution.py \
+            ../../tests/contract/test_javascript_model_call.py \
+            ../../tests/contract/test_proposed_field_tests.py \
+            ../../tests/contract/test_proposed_tests.py -vv --durations=20
 
   literal-outcome-parity:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'

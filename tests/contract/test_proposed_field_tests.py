@@ -102,7 +102,7 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 88
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 107
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None

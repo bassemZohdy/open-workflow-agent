@@ -32,6 +32,9 @@ export class HttpCallError extends ToolCallError {
   }
 }
 
+/** The time limit of a call ended before the call did. */
+export class HttpDeadlineError extends HttpCallError {}
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 120_000;
 const MAX_RESPONSE_BYTES = 1_048_576; // The limit of every value in a workflow.
@@ -257,6 +260,8 @@ function responseBody(answer: Answer): Json {
 const visible = (headers: Record<string, string>): JsonObject =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !PRIVATE_HEADERS.has(name)));
 
+export const mediaType = (answer: Answer) => (answer.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
+
 /** The answer to one request. A status that is not a success is an error with that status. */
 export async function ask(host: HttpHost, request: HttpRequest, signal: AbortSignal, onSend?: () => void): Promise<Answer> {
   const answer = await send(request, host, signal, onSend);
@@ -301,7 +306,7 @@ export async function withinLimit<T>(host: HttpHost, run: AbortSignal | undefine
   const timer = setTimeout(() => late.abort(), host.timeoutMs);
   const signal = run === undefined ? late.signal : AbortSignal.any([run, late.signal]);
   // A name lookup cannot be cancelled, so the call does not wait for it.
-  const ended = new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(new HttpCallError("HTTP request deadline exceeded")), { once: true }));
+  const ended = new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(new HttpDeadlineError("HTTP request deadline exceeded")), { once: true }));
   try {
     return await Promise.race([work(signal), ended]);
   } finally {

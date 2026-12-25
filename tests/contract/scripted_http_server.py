@@ -15,7 +15,10 @@ from pathlib import Path
 
 from open_workflow_agent.protocols import HttpClient, ProtocolServices
 
-RECORDED_HEADERS = ("accept", "authorization", "content-type", "cookie", "x-one", "x-sent")
+RECORDED_HEADERS = (
+    *("accept", "authorization", "content-type", "cookie", "x-one", "x-sent"),
+    *("mcp-protocol-version", "mcp-method", "mcp-name"),
+)
 
 
 def shown(request):
@@ -31,7 +34,9 @@ def scripted_http_server(answers, certificate=None):
     """Yields the port and the recorded requests. The last answer is used again.
 
     An answer with ``echo`` returns the request that it answers, and one with ``json`` that value.
-    Port 0 in ``json`` stands for the port of the server.
+    Port 0 in ``json`` stands for the port of the server. In ``json`` and ``body``, "@id" stands for
+    the ``id`` of the request and "@request" for the request as recorded. The record has "@id" where
+    the ``id`` is the key of the operation.
     """
     requests = []
     lock = threading.Lock()
@@ -55,16 +60,26 @@ def scripted_http_server(answers, certificate=None):
                     == self.headers.get("idempotency-key"),
                     "body": json.loads(body) if body else None,
                 }
+                identity = None
+                if isinstance(request["body"], dict) and "id" in request["body"]:
+                    identity = request["body"]["id"]
+                    if identity == request["operation"]:
+                        request["body"]["id"] = "@id"
                 requests.append(request)
+
+            def filled(text):
+                text = text.replace('"@id"', json.dumps(identity))
+                return text.replace('"@request"', json.dumps(shown(request))).encode("utf-8")
+
             time.sleep(answer.get("delayMs", 0) / 1000)
             content = (
                 base64.b64decode(answer["base64"])
                 if "base64" in answer
                 else json.dumps(shown(request)).encode("utf-8")
                 if answer.get("echo")
-                else with_port(answer["json"], self.server.server_address[1]).encode("utf-8")
+                else filled(with_port(answer["json"], self.server.server_address[1]))
                 if "json" in answer
-                else answer["body"].encode("utf-8")
+                else filled(answer["body"])
             )
             status = answer.get("status", 200)
             self.send_response(status)

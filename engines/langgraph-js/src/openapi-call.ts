@@ -11,9 +11,10 @@ import { isAlias, isScalar, parseDocument, visit } from "yaml";
 import { admitDataSchema, byCodePoint, DataSchemaError, firstViolation, resolve } from "./data-schema.js";
 import type { Json } from "./expressions.js";
 import {
-  ask, HttpCallError, isObject, OWN_HEADERS, percentEncoded, requestHeaders, resultOf, scalarText, setQuery, target, withinLimit,
+  ask, HttpCallError, isObject, mediaType, OWN_HEADERS, percentEncoded, requestHeaders, resultOf, scalarText, setQuery, target, withinLimit,
   type Answer, type HttpHost, type HttpRequest, type JsonObject,
 } from "./http-call.js";
+import { parseJson } from "./json-text.js";
 import { OutcomeUnknown } from "./model-call.js";
 
 type Parameter = Readonly<{ name: string; in: string; required: boolean; explode: boolean; schema: Json }>;
@@ -48,7 +49,6 @@ function need(condition: unknown, reason: string): asserts condition {
 }
 
 const own = (fields: JsonObject, name: string): Json | undefined => (Object.hasOwn(fields, name) ? fields[name] : undefined);
-const mediaType = (answer: Answer) => (answer.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
 
 /** Core's bounds for a description, for the parameters and for a response that is checked. */
 function finite(value: Json): void {
@@ -59,24 +59,6 @@ function finite(value: Json): void {
     else if (typeof item === "object" && item !== null) for (const child of Object.values(item)) walk(child, depth + 1);
   };
   walk(value, 0);
-}
-
-/** `JSON.parse` keeps the last of two equal keys without a word. Here they are an error. */
-function parseJson(text: string): Json {
-  const value = JSON.parse(text) as Json;
-  const open: (Set<string> | undefined)[] = [];
-  for (const [token, content, colon] of text.matchAll(/("[^"\\]*(?:\\.[^"\\]*)*")(\s*:)?|[{}[\]]/g)) {
-    if (token === "{") open.push(new Set());
-    else if (token === "[") open.push(undefined);
-    else if (token === "}" || token === "]") open.pop();
-    else if (colon !== undefined) {
-      const name = JSON.parse(content) as string;
-      const names = open.at(-1)!;
-      need(!names.has(name), "duplicate_or_nonstring_key");
-      names.add(name);
-    }
-  }
-  return value;
 }
 
 /** Only what every YAML version reads in the same way: no anchors, aliases, tags or, for example, `yes`. */
