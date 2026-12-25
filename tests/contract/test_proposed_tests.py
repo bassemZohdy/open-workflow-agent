@@ -54,7 +54,8 @@ def check_waits(waits, events):
 @pytest.mark.parametrize("case", CASES, ids=lambda case: f"{case['test']}-{case['id']}")
 async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, engine_type):
     script = case.get("model", {})
-    model = FakeModel(script.get("responses"), failures=script.get("failures", 0))
+    # The model takes its answers out of the list, and other engines run the same case.
+    model = FakeModel(list(script.get("responses", ())), failures=script.get("failures", 0))
     services = RuntimeServices(RuntimeConfig(), model=model, database_root=tmp_path)
     engine = engine_type()
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
