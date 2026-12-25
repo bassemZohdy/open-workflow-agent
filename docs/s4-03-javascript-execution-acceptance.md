@@ -408,8 +408,11 @@ generated default workflow runs too.
 
 Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
 12500 generated scripts give the same results, prompts and tool calls as core's own agent
-and `llm` functions; they are not committed. Hosted CI has not run on this slice. S4-03
-remains open.
+and `llm` functions; they are not committed. At `cc781d8`
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51718265992)
+passed all 23 jobs: Node 369/369 on the runner and in the test image, the root suite with
+7,358 tests at 90.39% coverage, and the native and contract suites with 2,851 tests on ADK
+and 3,277 on LangGraph. S4-03 remains open.
 
 ## Separation from the host's own graphs
 

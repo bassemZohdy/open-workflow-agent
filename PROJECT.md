@@ -135,7 +135,7 @@ and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
 task and workflow data flow and inline data schemas, with 198 shared success/fault cases. All pass the
 hosted comparison at `601381b`. The `llm` and `agent` calls run with a model and tools
-supplied by the host and match 111 shared cases locally; the first 35 also pass hosted CI at `157f2b2`. Public identity, durable services, built-in agent tools, protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
+supplied by the host and match 111 shared cases, also in hosted CI at `cc781d8`. Public identity, durable services, built-in agent tools, protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes
 at `5310f5a`. Broader CTK/proposed/schema coverage remains unverified. These
 later candidates do not qualify the integration
