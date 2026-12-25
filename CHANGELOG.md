@@ -31,6 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- With `model.bounds` configured, a model call that is still running when the
+  `timeout` of a surrounding scope ends now fails the workflow, as without
+  `model.bounds`. Previously `catch` or a retry could repeat the call, although it
+  may already have acted.
 - A task that contains nested tasks (`do`, `try`/`catch`) now follows its own `then`
   when its last nested task used `then: continue` or `then: exit`. Previously the
   outer `then`, including `then: end`, was ignored and the next task ran.

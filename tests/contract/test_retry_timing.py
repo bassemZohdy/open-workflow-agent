@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 from engine_cases import engine_cases
-from open_workflow_agent.catalog import FakeModel
-from open_workflow_agent.config import RuntimeConfig
+from open_workflow_agent.catalog import BoundedModel, FakeModel
+from open_workflow_agent.config import ProviderBoundsConfig, RuntimeConfig
 from open_workflow_agent.errors import ModelError
 from open_workflow_agent.lifecycle import CancellationToken
 from open_workflow_agent.services import RuntimeServices
@@ -181,7 +181,7 @@ async def test_retry_clock_and_rng_determine_actual_attempts(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("engine_name,engine_type", engine_cases())
 @pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
-@pytest.mark.parametrize("boundary", ["attempt", "task", "workflow"])
+@pytest.mark.parametrize("boundary", ["attempt", "task", "workflow", "bounded model"])
 async def test_timeout_drains_an_uncertain_action_without_catch_retry(
     tmp_path: Path, engine_name: str, engine_type: Any, boundary: str, backend: str
 ) -> None:
@@ -210,8 +210,14 @@ async def test_timeout_drains_an_uncertain_action_without_catch_retry(
         workflow["do"][0]["attempt"]["timeout"] = {"after": {"seconds": 10}}
     elif boundary == "workflow":
         workflow["timeout"] = {"after": {"seconds": 10}}
+    elif boundary == "bounded model":
+        # A bounded model stops by itself at the deadline of the surrounding scope.
+        body = workflow["do"][0]["attempt"]
+        body["try"] = [{"scope": {"do": body["try"], "timeout": {"after": {"seconds": 10}}}}]
     model = FakeModel(response)
-    services.model = model
+    services.model = (
+        BoundedModel(model, ProviderBoundsConfig()) if boundary == "bounded model" else model
+    )
     plan = compile_workflow(workflow)
     engine = engine_type()
     await engine.initialize(services)
