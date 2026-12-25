@@ -1,0 +1,282 @@
+[
+  {
+    "id": "llm-text-response",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "hello"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "hello"}],
+    "output": "answer"
+  },
+  {
+    "id": "llm-task-input-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": "answer"
+  },
+  {
+    "id": "llm-text-input-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": "plain question",
+    "prompts": ["plain question"],
+    "output": "answer"
+  },
+  {
+    "id": "llm-message-list-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": [{"role": "user", "content": "hi"}],
+    "prompts": [[{"content": "hi", "role": "user"}]],
+    "output": "answer"
+  },
+  {
+    "id": "llm-numeric-looking-text",
+    "model": {"responses": ["2.50"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": "1.50",
+    "prompts": ["1.50"],
+    "output": "2.50"
+  },
+  {
+    "id": "llm-null-input",
+    "model": {"responses": ["a"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": null,
+    "prompts": [null],
+    "output": "a"
+  },
+  {
+    "id": "llm-object-response",
+    "model": {"responses": [{"text": "a", "score": 0.5, "tags": ["x", null, true]}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"text": "a", "score": 0.5, "tags": ["x", null, true]}
+  },
+  {
+    "id": "llm-empty-text-response",
+    "model": {"responses": [""]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": ""
+  },
+  {
+    "id": "llm-tool-request-response-is-data",
+    "model": {"responses": [{"tool_call": {"name": "x", "arguments": {}}}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"tool_call": {"name": "x", "arguments": {}}}
+  },
+  {
+    "id": "llm-expression-text-in-response-is-data",
+    "model": {"responses": ["${ .q }"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}, {"r": {"set": {"v": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"v": "${ .q }"}
+  },
+  {
+    "id": "llm-arguments-use-input-and-context",
+    "model": {"responses": ["ok"]},
+    "tasks": [{"a": {"set": {"q": "next"}, "export": {"as": "${ {seen: $input.q} }"}}}, {"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .q }", "input": "${ $input }", "context": "${ $context }", "fixed": [1, "x"]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"context": {"seen": "hi"}, "fixed": [1, "x"], "input": {"q": "next"}, "prompt": "next"}],
+    "output": "ok"
+  },
+  {
+    "id": "llm-sequence-feeds-the-next-prompt",
+    "model": {"responses": ["first", "second"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "one"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "one"}, {"prompt": "first"}],
+    "output": "second"
+  },
+  {
+    "id": "llm-data-flow",
+    "model": {"responses": ["yes"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ . }"}, "input": {"from": "${ .q }"}, "output": {"as": "${ {answer: ., asked: $input} }"}, "export": {"as": "${ $output.answer }"}}}, {"r": {"set": {"c": "${ $context }", "d": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "hi"}],
+    "output": {"c": "yes", "d": {"answer": "yes", "asked": "hi"}}
+  },
+  {
+    "id": "llm-skipped-call-does-not-reach-the-model",
+    "model": {"responses": ["no"]},
+    "tasks": [{"t": {"if": "${ .n > 5 }", "call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [],
+    "output": {"n": 2, "q": "hi"}
+  },
+  {
+    "id": "llm-transition",
+    "model": {"responses": ["yes"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"d": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"d": "yes"}
+  },
+  {
+    "id": "llm-loop",
+    "model": {"responses": ["1", "2", "3"]},
+    "tasks": [{"l": {"for": {"in": "${ [\"a\",\"b\",\"c\"] }"}, "do": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ $item }", "at": "${ $index }"}}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"at": 0, "prompt": "a"}, {"at": 1, "prompt": "b"}, {"at": 2, "prompt": "c"}],
+    "output": "3"
+  },
+  {
+    "id": "llm-fork",
+    "model": {"responses": ["r", "r"]},
+    "tasks": [{"f": {"fork": {"branches": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "same"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "same"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "same"}, {"prompt": "same"}],
+    "output": ["r", "r"]
+  },
+  {
+    "id": "llm-switch-on-response",
+    "model": {"responses": [{"label": "yes"}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}, {"s": {"switch": [{"y": {"when": "${ .label == \"yes\" }", "then": "ok"}}, {"n": {"then": "end"}}]}}, {"ok": {"set": {"picked": true}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"picked": true}
+  },
+  {
+    "id": "llm-output-schema",
+    "model": {"responses": [{"label": "yes"}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "output": {"schema": {"document": {"type": "object", "required": ["label"]}}}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"label": "yes"}
+  },
+  {
+    "id": "llm-failure-is-caught",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-failure-keeps-earlier-progress",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"a": {"set": {"n": 1}, "export": {"as": "E"}}}, {"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 1}],
+    "output": {"c": "E", "d": {"n": 1}}
+  },
+  {
+    "id": "llm-catch-type-status",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/communication", "status": 500}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-catch-title-detail",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error", "detail": "controlled fake model failure"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-retry-by-hand",
+    "model": {"responses": ["second"], "failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"again": {"call": "llm:1.0.0@default", "with": {"prompt": "again"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}, {"prompt": "again"}],
+    "output": "second"
+  },
+  {
+    "id": "llm-catch-instance",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"instance": "/do/0/g/try/0/t"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-fault",
+    "model": {"failures": 1},
+    "tasks": [{"a": {"set": {"n": 1}}}, {"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 1}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/1/t"}}
+  },
+  {
+    "id": "llm-fault-nested",
+    "model": {"failures": 1},
+    "tasks": [{"o": {"do": [{"t": {"call": "llm:1.0.0@default"}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/o/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-loop",
+    "model": {"failures": 1},
+    "tasks": [{"l": {"for": {"in": "${ [1,2] }"}, "do": [{"t": {"call": "llm:1.0.0@default"}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/l/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-catch-mismatch",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-fault-argument-expression",
+    "model": {"responses": ["no"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .q | tonumber }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [],
+    "error": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-output-schema",
+    "model": {"responses": ["text"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "output": {"schema": {"document": {"type": "object"}}}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "workflow_semantic_error", "message": "task output schema validation failed at root", "details": {"path": "root", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-second-call",
+    "model": {"responses": ["first"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "one"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .missing.x | error(\"no\") }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "one"}],
+    "error": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/1/b"}}
+  },
+  {
+    "id": "llm-unresolved-timeout-is-not-caught",
+    "model": {"unresolved": "timeout"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model outcome remains unresolved", "details": {"reason": "timeout", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-unresolved-transport-failure-is-not-caught",
+    "model": {"unresolved": "transport_failure"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model outcome remains unresolved", "details": {"reason": "transport_failure", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-unresolved-invalid-response-is-not-caught",
+    "model": {"unresolved": "invalid_response"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  }
+]

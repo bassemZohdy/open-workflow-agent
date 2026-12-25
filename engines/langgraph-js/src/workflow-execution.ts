@@ -2,6 +2,9 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 
 import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
 import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Json, type Variables } from "./expressions.js";
+import {
+  completeModel, DEFAULT_MODEL_TIMEOUT_MS, MAX_MODEL_TIMEOUT_MS, ModelCallError, ModelOutcomeUnknown, type WorkflowModel,
+} from "./model-call.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
@@ -27,6 +30,8 @@ type Task = Readonly<{
   loop?: Readonly<{ each: string; at: string; source: Json; guard?: Json; children: readonly Task[] }>;
   fallback?: SwitchCase;
   problem?: Readonly<Record<string, Json>>;
+  /** Arguments of a language-model call; without `payload` the task input is the prompt. */
+  completion?: Readonly<{ payload?: Json }>;
   children?: readonly Task[];
   attempt?: readonly Task[];
   branches?: readonly (readonly Task[])[];
@@ -51,7 +56,7 @@ const State = Annotation.Root({
 
 export class WorkflowExecutionError extends Error {
   constructor(
-    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error",
+    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error",
     message: string,
     readonly reference: string,
     readonly problem?: Readonly<Record<string, Json>>,
@@ -73,6 +78,12 @@ export class WorkflowExecutionError extends Error {
     };
   }
 }
+
+/** An action may have happened without a known result, so `catch` never handles this. */
+class UnresolvedActionError extends WorkflowExecutionError {}
+
+/** What one workflow run shares across its scopes. */
+type Run = { steps: number; readonly model?: WorkflowModel; readonly modelTimeoutMs: number };
 
 function reject(reference: string): never {
   throw new WorkflowExecutionError(
@@ -167,6 +178,7 @@ function admitSlotExpressions(value: Json, reference: string, names: readonly st
   }
 }
 
+const COMMUNICATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/communication";
 const VALIDATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/validation";
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
 
@@ -184,6 +196,24 @@ function evaluateSlot(task: Pick<Task, "reference">, data: Json, value: Json, va
       error.reason === undefined ? {} : { reason: error.reason },
       { type: EXPRESSION_ERROR_TYPE, status: 400, title: "expression_error", detail: error.message },
     );
+  }
+}
+
+const MODEL_CALL = "llm:1.0.0@default";
+
+async function callModel(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
+  const payload = task.completion!.payload;
+  const prompt = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(task, data, payload, variables) : payload;
+  try {
+    return await completeModel(run.model!, prompt, run.modelTimeoutMs, (value) => bounded(value, task.reference));
+  } catch (error) {
+    if (error instanceof ModelOutcomeUnknown) {
+      throw new UnresolvedActionError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
+    }
+    if (!(error instanceof ModelCallError)) throw error;
+    throw new WorkflowExecutionError("model_error", error.message, task.reference, {}, {
+      type: COMMUNICATION_ERROR_TYPE, status: 500, title: "model_error", detail: error.message,
+    });
   }
 }
 
@@ -294,7 +324,7 @@ function compileDataFlow(body: Record<string, unknown>, reference: string, outer
 const ROOT_SCOPE: Scope = { bindings: [], branch: false };
 
 function compileScope(
-  value: unknown, reference: string, budget: { tasks: number }, depth = 0, offset = 0, scope: Scope = ROOT_SCOPE,
+  value: unknown, reference: string, budget: { tasks: number; readonly modelCalls: boolean }, depth = 0, offset = 0, scope: Scope = ROOT_SCOPE,
 ): readonly Task[] {
   if (!Array.isArray(value) || value.length === 0 || depth > MAX_SCOPE_DEPTH) reject(reference);
   const entries: { name: string; body: Record<string, unknown>; reference: string; key: string }[] = [];
@@ -314,12 +344,13 @@ function compileScope(
   }
   return freeze(entries.map((entry, index): Task => {
     const { name, body, reference: taskReference, key } = entry;
-    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata", "if", "input", "output", "export"].includes(field))) reject(taskReference);
+    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "for", "while", "then", "metadata", "if", "input", "output", "export"].includes(field))) reject(taskReference);
     const isLoop = Object.hasOwn(body, "for");
-    const kinds = ["set", "do", "raise", "try", "fork", "switch"].filter((kind) => Object.hasOwn(body, kind));
+    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call"].filter((kind) => Object.hasOwn(body, kind));
     // A loop is `for` with its `do` body; `while` is only meaningful on a loop.
     if (isLoop ? kinds.length !== 1 || kinds[0] !== "do" : kinds.length !== 1) reject(taskReference);
     if (Object.hasOwn(body, "while") && !isLoop) reject(taskReference);
+    if (Object.hasOwn(body, "with") && !Object.hasOwn(body, "call")) reject(taskReference);
     if (Object.hasOwn(body, "catch") !== Object.hasOwn(body, "try")) reject(taskReference);
     const resolve = (transition: unknown, at: string, withTarget = false): { next: string; ends: boolean } => {
       if (typeof transition !== "string") reject(at);
@@ -340,7 +371,7 @@ function compileScope(
     const visible = [...outer, "input"];
     const flow = compileDataFlow(body, taskReference, outer);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop" | "completion">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -370,6 +401,14 @@ function compileScope(
       operation = { value, dynamic };
     }
     else if (Object.hasOwn(body, "do")) operation = { children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, 0, scope) };
+    else if (Object.hasOwn(body, "call")) {
+      // Only the direct model call, and only when the host supplied a model to run it.
+      if (body.call !== MODEL_CALL || !budget.modelCalls) reject(taskReference);
+      const at = `${taskReference}/with`;
+      const payload = body.with === undefined ? undefined : bounded(body.with, at);
+      if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(payload, at, visible);
+      operation = { completion: payload === undefined ? {} : { payload } };
+    }
     else if (Object.hasOwn(body, "switch")) {
       const at = `${taskReference}/switch`;
       if (!Array.isArray(body.switch) || body.switch.length === 0) reject(at);
@@ -443,7 +482,7 @@ type Outcome = { data: Json; context: Json; ended: boolean };
  * own `$input` and `$output`, so neither is visible to nested tasks.
  */
 async function runScope(
-  tasks: readonly Task[], input: Json, inherited: Json, budget: { steps: number }, bindings: Variables = {},
+  tasks: readonly Task[], input: Json, inherited: Json, budget: Run, bindings: Variables = {},
   progress?: Progress,
 ): Promise<Outcome> {
   const builder = new StateGraph<typeof State.spec, typeof State.State, typeof State.Update, string>(State);
@@ -481,7 +520,7 @@ async function runScope(
           result = await runScope(task.attempt, data, state.context, budget, bindings, reached);
         } catch (error) {
           const handler = task.handler!;
-          if (!(error instanceof WorkflowExecutionError) || (error.problem === undefined && error.catchView === undefined) || !catchMatches(handler.filter, error)) throw error;
+          if (!(error instanceof WorkflowExecutionError) || error instanceof UnresolvedActionError || (error.problem === undefined && error.catchView === undefined) || !catchMatches(handler.filter, error)) throw error;
           // The handler continues from the last task that completed directly in `try`.
           result = await runScope(handler.children, reached.data, reached.context, budget, bindings);
           if (handler.next !== undefined) {
@@ -521,6 +560,8 @@ async function runScope(
         result = { data: settled.map((outcome) => (outcome as PromiseFulfilledResult<Outcome>).value.data), context: state.context, ended: false };
       } else if (task.children !== undefined) {
         result = await runScope(task.children, data, state.context, budget, bindings);
+      } else if (task.completion !== undefined) {
+        result = { data: await callModel(task, data, vars, budget), context: state.context, ended: false };
       } else {
         result = { data: task.dynamic ? evaluateSlot(task, data, task.value!, vars) : structuredClone(task.value!), context: state.context, ended: false };
       }
@@ -549,8 +590,9 @@ const DEFAULT_WORKFLOW = {
 export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
-    tasks: ["set", "do", "raise", "try", "fork", "switch", "for"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false, nativeExtensions: [],
+    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
+    expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
+    calls: [MODEL_CALL], callsRequire: "host_model", nativeExtensions: [],
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -559,7 +601,14 @@ export function literalExecutionCapabilities() {
 /** Experimental literal-only execution component; no public plan or durable handle. */
 export async function executeLiteralWorkflow(
   source: string | undefined, input: unknown,
+  /** Without `model`, a workflow that calls one is rejected before it starts. */
+  options: Readonly<{ model?: WorkflowModel; modelTimeoutMs?: number }> = {},
 ): Promise<{ status: "completed"; output: Json }> {
+  const modelTimeoutMs = options.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS;
+  if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs <= 0 || modelTimeoutMs > MAX_MODEL_TIMEOUT_MS) {
+    throw new RangeError("modelTimeoutMs is outside its bound");
+  }
+  const model = options.model;
   await loadExpressions();
   const definition = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW));
   // Admission of the complete definition precedes graph construction and execution.
@@ -572,13 +621,13 @@ export async function executeLiteralWorkflow(
   const as = compileDataSlot(definition, "output", "as", "", ["context"]);
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
-  const tasks = compileScope(definition.do, "/do", { tasks: 0 });
+  const tasks = compileScope(definition.do, "/do", { tasks: 0, modelCalls: model !== undefined });
   const selectedInput = bounded(input, "/input");
   try {
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
     enforceSchema(inputSchema, selectedInput, "workflow input", "");
     const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
-    const result = await runScope(tasks, start, start, { steps: 0 });
+    const result = await runScope(tasks, start, start, { steps: 0, modelTimeoutMs, ...(model === undefined ? {} : { model }) });
     const output = as === undefined ? structuredClone(result.data)
       : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
     enforceSchema(outputSchema, output, "workflow output", "");

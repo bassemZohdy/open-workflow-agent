@@ -15,7 +15,7 @@ the first admission layer; schema-valid input alone does not imply that a featur
 is executable. This package does not provide the OWA Portable Profile, public
 invocation identity or a production-qualified engine adapter.
 
-`executeLiteralWorkflow(source, input)` is an experimental execution component.
+`executeLiteralWorkflow(source, input, options)` is an experimental execution component.
 It validates the complete official definition, derives a typed immutable private
 program, and builds actual LangGraph nodes for literal `set`, inline `raise`, nested `do` and
 `try`/`catch` (literal error filters only), non-competing `fork` tasks and jq 1.8.2
@@ -23,14 +23,15 @@ program, and builds actual LangGraph nodes for literal `set`, inline `raise`, ne
 Tasks support `if`, `input.from`, `output.as` and `export.as`, with `$context`, `$input`
 and `$output` available where core provides them. The workflow itself supports
 `input.from` and `output.as`. Each `input`, `output` and `export` also accepts an inline
-JSON Schema 2020-12 document.
+JSON Schema 2020-12 document. `call: llm:1.0.0@default` runs when the host passes
+`options.model`; see [language-model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
-which explicitly rejects because catalog calls are outside this component.
+which explicitly rejects because the agent call is outside this component.
 
 The profile rejects expressions outside those slots, the other workflow-state variables
 (`$workflow`, `$runtime`, `$task`, `$event` and similar), external data schemas, schema keywords listed in the
-[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, calls, other task types,
+[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
 native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
@@ -53,8 +54,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 246 tests; each actual Python SDK passes all
-198 shared success/fault cases. This finite comparison does not establish full
+The current package suite passes 287 tests; each actual Python SDK passes all
+198 shared success/fault cases and 35 shared model-call cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

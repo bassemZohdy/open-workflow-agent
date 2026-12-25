@@ -374,9 +374,10 @@ treated as a deferred task or as additional feature completion.
   `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
   graphs. One hundred ninety-eight shared success/fault fixtures match across
   ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
-  Node package has 246 tests. This remains a component, not a complete engine adapter.
+  `llm` call runs with a host-supplied model and matches 35 more shared cases locally;
+  the Node package has 287 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
-  remaining runtime variables, calls and full runtime behavior
+  remaining runtime variables, agent, tool and protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and

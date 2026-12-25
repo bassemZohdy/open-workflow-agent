@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is running. LiteLLM requests use provider streaming only for these workflows.
 - The experimental JavaScript engine component runs task `if`, `input.from`,
   `output.as` and `export.as`, workflow-level `input.from` and `output.as`, and inline
-  JSON Schema 2020-12 data schemas, matching both Python engines on shared fixtures.
+  JSON Schema 2020-12 data schemas, matching both Python engines on shared fixtures. It also runs the
+  `llm:1.0.0@default` call with a model supplied by the host.
 
 ### Security
 

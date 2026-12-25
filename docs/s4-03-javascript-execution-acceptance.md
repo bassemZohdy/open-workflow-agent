@@ -334,3 +334,33 @@ Local evidence: Node 246/246 passes; the shared-fixture contract passes on ADK a
 LangGraph. At `601381b` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355) passes all 23 jobs, including the
 Node suite in its isolated image and the 198-case comparison. The 120000-pair
 comparison is local only. No proposed-test or schema-constraint row is promoted; S4-03 remains open.
+
+## Language-model calls
+
+`call: llm:1.0.0@default` sends the evaluated `with` value to a model, or the task input
+when `with` is absent. The answer is the task's result. The host passes the model as
+`options.model`; this package has no provider client and reads no credentials. Without a
+model, a workflow that contains the call is rejected before it starts.
+
+The 35 cases in `tests/fixtures/javascript-llm-call.json` run identically on Node, ADK and
+LangGraph, all with scripted models. Each case checks the prompts the model received as
+well as the result. They are separate from the 198 literal cases, whose capture still
+rejects every call, so the hosted exact-source comparison does not cover them.
+
+- A `ModelCallError` is a catchable `model_error` (type `communication`, status 500).
+- A timeout, any other model exception, or a response that is not bounded JSON is a
+  `workflow_execution_error` with `reason` `timeout`, `transport_failure` or
+  `invalid_response`. `catch` does not handle it, because the model may already have
+  acted. This matches core with `model.bounds` configured. Core without bounds has no such limit.
+- The time limit is 30 seconds by default and at most 120 seconds, and it aborts the
+  model's `signal`. Prompts and responses are copied, and responses are limited to 1 MiB.
+  Integers outside JavaScript's safe range are an unusable response.
+- Known difference: a rejected call uses this package's own message; its code and
+  reference are the same as core's.
+
+Not included: `agent:1.0.0@default` (and so the default workflow), tools, streaming, real
+providers, retries, reusable and external catalog functions, and protocol calls. There is
+no durable record of a call, so a restarted workflow would call the model again.
+
+Local evidence: Node 287/287 passes, and the 35 cases pass on ADK and LangGraph. Hosted
+CI has not run on this slice. S4-03 remains open.
