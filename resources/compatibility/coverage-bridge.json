@@ -10,7 +10,7 @@
     "schema_constraint_inventory": {
       "mapped_count": 741,
       "unmapped_count": 33,
-      "blocker": "The inventory is a structural extraction of the v1.0.3 tag. 741 rows are executed against the packaged schema snapshot with Python's validator only, some after removing the sibling keywords that mask them. The other 33 name a property rather than a keyword, differ from or are absent in the snapshot, reject nothing, or need an evidence decision (`format`, `$id`). The runtime-admission and JavaScript contexts for all rows still need a selector and retained evidence; generic schema-validation coverage is insufficient."
+      "blocker": "The inventory is a structural extraction of the v1.0.3 tag. 741 rows are executed against the packaged schema snapshot with Python's validator, some after removing the sibling keywords that mask them, and the same checks give the same verdicts with the JavaScript engine's validator. The other 33 name a property rather than a keyword, differ from or are absent in the snapshot, reject nothing, or need an evidence decision (`format`, `$id`). The runtime-admission context for all rows still needs a selector and retained evidence in both languages; generic schema-validation coverage is insufficient."
     }
   },
   "status_definitions": {
