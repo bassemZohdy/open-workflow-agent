@@ -503,3 +503,7 @@ run's data and context, and a tool's graph started from an empty thread on every
 The component uses the SDK's own context API from `@langchain/core` 1.2.18. LangGraph
 already requires that package, so the manifest now names it and the set of installed
 packages does not change.
+
+At `6d709df` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51724855707)
+passes all 23 jobs, with 373 Node tests. The changes to a failing fork and the native
+events came later.
