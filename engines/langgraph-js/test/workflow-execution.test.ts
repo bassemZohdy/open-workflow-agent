@@ -263,7 +263,7 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
     // Codes, messages and references are the ones core's compile_workflow raises.
     for (const document of [
       { type: "objekt" }, { type: [] }, { properties: { a: { minimum: "1" } } }, { anyOf: [] }, { required: ["a", "a"] },
-      { minLength: -1 }, { multipleOf: 0 }, { items: [{}] }, { title: 1 }, { pattern: "a", type: "objekt" },
+      { minLength: -1 }, { multipleOf: 0 }, { items: [{}] }, { title: 1 }, { pattern: "a++", type: "objekt" },
     ]) {
       await assert.rejects(run(document), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -287,8 +287,8 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
     for (const [document, path] of [
       [{ $ref: "https://example.test/x" }, "/$ref"],
       [{ $schema: "http://json-schema.org/draft-07/schema#" }, "/$schema"],
-      [{ properties: { a: { pattern: "^a" } } }, "/properties/a/pattern"],
-      [{ patternProperties: { a: true } }, "/patternProperties"], [{ propertyNames: true }, "/propertyNames"],
+      [{ properties: { a: { pattern: "^(?=a)" } } }, "/properties/a/pattern"],
+      [{ patternProperties: { "(?=/)": true } }, "/patternProperties/(?=~1)"], [{ propertyNames: { pattern: "a", minLength: 1 } }, "/propertyNames"],
       [{ unevaluatedProperties: false }, "/unevaluatedProperties"], [{ $id: "https://example.test/x" }, "/$id"],
       [{ $dynamicRef: "#" }, "/$dynamicRef"], [{ "x-vendor": 1 }, "/x-vendor"],
       // These never finish: each reference looks at the same value again.

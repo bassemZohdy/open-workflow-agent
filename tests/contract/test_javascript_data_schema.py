@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from open_workflow_agent.catalog import FunctionCatalog
 from open_workflow_agent.errors import WorkflowSemanticError
 from open_workflow_agent.workflow import WorkflowExecutor, compile_workflow
@@ -20,7 +21,13 @@ def test_shared_data_schema_cases_record_the_violation_core_reports():
     for index, case in enumerate(CASES):
         specification = {"schema": {"document": case["schema"]}}
         task = {"set": {"n": 1}, "output": specification}
-        plan = compile_workflow({"document": DOCUMENT, "do": [{"t": task}]})
+        definition = {"document": DOCUMENT, "do": [{"t": task}]}
+        if "refused" in case:
+            with pytest.raises(WorkflowSemanticError) as refused:
+                compile_workflow(definition)
+            assert refused.value.message == case["refused"], f"case {index}"
+            continue
+        plan = compile_workflow(definition)
         # Core validates against the plan's canonical, key-sorted source.
         canonical = plan.source["do"][0]["t"]["output"]
         violation = None

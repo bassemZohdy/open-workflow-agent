@@ -414,9 +414,27 @@ does not report the same violation. It was compared with core on 120000 generate
 schema and value pairs with no difference; 206 of them are committed in
 `tests/fixtures/javascript-data-schema.json` and checked against both core and Node.
 
+Later additions, with 139 more shared cases locally: `pattern`, `patternProperties` and
+`propertyNames`.
+
+- Patterns are read as core reads them, with Python's syntax and meaning. `$` also matches before a
+  final line break, for example, and `\d`, `\w` and `\s` cover all of Unicode. A pattern that is
+  invalid for Python is refused before the run.
+- Rejected before execution, although core accepts them: look-around, back-references, octal
+  escapes, flags, named groups, possessive repetition, `\B`, `\N`, groups nested more than 50
+  deep and patterns that need more than 5000 steps when their repetitions are written out.
+- The time of a match grows with the length of the pattern times that of the text, for every pattern.
+  The patterns of one validation share 10 million steps; more is the evaluation limit below.
+- `propertyNames` holds one keyword, of `anyOf`, `const`, `enum`, `maxLength`, `minLength`,
+  `not`, `oneOf` and `pattern`, or is a boolean. With more, the reported violation would depend on
+  the order of the data.
+- Characters that were added to Unicode after the version of the Python in use can differ in `\d`
+  and `\w`. All others were compared one by one.
+- A local comparison with Python found no difference for 300000 generated patterns, of which
+  130000 were matched with eight texts each, and for 20300 pairs of a schema and a value.
+
 Rejected before execution: external resources and references, other dialects, unknown
-keywords, `pattern`, `patternProperties` and `propertyNames` (results can differ between
-the runtimes), `unevaluatedItems`, `unevaluatedProperties`, `contentSchema`, `$id`,
+keywords, `unevaluatedItems`, `unevaluatedProperties`, `contentSchema`, `$id`,
 `$anchor`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
 they revisit the same value. Core accepts most of these. One validation is limited to
 100000 evaluations; exceeding that is a `workflow_execution_error` that `catch` does not

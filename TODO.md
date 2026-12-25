@@ -385,9 +385,9 @@ treated as a deferred task or as additional feature completion.
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases locally;
   a workflow can declare custom stream events of its own, with 25 shared runs locally;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 92 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2511 tests. This remains a component, not
+  Python on 92 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2514 tests. This remains a component, not
   a complete engine adapter.
-  Public identity, durable services, external and regular-expression schemas, built-in agent tools, other protocol calls, and full runtime behavior
+  Public identity, durable services, external schemas, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
