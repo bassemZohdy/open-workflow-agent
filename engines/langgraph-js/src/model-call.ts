@@ -37,6 +37,32 @@ function wellFormed(value: Json): boolean {
     : Object.entries(value).every(([key, item]) => wellFormed(key) && wellFormed(item));
 }
 
+/** Core's default agent instruction. */
+export const DEFAULT_AGENT_INSTRUCTION = "You are a helpful assistant.";
+export const MAX_AGENT_INSTRUCTION_BYTES = 65_536;
+const MAX_TOOL_NAME_BYTES = 128;
+
+const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The host's instruction and tool list replace any the workflow supplies. No tools exist here yet. */
+export function agentPrompt(payload: Json, instruction: string): Json {
+  return { ...(isObject(payload) ? payload : { input: payload }), instruction, tools: [] };
+}
+
+/** Name of the first tool the agent's answer asks for, or `undefined` when the answer is final. */
+export function requestedTool(answer: Json): string | undefined {
+  if (!isObject(answer)) return undefined;
+  const request = isObject(answer.tool_call) ? answer.tool_call
+    : Array.isArray(answer.tool_calls) ? answer.tool_calls.find(isObject) : undefined;
+  if (request === undefined) return undefined;
+  const name = request.name;
+  if (typeof name !== "string" || name === "" || Buffer.byteLength(name, "utf8") > MAX_TOOL_NAME_BYTES) {
+    throw new ModelOutcomeUnknown("invalid_response");
+  }
+  return name;
+}
+
 /** `admit` checks and copies the untrusted response; it throws when the response is not bounded JSON. */
 export async function completeModel(
   model: WorkflowModel, prompt: Json, timeoutMs: number, admit: (value: unknown) => Json,

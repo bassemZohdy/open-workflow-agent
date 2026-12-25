@@ -3,7 +3,8 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
 import { admitExpressions, evaluateExpression, ExpressionFailure, hasExpression, loadExpressions, type Json, type Variables } from "./expressions.js";
 import {
-  completeModel, DEFAULT_MODEL_TIMEOUT_MS, MAX_MODEL_TIMEOUT_MS, ModelCallError, ModelOutcomeUnknown, type WorkflowModel,
+  agentPrompt, completeModel, DEFAULT_AGENT_INSTRUCTION, DEFAULT_MODEL_TIMEOUT_MS, MAX_AGENT_INSTRUCTION_BYTES,
+  MAX_MODEL_TIMEOUT_MS, ModelCallError, ModelOutcomeUnknown, requestedTool, type WorkflowModel,
 } from "./model-call.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
@@ -30,8 +31,8 @@ type Task = Readonly<{
   loop?: Readonly<{ each: string; at: string; source: Json; guard?: Json; children: readonly Task[] }>;
   fallback?: SwitchCase;
   problem?: Readonly<Record<string, Json>>;
-  /** Arguments of a language-model call; without `payload` the task input is the prompt. */
-  completion?: Readonly<{ payload?: Json }>;
+  /** A direct model call or an agent call; without `payload` the task input is used. */
+  completion?: Readonly<{ agent: boolean; payload?: Json }>;
   children?: readonly Task[];
   attempt?: readonly Task[];
   branches?: readonly (readonly Task[])[];
@@ -56,7 +57,7 @@ const State = Annotation.Root({
 
 export class WorkflowExecutionError extends Error {
   constructor(
-    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error",
+    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error",
     message: string,
     readonly reference: string,
     readonly problem?: Readonly<Record<string, Json>>,
@@ -83,7 +84,7 @@ export class WorkflowExecutionError extends Error {
 class UnresolvedActionError extends WorkflowExecutionError {}
 
 /** What one workflow run shares across its scopes. */
-type Run = { steps: number; readonly model?: WorkflowModel; readonly modelTimeoutMs: number };
+type Run = { steps: number; readonly model?: WorkflowModel; readonly modelTimeoutMs: number; readonly agentInstruction: string };
 
 function reject(reference: string): never {
   throw new WorkflowExecutionError(
@@ -200,12 +201,18 @@ function evaluateSlot(task: Pick<Task, "reference">, data: Json, value: Json, va
 }
 
 const MODEL_CALL = "llm:1.0.0@default";
+const AGENT_CALL = "agent:1.0.0@default";
 
 async function callModel(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
-  const payload = task.completion!.payload;
-  const prompt = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(task, data, payload, variables) : payload;
+  const { agent, payload } = task.completion!;
+  const value = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(task, data, payload, variables) : payload;
+  let tool: string | undefined;
   try {
-    return await completeModel(run.model!, prompt, run.modelTimeoutMs, (value) => bounded(value, task.reference));
+    const prompt = agent ? agentPrompt(value, run.agentInstruction) : value;
+    const answer = await completeModel(run.model!, prompt, run.modelTimeoutMs, (response) => bounded(response, task.reference));
+    // A direct model call returns a tool request as data; only an agent would act on it.
+    tool = agent ? requestedTool(answer) : undefined;
+    if (tool === undefined) return answer;
   } catch (error) {
     if (error instanceof ModelOutcomeUnknown) {
       throw new UnresolvedActionError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
@@ -215,6 +222,10 @@ async function callModel(task: Task, data: Json, variables: Variables, run: Run)
       type: COMMUNICATION_ERROR_TYPE, status: 500, title: "model_error", detail: error.message,
     });
   }
+  const message = `agent tool is not approved for managed function context: ${tool}`;
+  throw new WorkflowExecutionError("tool_error", message, task.reference, {}, {
+    type: COMMUNICATION_ERROR_TYPE, status: 500, title: "tool_error", detail: message,
+  });
 }
 
 /** jq truthiness: only `null` and `false` are false, so a literal string is true. */
@@ -402,12 +413,12 @@ function compileScope(
     }
     else if (Object.hasOwn(body, "do")) operation = { children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, 0, scope) };
     else if (Object.hasOwn(body, "call")) {
-      // Only the direct model call, and only when the host supplied a model to run it.
-      if (body.call !== MODEL_CALL || !budget.modelCalls) reject(taskReference);
+      // Only the two built-in model calls, and only when the host supplied a model to run them.
+      if ((body.call !== MODEL_CALL && body.call !== AGENT_CALL) || !budget.modelCalls) reject(taskReference);
       const at = `${taskReference}/with`;
       const payload = body.with === undefined ? undefined : bounded(body.with, at);
       if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(payload, at, visible);
-      operation = { completion: payload === undefined ? {} : { payload } };
+      operation = { completion: { agent: body.call === AGENT_CALL, ...(payload === undefined ? {} : { payload }) } };
     }
     else if (Object.hasOwn(body, "switch")) {
       const at = `${taskReference}/switch`;
@@ -584,7 +595,7 @@ async function runScope(
 
 const DEFAULT_WORKFLOW = {
   document: { dsl: "1.0.3", namespace: "open-workflow-agent", name: "default-agent", version: "1.0.0" },
-  do: [{ respond: { call: "agent:1.0.0@default" } }],
+  do: [{ respond: { call: AGENT_CALL } }],
 };
 
 export function literalExecutionCapabilities() {
@@ -592,7 +603,7 @@ export function literalExecutionCapabilities() {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    calls: [MODEL_CALL], callsRequire: "host_model", nativeExtensions: [],
+    calls: [MODEL_CALL, AGENT_CALL], agentTools: false, callsRequire: "host_model", nativeExtensions: [],
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -602,11 +613,15 @@ export function literalExecutionCapabilities() {
 export async function executeLiteralWorkflow(
   source: string | undefined, input: unknown,
   /** Without `model`, a workflow that calls one is rejected before it starts. */
-  options: Readonly<{ model?: WorkflowModel; modelTimeoutMs?: number }> = {},
+  options: Readonly<{ model?: WorkflowModel; modelTimeoutMs?: number; agentInstruction?: string }> = {},
 ): Promise<{ status: "completed"; output: Json }> {
   const modelTimeoutMs = options.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS;
   if (!Number.isInteger(modelTimeoutMs) || modelTimeoutMs <= 0 || modelTimeoutMs > MAX_MODEL_TIMEOUT_MS) {
     throw new RangeError("modelTimeoutMs is outside its bound");
+  }
+  const agentInstruction = options.agentInstruction ?? DEFAULT_AGENT_INSTRUCTION;
+  if (typeof agentInstruction !== "string" || Buffer.byteLength(agentInstruction, "utf8") > MAX_AGENT_INSTRUCTION_BYTES) {
+    throw new RangeError("agentInstruction is outside its bound");
   }
   const model = options.model;
   await loadExpressions();
@@ -627,7 +642,7 @@ export async function executeLiteralWorkflow(
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
     enforceSchema(inputSchema, selectedInput, "workflow input", "");
     const start = from === undefined ? selectedInput : evaluateSlot({ reference: "" }, selectedInput, from, {});
-    const result = await runScope(tasks, start, start, { steps: 0, modelTimeoutMs, ...(model === undefined ? {} : { model }) });
+    const result = await runScope(tasks, start, start, { steps: 0, modelTimeoutMs, agentInstruction, ...(model === undefined ? {} : { model }) });
     const output = as === undefined ? structuredClone(result.data)
       : evaluateSlot({ reference: "" }, result.data, as, { context: result.context });
     enforceSchema(outputSchema, output, "workflow output", "");

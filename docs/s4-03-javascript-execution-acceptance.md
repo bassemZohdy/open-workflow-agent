@@ -342,7 +342,7 @@ when `with` is absent. The answer is the task's result. The host passes the mode
 `options.model`; this package has no provider client and reads no credentials. Without a
 model, a workflow that contains the call is rejected before it starts.
 
-The 35 cases in `tests/fixtures/javascript-llm-call.json` run identically on Node, ADK and
+The 35 `llm` cases in `tests/fixtures/javascript-model-call.json` run identically on Node, ADK and
 LangGraph, all with scripted models. Each case checks the prompts the model received as
 well as the result. They are separate from the 198 literal cases, whose capture still
 rejects every call, so the hosted exact-source comparison does not cover them.
@@ -358,9 +358,31 @@ rejects every call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: `agent:1.0.0@default` (and so the default workflow), tools, streaming, real
+Not included: tools, streaming, real
 providers, retries, reusable and external catalog functions, and protocol calls. There is
 no durable record of a call, so a restarted workflow would call the model again.
 
 At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479) passes all 23 jobs: Node 287/287, directly and in its
 isolated image, and the 35 cases in the ADK, LangGraph and root suites. S4-03 remains open.
+
+## Agent call without tools
+
+`call: agent:1.0.0@default` runs with the same host model, limits and failure rules, so the
+generated default workflow runs too. Twenty-seven more shared cases (62 in total) match on
+Node, ADK and LangGraph with scripted models.
+
+- The prompt is the evaluated `with` object, or the task input. A value that is not an
+  object is wrapped as `{"input": value}`.
+- The host's instruction and tool list replace any `instruction` or `tools` the workflow
+  supplies. The instruction is `options.agentInstruction`, at most 64 KiB, with core's
+  default text.
+- An answer that asks for a tool is a catchable `tool_error` and nothing runs. A tool name
+  that is missing, empty, not text or over 128 bytes is an unusable response, as in core
+  with `model.bounds` configured.
+- Known difference: this component has no agent tools, so the prompt's `tools` list is
+  empty. Core always offers at least `search_knowledge`. The shared cases run core with
+  its agent tools switched off, so they do not show equal prompts for a default deployment.
+- Not included: tools and tool-call rounds, agent roles, knowledge, memory and sessions.
+
+Local evidence: Node 316/316 passes, and the 62 cases pass on ADK and LangGraph. Hosted CI
+has not run on this slice. S4-03 remains open.

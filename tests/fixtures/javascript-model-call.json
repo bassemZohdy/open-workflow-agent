@@ -278,5 +278,222 @@
     "input": {"q": "hi"},
     "prompts": [{"q": "hi"}],
     "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-arguments",
+    "instruction": "Be brief.",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "${ .q }", "extra": 1}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"extra": 1, "input": "hi", "instruction": "Be brief.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-task-input-object",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-text-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": "plain",
+    "prompts": [{"input": "plain", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-null-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": null,
+    "prompts": [{"input": null, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-list-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": [1, "a"],
+    "prompts": [{"input": [1, "a"], "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-number-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": 3,
+    "prompts": [{"input": 3, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-boolean-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": false,
+    "prompts": [{"input": false, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-configured-instruction-and-tools-win",
+    "instruction": "deployment",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "x", "instruction": "mine", "tools": ["shell"], "messages": [1], "tool_results": [2]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"input": "x", "instruction": "deployment", "messages": [1], "tool_results": [2], "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-object-response",
+    "model": {"responses": [{"text": "a", "n": 0.5}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"text": "a", "n": 0.5}
+  },
+  {
+    "id": "agent-empty-text-response",
+    "model": {"responses": [""]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": ""
+  },
+  {
+    "id": "agent-list-response",
+    "model": {"responses": [[{"tool_call": {"name": "x"}}]]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": [{"tool_call": {"name": "x"}}]
+  },
+  {
+    "id": "agent-not-tool-requests-are-data",
+    "model": {"responses": [{"tool_call": "x"}, {"tool_calls": []}, {"tool_calls": {"a": 1}}, {"tool_call": null, "tool_calls": ["x", 1]}]},
+    "tasks": [{"a": {"call": "agent:1.0.0@default"}}, {"b": {"call": "agent:1.0.0@default"}}, {"c": {"call": "agent:1.0.0@default"}}, {"d": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}, {"tool_call": "x", "instruction": "You are a helpful assistant.", "tools": []}, {"tool_calls": [], "instruction": "You are a helpful assistant.", "tools": []}, {"tool_calls": {"a": 1}, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"tool_call": null, "tool_calls": ["x", 1]}
+  },
+  {
+    "id": "agent-llm-then-agent",
+    "instruction": "i",
+    "model": {"responses": ["one", "two"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default"}}, {"b": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}, {"input": "one", "instruction": "i", "tools": []}],
+    "output": "two"
+  },
+  {
+    "id": "agent-loop",
+    "model": {"responses": ["1", "2"]},
+    "tasks": [{"l": {"for": {"in": "${ [\"a\",\"b\"] }"}, "do": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "${ $item }"}}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"input": "a", "instruction": "You are a helpful assistant.", "tools": []}, {"input": "b", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "2"
+  },
+  {
+    "id": "agent-default-workflow",
+    "instruction": "i",
+    "model": {"responses": ["hello"]},
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "i", "tools": []}],
+    "output": "hello"
+  },
+  {
+    "id": "agent-default-workflow-text",
+    "model": {"responses": ["hello"]},
+    "input": "question",
+    "prompts": [{"input": "question", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "hello"
+  },
+  {
+    "id": "agent-default-fault",
+    "model": {"failures": 1},
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/respond"}}
+  },
+  {
+    "id": "agent-tool-request-fault",
+    "model": {"responses": [{"tool_call": {"name": "shell", "arguments": {"a": 1}}}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: shell", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-list-fault",
+    "model": {"responses": [{"text": "x", "tool_calls": ["skip", {"name": "one"}, {"name": "two"}]}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: one", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-single-wins",
+    "model": {"responses": [{"tool_calls": [{"name": "two"}], "tool_call": {"name": "one"}}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: one", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-request-caught",
+    "model": {"responses": [{"tool_call": {"name": "shell", "arguments": {"a": 1}}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/communication", "status": 500, "title": "tool_error"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "agent-failure-caught",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "agent-failure-fault",
+    "model": {"failures": 1},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-missing-is-unresolved",
+    "model": {"bounded": true, "responses": [{"tool_call": {}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-empty-is-unresolved",
+    "model": {"bounded": true, "responses": [{"tool_call": {"name": ""}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-not-text-is-unresolved",
+    "model": {"bounded": true, "responses": [{"tool_call": {"name": 3}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-too-long-is-unresolved",
+    "model": {"bounded": true, "responses": [{"tool_call": {"name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
   }
 ]

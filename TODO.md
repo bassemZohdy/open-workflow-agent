@@ -375,9 +375,10 @@ treated as a deferred task or as additional feature completion.
   graphs. One hundred ninety-eight shared success/fault fixtures match across
   ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
   `llm` call runs with a host-supplied model and matches 35 more shared cases, hosted at `157f2b2`;
-  the Node package has 287 tests. This remains a component, not a complete engine adapter.
+  the `agent` call without tools, and so the default workflow, adds 27 with local evidence;
+  the Node package has 316 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
-  remaining runtime variables, agent, tool and protocol calls, and full runtime behavior
+  remaining runtime variables, agent tools and protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
