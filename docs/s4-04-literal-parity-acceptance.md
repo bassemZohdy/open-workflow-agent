@@ -101,14 +101,16 @@ The CI aggregate test now expects 198 outcomes. The capture still rejects extern
 schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
 passes for this set at `601381b`. No bridge row is promoted.
 
-## Case set grown to 300 (2026-12-25)
+## Case set grown to 319 (2026-12-25)
 
 [Key order and jq's command-line functions](s4-03-javascript-execution-acceptance.md#key-order)
 add 6 cases,
 [runtime variables and `catch` conditions](s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
 add 30,
-[retries](s4-03-javascript-execution-acceptance.md#retries) add 36 and
-[timeouts](s4-03-javascript-execution-acceptance.md#timeouts) add 30, for 234 success and
-66 fault cases. The CI aggregate test now expects 300 outcomes. The capture now accepts
-`timeout`, which can only stop a workflow or task.
+[retries](s4-03-javascript-execution-acceptance.md#retries) add 36,
+[timeouts](s4-03-javascript-execution-acceptance.md#timeouts) add 30 and
+[named definitions](s4-03-javascript-execution-acceptance.md#named-definitions) add 19,
+for 250 success and 69 fault cases. The CI aggregate test now expects 319 outcomes. The
+capture now accepts `timeout`, which can only stop a workflow or task, and errors, retry
+policies and timeouts in `use`.
 This set has only run locally so far. No bridge row is promoted.

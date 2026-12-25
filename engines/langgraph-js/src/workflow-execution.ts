@@ -17,6 +17,7 @@ import {
 import {
   admitNativeExtensions, NativeExtensionError, observeRun, STREAM_PROFILES, type Observer, type RunObservation,
 } from "./native-streams.js";
+import { Reusable, REUSABLE_SECTIONS, UnknownReusableError } from "./reusable.js";
 import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy } from "./retry.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
@@ -362,8 +363,7 @@ function enforceSchema(schema: Json | undefined, value: Json, label: string, ref
 }
 
 function compileRetryPolicy(value: unknown, reference: string): RetryPolicy {
-  // Named policies live in `use`, which this profile does not have.
-  if (!object(value)) throw new WorkflowExecutionError("workflow_semantic_error", "unknown reusable retries reference", reference);
+  if (!object(value)) reject(reference);
   try {
     return compileRetry(value as Record<string, Json>);
   } catch (error) {
@@ -375,8 +375,7 @@ function compileRetryPolicy(value: unknown, reference: string): RetryPolicy {
 /** A time limit in seconds. Core finds a duration it does not accept only when the task starts; here it is rejected before the run. */
 function compileTimeout(value: unknown, reference: string): number | undefined {
   if (value === undefined) return undefined;
-  // Named timeouts live in `use`, which this profile does not have.
-  if (!object(value)) throw new WorkflowExecutionError("workflow_semantic_error", "unknown reusable timeouts reference", reference);
+  if (!object(value)) reject(reference);
   try {
     const limit = seconds(value.after as Json)!;
     if (limit <= Number.MAX_SAFE_INTEGER) return limit;
@@ -384,6 +383,24 @@ function compileTimeout(value: unknown, reference: string): number | undefined {
     if (!(error instanceof RetryPolicyError)) throw error;
   }
   reject(reference);
+}
+
+/** What the workflow defines in `use`, with every name it uses known. Entries that nothing names are not checked, as in core. */
+function admitReusable(definition: Record<string, Json>): Reusable {
+  const use = definition.use;
+  if (object(use)) {
+    for (const [section, entries] of Object.entries(use)) {
+      if (!(REUSABLE_SECTIONS as readonly string[]).includes(section) && Object.keys(entries as object).length > 0) reject(`/use/${pointer(section)}`);
+    }
+  }
+  const reusable = new Reusable(use);
+  try {
+    reusable.check(definition);
+  } catch (error) {
+    if (!(error instanceof UnknownReusableError)) throw error;
+    throw new WorkflowExecutionError("workflow_semantic_error", error.message, error.reference);
+  }
+  return reusable;
 }
 
 /** The variables of a whole run. This component keeps no invocations, so the ID names this run only. */
@@ -428,7 +445,7 @@ const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES, branch: false };
 
 function compileScope(
-  value: unknown, reference: string, budget: { tasks: number; readonly modelCalls: boolean; readonly jq: Jq }, depth = 0, branch?: number, scope: Scope = ROOT_SCOPE,
+  value: unknown, reference: string, budget: { tasks: number; readonly modelCalls: boolean; readonly jq: Jq; readonly reusable: Reusable }, depth = 0, branch?: number, scope: Scope = ROOT_SCOPE,
 ): readonly Task[] {
   if (!Array.isArray(value) || value.length === 0 || depth > MAX_SCOPE_DEPTH) reject(reference);
   const entries: { name: string; body: Record<string, unknown>; reference: string; key: string }[] = [];
@@ -474,7 +491,7 @@ function compileScope(
     const outer = [...scope.bindings, "context", "task"];
     const visible = [...outer, "input"];
     const flow = compileDataFlow(budget.jq, body, taskReference, outer);
-    const timeout = compileTimeout(body.timeout, `${taskReference}/timeout`);
+    const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
     let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop" | "completion">;
     if (isLoop) {
@@ -566,20 +583,23 @@ function compileScope(
           if (hasExpression(value)) admitSlotExpressions(budget.jq, value, `${from}/${field}`, [...visible, as]);
           return [field, value];
         }));
+      const retry = budget.reusable.resolve(handlerBody.retry, "retries", `${at}/retry`);
       const after = handlerBody.then === undefined ? undefined : resolve(handlerBody.then, `${at}/then`);
       operation = {
         attempt: compileScope(body.try, `${taskReference}/try`, budget, depth + 1, undefined, scope),
         handler: {
           filter: compileFilter(handlerBody, at), as,
           ...conditions(handlerBody, at),
-          ...(handlerBody.retry === undefined ? {} : { retry: { ...compileRetryPolicy(handlerBody.retry, `${at}/retry`), ...conditions(handlerBody.retry as Record<string, unknown>, `${at}/retry`) } }),
+          ...(retry === undefined ? {} : { retry: { ...compileRetryPolicy(retry, `${at}/retry`), ...conditions(retry as Record<string, unknown>, `${at}/retry`) } }),
           children: compileScope(handlerBody.do, `${at}/do`, budget, depth + 1, undefined, { ...scope, bindings: [...scope.bindings, as] }),
           ...(after === undefined ? {} : { next: after.next, endsWorkflow: after.ends }),
         },
       };
     } else {
-      if (!object(body.raise) || Object.keys(body.raise).length !== 1 || !object(body.raise.error)) reject(`${taskReference}/raise`);
-      operation = { problem: bounded(body.raise.error, `${taskReference}/raise/error`, true) as Record<string, Json> };
+      const at = `${taskReference}/raise/error`;
+      const problem = object(body.raise) && Object.keys(body.raise).length === 1 ? budget.reusable.resolve(body.raise.error, "errors", at) : undefined;
+      if (!object(problem)) reject(`${taskReference}/raise`);
+      operation = { problem: bounded(problem, at, true) as Record<string, Json> };
     }
     return {
       // Each fork branch is a scope of its own.
@@ -813,7 +833,7 @@ export function literalExecutionCapabilities() {
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    timeouts: ["workflow", "task"], calls: [MODEL_CALL, AGENT_CALL], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: REUSABLE_SECTIONS, calls: [MODEL_CALL, AGENT_CALL], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -856,15 +876,16 @@ export async function executeLiteralWorkflow(
   const jq = await loadExpressions();
   const definition = sortKeys(await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Json) as Record<string, Json>;
   // Admission of the complete definition precedes graph construction and execution.
-  if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout"].includes(field))) reject("/");
+  if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use"].includes(field))) reject("/");
+  const reusable = admitReusable(definition);
   const required = admitExtensions((definition.document as Record<string, unknown>).metadata, report !== undefined);
   jsonValue(definition, "/");
   const from = compileDataSlot(jq, definition, "input", "from", "", RUN_VARIABLES);
   const as = compileDataSlot(jq, definition, "output", "as", "", [...RUN_VARIABLES, "context"]);
-  const timeout = compileTimeout(definition.timeout, "/timeout");
+  const timeout = compileTimeout(reusable.resolve(definition.timeout, "timeouts", "/timeout"), "/timeout");
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
-  const tasks = compileScope(definition.do, "/do", { tasks: 0, modelCalls: host !== undefined, jq });
+  const tasks = compileScope(definition.do, "/do", { tasks: 0, modelCalls: host !== undefined, jq, reusable });
   const selectedInput = sortKeys(bounded(input, "/input"));
   const started = performance.now();
   try {

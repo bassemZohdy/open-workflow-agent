@@ -55,12 +55,6 @@ test("durations that core does not accept are rejected before the run", async ()
   assert.equal(seen.calls, 0);
 });
 
-test("a named timeout is unknown because `use` is not supported", async () => {
-  const unknown = (reference: string) => ({ code: "workflow_semantic_error", message: "unknown reusable timeouts reference", details: { reference } });
-  assert.deepEqual(await failure(run([{ a: { ...set, timeout: "slow" } }])), unknown("/do/0/a/timeout"));
-  assert.deepEqual(await failure(run([{ a: set }], undefined, { timeout: "slow" })), unknown("/timeout"));
-});
-
 test("a call that outlasts any limit around it is stopped and fails the workflow", SOON, async () => {
   const call = { m: { call: LLM } };
   const retry = { retry: { limit: { attempt: { count: 3 } } } };

@@ -93,8 +93,12 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     tasks = [task for scope in plan.scopes for task in scope.tasks]
     if len(tasks) > 256:
         raise ParityError("literal capture task count exceeds its profile")
-    if set(plan.source) - {"document", "do", "input", "output", "timeout"}:
+    if set(plan.source) - {"document", "do", "input", "output", "timeout", "use"}:
         raise ParityError("literal capture contains an unsupported workflow field")
+    # The other sections of `use` hold functions, catalogs, secrets and the like.
+    named = {section for section, entries in plan.source.get("use", {}).items() if entries}
+    if named - {"errors", "retries", "timeouts"}:
+        raise ParityError("literal capture contains unsupported reusable definitions")
     for body in (plan.source, *(task.definition for task in tasks)):
         for section, slot in _DATA_FLOW:
             declaration = body.get(section, {})

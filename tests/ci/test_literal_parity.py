@@ -118,7 +118,7 @@ def reports():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 300 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 319 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]
@@ -260,7 +260,11 @@ def test_capture_admission_accepts_the_sandboxed_control_flow_profile(body):
     "extra",
     [
         {"evaluate": {"mode": "loose"}},
-        {"use": {"timeouts": {"short": {"after": {"seconds": 1}}}}},
+        {"use": {"functions": {"named": {"set": {"n": 1}}}}},
+        {
+            "use": {"errors": {"e": {"type": "about:blank", "status": 400, "title": "${ .a }"}}},
+            "do": [{"a": {"raise": {"error": "e"}}}],
+        },
     ],
 )
 def test_capture_admission_rejects_workflow_fields_outside_the_literal_profile(extra):

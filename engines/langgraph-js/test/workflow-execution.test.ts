@@ -66,7 +66,7 @@ test("raise admission rejects references and expressions before native construct
   const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
   Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
   try {
-    for (const raised of [{ error: "declaredError" }, { error: { status: 400, type: "https://errors.test/", detail: "${ .secret }" } }]) {
+    for (const raised of [{ error: { status: 400, type: "https://errors.test/", detail: "${ .secret }" } }]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ fail: { raise: raised } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");

@@ -68,7 +68,7 @@ Nested scopes propagate the same public error. The immutable private program
 and error projections contain no SDK object; a caller can mutate its returned
 projection without changing the original admitted error. Definition-wide
 admission still precedes native construction, including unreachable later tasks.
-Named error references and any expressions remain unsupported.
+Expressions remain unsupported. Errors can now also be [named](#named-definitions).
 
 Four exact fault fixtures now join the nine success fixtures. Windows Node
 passes all 48 package tests; each independent actual Python SDK passes all
@@ -101,7 +101,8 @@ is not matched), an empty `catch`, `catch.then` together with a task-level `then
 expressions. The official schema separately rejects a `try` without `catch` and
 malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
 `catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
-[runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries). For `timeout`, see [timeouts](#timeouts).
+[runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries). For `timeout`, see [timeouts](#timeouts); for `use`, see
+[named definitions](#named-definitions).
 
 Local evidence: Node 66/66 passes; the shared-fixture contract selection passes on
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
@@ -602,7 +603,7 @@ and `exceptWhen`:
   still running, the call is stopped and the whole workflow fails: the call may have
   acted, so nothing may catch or repeat it.
 - Durations are given in days or smaller units. As in core, years, months, weeks and
-  expressions are rejected before the run. So are named policies, which need `use`.
+  expressions are rejected before the run. Policies can also be [named](#named-definitions).
 
 One difference exists between the Python engines. After a retry times out, core and ADK
 continue from the state it had reached, and Node does the same. LangGraph Python loses
@@ -633,7 +634,7 @@ A workflow and every task can have a `timeout`, as in core:
   fails, as with [retries](#retries).
 - Durations have the same units as in retries. Core finds a duration it does not accept
   only when the task starts; Node rejects it before the run, along with negative and very
-  large ones. Named timeouts need `use` and are rejected too.
+  large ones. Timeouts can also be [named](#named-definitions).
 
 This comparison found a defect in core. If `model.bounds` was configured and a time limit
 around a nested scope ended during a model call, both Python engines reported an ordinary
@@ -646,3 +647,21 @@ once: all 119 on ADK gave the same result as Node, and 136 of 137 on LangGraph; 
 differed by which of two failing `fork` branches is reported. The native events of 52
 generated workflows with timeouts match LangGraph Python. This is local evidence; S4-03
 remains open.
+
+## Named definitions
+
+A workflow can define errors, retry policies and timeouts in `use` and name them in
+`raise.error`, `catch.retry` and `timeout`, as in core:
+
+- An unknown name is rejected before the run with core's error. If there are several, both
+  report the same one.
+- An entry is checked where it is used. Entries that nothing names are not checked beyond
+  the official schema.
+- `$workflow.definition` and `$task.definition` show the name, not the entry behind it.
+- `functions`, `catalogs`, `authentications`, `extensions` and `secrets` in `use` must be
+  empty. Otherwise the workflow is rejected before the run.
+
+19 shared cases cover this on Node, ADK and LangGraph Python, and Node tests cover the
+rejections. Generated workflows with named definitions, which are not committed, were
+compared once: all 45 on ADK and all 62 on LangGraph gave the same result as Node. This is
+local evidence; S4-03 remains open.
