@@ -464,6 +464,12 @@ test("invalid transitions, duplicate names, unsupported numbers and cyclic input
   }
 });
 
+// Core sorts these keys as text: 01, 10, 9, b. A JavaScript object cannot hold that order.
+test("keys that look like array indexes come before the others", async () => {
+  const { output } = await executeLiteralWorkflow(workflow([{ t: { set: { keys: "${ keys_unsorted }" } } }]), { b: 1, "10": 2, "9": 3, "01": 4 });
+  assert.deepEqual(output, { keys: ["9", "10", "01", "b"] });
+});
+
 test("a native routing loop is finite and returns a sanitized common error", async () => {
   await assert.rejects(executeLiteralWorkflow(workflow([{ loop: { set: { ok: true }, then: "loop" } }]), {}), (error: unknown) => {
     assert.ok(error instanceof WorkflowExecutionError);

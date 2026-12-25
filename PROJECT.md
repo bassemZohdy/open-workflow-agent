@@ -133,9 +133,9 @@ hosted qualification remain open. See the [operator guide](docs/native-state-bra
 and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
-task and workflow data flow and inline data schemas, with 198 shared success/fault cases. All pass the
-hosted comparison at `601381b`. The `llm` and `agent` calls run with a model and tools
-supplied by the host and match 111 shared cases, also in hosted CI at `cc781d8`. A failed
+task and workflow data flow and inline data schemas, with 204 shared success/fault cases. The first
+198 pass the hosted comparison at `601381b`. The `llm` and `agent` calls run with a model and tools
+supplied by the host and match 113 shared cases, the first 111 also in hosted CI at `cc781d8`. A failed
 fork branch stops the others, and the host can observe native value, update, task and message events; both match Python
 on shared cases locally. Public identity, durable services, built-in agent tools, protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes

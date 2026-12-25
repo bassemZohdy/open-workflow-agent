@@ -1099,5 +1099,10 @@
     "tasks": [{"l": {"for": {"in": "${ [1,2] }"}, "do": [{"b": {"input": {"from": "${ $item }"}, "set": {"i": "${ . }"}, "output": {"schema": {"document": {"properties": {"i": {"maximum": 2}}}}}}}]}}],
     "input": {"a": 1, "b": 2},
     "expected": {"i": 2}
-  }
+  },
+  {"id": "key-order-of-input-and-variables-is-sorted", "tasks": [{"t": {"set": {"data": "${ tojson }", "input": "${ $input | tojson }", "context": "${ $context | tojson }"}}}], "input": {"z": 1, "b": {"y": 1, "c": [{"q": 1, "d": 2}]}, "a": 3}, "expected": {"context": "{\"a\":3,\"b\":{\"c\":[{\"d\":2,\"q\":1}],\"y\":1},\"z\":1}", "data": "{\"a\":3,\"b\":{\"c\":[{\"d\":2,\"q\":1}],\"y\":1},\"z\":1}", "input": "{\"a\":3,\"b\":{\"c\":[{\"d\":2,\"q\":1}],\"y\":1},\"z\":1}"}},
+  {"id": "key-order-of-literal-data-is-sorted", "tasks": [{"t": {"set": {"z": 1, "b": {"y": 1, "c": [{"q": 1, "d": 2}]}, "a": 3}, "output": {"as": {"v": "${ to_entries | map(.key) }", "text": "${ . } "}}}}], "input": {}, "expected": {"text": {"a": 3, "b": {"c": [{"d": 2, "q": 1}], "y": 1}, "z": 1}, "v": ["a", "b", "z"]}},
+  {"id": "key-order-made-by-an-expression-is-kept-in-its-task", "tasks": [{"t": {"input": {"from": "${ {z: 1, b: {y: 1, c: [{q: 1, d: 2}]}, a: 3} }"}, "set": {"v": "${ tojson }"}, "export": {"as": {"v": "${ .v }", "o": "${ {z: 1, a: 2} | tojson }"}}}}, {"u": {"set": "${ $context }"}}], "input": {}, "expected": {"o": "{\"z\":1,\"a\":2}", "v": "{\"z\":1,\"b\":{\"y\":1,\"c\":[{\"q\":1,\"d\":2}]},\"a\":3}"}},
+  {"id": "key-order-is-by-code-point", "tasks": [{"t": {"set": {"v": "${ keys_unsorted }", "text": "${ tojson }"}}}], "input": {"\ud83d\ude00": 1, "\uff5e": 2, "\u00e9": 3, "Z": 4, "a": 5, "": 6, "_": 7, "a b": 8, "aa": 9}, "expected": {"text": "{\"\":6,\"Z\":4,\"_\":7,\"a\":5,\"a b\":8,\"aa\":9,\"\u00e9\":3,\"\uff5e\":2,\"\ud83d\ude00\":1}", "v": ["", "Z", "_", "a", "a b", "aa", "\u00e9", "\uff5e", "\ud83d\ude00"]}},
+  {"id": "jq-command-line-builtins-are-empty", "tasks": [{"t": {"set": {"file": "${ input_filename }", "paths": "${ get_search_list }", "own": "${ def input_filename: 1; input_filename }"}}}], "input": {}, "expected": {"file": null, "own": 1, "paths": []}}
 ]

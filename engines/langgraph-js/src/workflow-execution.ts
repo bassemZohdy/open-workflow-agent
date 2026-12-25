@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgraph";
 
-import { admitDataSchema, DataSchemaError, firstViolation } from "./data-schema.js";
+import { admitDataSchema, byCodePoint, DataSchemaError, firstViolation } from "./data-schema.js";
 import {
   admitExpressions, evaluateExpression, ExpressionCrash, ExpressionFailure, hasExpression, loadExpressions,
   type Jq, type Json, type Variables,
@@ -151,6 +151,13 @@ function bounded(value: unknown, reference: string, literal = false): Json {
   return structuredClone(value);
 }
 
+/** Core sorts the keys of a workflow, its input and model results, which expressions such as `to_entries` show. */
+function sortKeys(value: Json): Json {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort(byCodePoint).map((key) => [key, sortKeys(value[key])]));
+}
+
 function freeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
     for (const child of Object.values(value)) freeze(child);
@@ -230,7 +237,7 @@ async function callModel(task: Task, data: Json, variables: Variables, run: Run)
   const value = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(run.jq, task, data, payload, variables) : payload;
   try {
     const say = run.observation?.say?.bind(undefined, task);
-    return await (agent ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say));
+    return sortKeys(await (agent ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say)));
   } catch (error) {
     if (error instanceof OutcomeUnknown) {
       throw new UncatchableError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
@@ -681,7 +688,7 @@ export async function executeLiteralWorkflow(
   // Aborting the graph that called this component also stops the run.
   const signal: AbortSignal | undefined = getConfig()?.signal;
   const jq = await loadExpressions();
-  const definition = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW));
+  const definition = sortKeys(await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Json) as Record<string, Json>;
   // Admission of the complete definition precedes graph construction and execution.
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output"].includes(field))) reject("/");
   const required = admitExtensions((definition.document as Record<string, unknown>).metadata, report !== undefined);
@@ -690,7 +697,7 @@ export async function executeLiteralWorkflow(
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
   const tasks = compileScope(definition.do, "/do", { tasks: 0, modelCalls: host !== undefined, jq });
-  const selectedInput = bounded(input, "/input");
+  const selectedInput = sortKeys(bounded(input, "/input"));
   try {
     // A failure in either workflow-level slot belongs to no task, so it has no instance.
     enforceSchema(inputSchema, selectedInput, "workflow input", "");

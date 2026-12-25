@@ -248,5 +248,6 @@
     "workflow": {"output": {"schema": {"document": {"properties": {"n": {"type": "string"}}}}}},
     "tasks": [{"t": {"set": {"n": 1}}}],
     "expected": {"code": "workflow_semantic_error", "message": "workflow output schema validation failed at n", "details": {"path": "n", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400}}
-  }
+  },
+  {"id": "jq-has-no-input-line", "tasks": [{"t": {"set": {"v": "${ input_line_number }"}}}], "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/t"}}}
 ]

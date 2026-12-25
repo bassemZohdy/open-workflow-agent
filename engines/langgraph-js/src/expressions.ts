@@ -47,6 +47,8 @@ def halt_error($code): error("expression process control is disabled");
 def now: error("ambient time access is disabled");
 {} as $ENV | (
 `;
+// These tell core nothing, but here they would describe the jq command line that jq-wasm runs.
+const COMMAND_LINE = 'def input_filename: null; def input_line_number: error("no input line"); def get_search_list: []; ';
 const POSTLUDE = `
 ) | if any(..; type == "number" and (isnan or isinfinite))
     then error("non-finite expression output") else . end
@@ -191,9 +193,9 @@ function tokens(text: string): [string, number][] {
   return found;
 }
 
-/** Bindings are prepended on the first program line, so the prelude's line numbers are unchanged. */
-function program(source: string, bindings = ""): string {
-  return bindings + PRELUDE + source + "\n" + POSTLUDE;
+/** Everything before the prelude is on the first program line, so the prelude's line numbers are unchanged. */
+function program(source: string, bindings: string): string {
+  return bindings + COMMAND_LINE + PRELUDE + source + "\n" + POSTLUDE;
 }
 
 /** The variables a source uses. */

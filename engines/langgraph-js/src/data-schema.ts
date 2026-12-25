@@ -28,7 +28,7 @@ function mapping(value: unknown): value is SchemaObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function byCodePoint(left: string, right: string): number {
+export function byCodePoint(left: string, right: string): number {
   const a = [...left];
   const b = [...right];
   for (let index = 0; index < Math.min(a.length, b.length); index++) {

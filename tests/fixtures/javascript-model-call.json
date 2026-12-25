@@ -992,5 +992,7 @@
     "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
     "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}],
     "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
-  }
+  },
+  {"id": "llm-result-key-order-is-sorted", "model": {"responses": [{"z": 1, "content": "c", "a": {"y": 1, "b": 2}}]}, "tasks": [{"t": {"call": "llm:1.0.0@default", "output": {"as": {"v": "${ tojson }"}}}}], "input": {"z": 1, "b": {"y": 1, "c": [{"q": 1, "d": 2}]}, "a": 3}, "prompts": [{"a": 3, "b": {"c": [{"d": 2, "q": 1}], "y": 1}, "z": 1}], "output": {"v": "{\"a\":{\"b\":2,\"y\":1},\"content\":\"c\",\"z\":1}"}},
+  {"id": "agent-result-key-order-is-sorted", "model": {"responses": [{"z": 1, "content": "c", "a": {"y": 1, "b": 2}}]}, "tasks": [{"t": {"call": "agent:1.0.0@default", "output": {"as": {"v": "${ tojson }"}}}}], "input": {"z": 1, "b": {"y": 1, "c": [{"q": 1, "d": 2}]}, "a": 3}, "prompts": [{"a": 3, "b": {"c": [{"d": 2, "q": 1}], "y": 1}, "z": 1, "instruction": "You are a helpful assistant.", "tools": []}], "output": {"v": "{\"a\":{\"b\":2,\"y\":1},\"content\":\"c\",\"z\":1}"}}
 ]

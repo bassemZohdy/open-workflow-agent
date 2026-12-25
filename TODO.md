@@ -373,13 +373,13 @@ treated as a deferred task or as additional feature completion.
   literal set/do/raise, try/catch (literal error filters), non-competing fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
-  graphs. One hundred ninety-eight shared success/fault fixtures match across
-  ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
+  graphs. Two hundred four shared success/fault fixtures match across
+  ADK, LangGraph Python and Node locally, and the first 198 also hosted at `601381b`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
-  host and match 111 more shared cases, also in hosted CI at `cc781d8`;
+  host and match 113 more shared cases, the first 111 also in hosted CI at `cc781d8`;
   a failed fork branch stops the others as in 11 shared cases on both Python engines;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 49 shared runs; the Node package has 453 tests. This remains a component, not
+  Python on 49 shared runs; the Node package has 462 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
   remaining runtime variables, built-in agent tools, protocol calls, and full runtime behavior

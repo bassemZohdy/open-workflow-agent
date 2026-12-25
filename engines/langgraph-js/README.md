@@ -66,8 +66,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 453 tests; each actual Python SDK passes all
-198 shared success/fault cases, 111 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 462 tests; each actual Python SDK passes all
+204 shared success/fault cases, 113 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

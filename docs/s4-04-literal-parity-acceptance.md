@@ -100,3 +100,10 @@ Inline data schemas add 26 cases, for 149 success and 49 fault cases; see
 The CI aggregate test now expects 198 outcomes. The capture still rejects external
 schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
 passes for this set at `601381b`. No bridge row is promoted.
+
+## Case set grown to 204 (2026-12-25)
+
+Key order and jq's command-line functions add 6 cases, for 154 success and 50 fault
+cases; see [the S4-03 scope](s4-03-javascript-execution-acceptance.md#key-order).
+The CI aggregate test now expects 204 outcomes. This set has only run locally so far. No
+bridge row is promoted.

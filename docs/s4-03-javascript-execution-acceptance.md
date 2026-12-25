@@ -181,12 +181,32 @@ Known limits:
   stack and does not check for an overflow, so a longer text can hang the process.
   Variables are passed as data and do not count.
 - Results are limited to the shared 1 MiB value bound.
+- JavaScript always lists keys that look like array indexes, such as `"10"`, before an
+  object's other keys. Python sorts them as text. Only expressions that show key order
+  are affected.
 
 `engines/langgraph-js/test/jq-limits.test.ts` covers the memory and length limits. In
 earlier versions of this component all runs in a process shared one jq instance, and
 variables were part of the program text. A variable of about 1 MiB could crash jq, and
 expressions then failed in every later run. The Node check of the bundled jq version
 guards dependency drift.
+
+### Key order
+
+Expressions such as `to_entries`, `keys_unsorted` and `tojson` show the order of an
+object's keys. Core sorts the keys of the workflow, its input and model results, and
+Node does the same. An object that an expression builds keeps its own order within the
+task. After the task, LangGraph Python sorts the keys again, but ADK and Node keep them.
+A portable workflow should therefore not depend on the key order of an earlier task's
+result.
+
+The jq functions `input_filename`, `get_search_list` and `input_line_number` describe
+jq's command line, which does not exist here. As in core, they return `null`, an empty
+list and an error.
+
+Eight shared cases cover both points on Node, ADK and LangGraph Python.
+
+### Evidence
 
 Local evidence: Node 105/105 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (367 passed); `npm audit --omit=dev` reports no
@@ -310,9 +330,8 @@ covered by fixtures:
 
 Thirteen cases still differ, for known reasons:
 
-- Nine differ in object key order, inside text built with `tostring`. The Python engines
-  can reorder keys between steps and Node keeps insertion order, so expressions that
-  expose key order are not portable.
+- Nine differ in object key order, inside text built with `tostring`. See
+  [key order](#key-order).
 - Three report a different branch when several `fork` branches fault.
 - One reports a different message when two values in the same object both fail.
 
