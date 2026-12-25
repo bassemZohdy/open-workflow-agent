@@ -1,4 +1,4 @@
-import { setTimeout as pause } from "node:timers/promises";
+import timers from "node:timers/promises";
 
 import type { Json } from "./expressions.js";
 
@@ -73,6 +73,6 @@ export const MAX_TIMER_MS = 2 ** 31 - 1;
 export async function sleep(delay: number, signal?: AbortSignal): Promise<void> {
   const end = performance.now() + delay * 1000;
   for (let left = delay * 1000; left > 0; left = end - performance.now()) {
-    await pause(Math.min(Math.ceil(left), MAX_TIMER_MS), undefined, { signal });
+    await timers.setTimeout(Math.min(Math.ceil(left), MAX_TIMER_MS), undefined, { signal });
   }
 }

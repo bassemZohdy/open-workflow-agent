@@ -379,7 +379,7 @@ treated as a deferred task or as additional feature completion.
   host and match 119 more shared cases, the first 111 also in hosted CI at `cc781d8`;
   a failed fork branch stops the others as in 11 shared cases on both Python engines;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 548 tests. This remains a component, not
+  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 549 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, task and
   workflow timeouts, built-in agent tools, protocol calls, and full runtime behavior

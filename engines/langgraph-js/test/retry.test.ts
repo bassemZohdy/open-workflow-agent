@@ -43,7 +43,7 @@ test("a retry policy keeps core's durations and limits", () => {
   assert.deepEqual(compileRetry({}), { delay: 0, backoff: "constant", jitter: { from: 0, to: 0 } });
   // A negative part is fine as long as the whole is not negative.
   assert.equal(compileRetry({ delay: { seconds: 2, milliseconds: -500 } }).delay, 1.5);
-  assert.throws(() => compileRetry({ delay: `P${"9".repeat(400)}D` }), RetryPolicyError);
+  for (const delay of [`P${"9".repeat(400)}D`, "P", "PT"]) assert.throws(() => compileRetry({ delay }), RetryPolicyError);
 });
 
 test("delays grow with the backoff and stay within the jitter", (context) => {
@@ -58,15 +58,38 @@ test("delays grow with the backoff and stay within the jitter", (context) => {
   }
 });
 
-test("a wait ends no sooner than asked, also when it is longer than one timer allows", async () => {
+test("a wait ends no sooner than asked and can be stopped", async () => {
   const started = performance.now();
   await sleep(0.02);
   assert.ok(performance.now() - started >= 20);
+  // Node warns about a timer that is too long, and fires it at once.
+  const warnings: Error[] = [];
+  const warned = (warning: Error) => { warnings.push(warning); };
+  process.on("warning", warned);
   const stop = new AbortController();
   const long = sleep((MAX_TIMER_MS / 1000) * 2, stop.signal).then(() => "ended", () => "stopped");
-  assert.equal(await Promise.race([long, pause(50, "waiting")]), "waiting");
+  assert.equal(await Promise.race([long, pause(20, "waiting")]), "waiting");
   stop.abort();
   assert.equal(await long, "stopped");
+  process.off("warning", warned);
+  assert.deepEqual(warnings, []);
+});
+
+test("a wait that is longer than one timer allows uses several", async (context) => {
+  let now = 0;
+  context.mock.method(performance, "now", () => now);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let ended = false;
+  const wait = sleep((MAX_TIMER_MS * 2 + 5) / 1000).then(() => { ended = true; });
+  const seen: boolean[] = [];
+  for (const step of [MAX_TIMER_MS - 1, 1, MAX_TIMER_MS, 6]) {
+    now += step;
+    context.mock.timers.tick(step);
+    await new Promise((resolve) => setImmediate(resolve));
+    seen.push(ended);
+  }
+  assert.deepEqual(seen, [false, false, false, true]);
+  await wait;
 });
 
 test("policies that core refuses reject before execution", async () => {
