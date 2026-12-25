@@ -1,8 +1,8 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25. This is a local development run and not a conformance result. The first 91
-of the 144 tests also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+Recorded 2026-12-25. This is a local development run and not a conformance result. The 144
+tests also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 
 <a id="proposed-tests-run"></a>
 

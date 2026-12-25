@@ -174,7 +174,8 @@ differ. Core also stores the winner, so that a resumed workflow keeps it. This c
 to resume.
 
 40 shared cases compare the outcome and the calls on Node, ADK and LangGraph Python, and four more
-compare the native events with LangGraph Python. This is local evidence.
+compare the native events with LangGraph Python. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 
 ## jq expressions in `set` values (local development result)
 
@@ -257,7 +258,8 @@ taken as an expression, only what the workflow says.
 - Every text in a place for expressions may be at most 512 KiB long.
 - `evaluate.language` can only be `jq`.
 
-120 shared cases on Node, ADK and LangGraph Python cover the modes. This is local evidence.
+120 shared cases on Node, ADK and LangGraph Python cover the modes. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 
 ### Evidence
 
@@ -414,7 +416,8 @@ does not report the same violation. It was compared with core on 120000 generate
 schema and value pairs with no difference; 206 of them are committed in
 `tests/fixtures/javascript-data-schema.json` and checked against both core and Node.
 
-Later additions, with 254 more shared cases locally: `pattern`, `patternProperties`,
+Later additions, with 254 more shared cases that also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`: `pattern`, `patternProperties`,
 `propertyNames`, `unevaluatedItems`, `unevaluatedProperties`, `contentSchema` (an annotation) and
 `$anchor`.
 
@@ -592,10 +595,8 @@ workflows with 4,192 events, which are not committed, were compared once:
 
 At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51731669917)
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
-cases. The first 59 shared runs pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
-The last 33, about child workflows, a `catch` without `do`, competing branches, `emit` and
-declared events, pass locally.
+cases. All 92 shared runs pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
@@ -806,7 +807,7 @@ not committed and were compared once: 232 of 247 on ADK and 245 of 255 on LangGr
 same result as Node. In the other 25, a branch fails or reaches a short time limit at almost
 the same moment as another branch fails or ends the workflow. Starting one branch later gives
 Python's result in 23 of them. The shared cases also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`;
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
 the comparison is local. S4-03 remains open.
 
 ## HTTP calls
@@ -848,8 +849,8 @@ Different from core:
 
 64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and
-time limits. The first 62 cases also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+time limits. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 S4-03 remains open.
 
 ## OpenAPI calls
@@ -887,8 +888,8 @@ Different from core:
 - The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
 
 224 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
-compare both requests and the result. Node tests cover the differences and limits. This is
-local evidence; S4-03 remains open.
+compare both requests and the result. Node tests cover the differences and limits. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
 ## MCP calls
 
@@ -929,8 +930,8 @@ not give core's results: it fills in a missing `content`, refuses data that is n
 and keeps unknown fields.
 
 288 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
-compare both requests and the result. The server is a script, not an MCP implementation. This is
-local evidence; S4-03 remains open.
+compare both requests and the result. The server is a script, not an MCP implementation. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
 ## A2A calls
 
@@ -969,8 +970,8 @@ Different from core:
 The fields of the messages are written out in `src/a2a-types.ts`, so the package needs no A2A SDK.
 
 439 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
-compare both requests and the result. The server is a script, not an A2A implementation. This is
-local evidence; S4-03 remains open.
+compare both requests and the result. The server is a script, not an A2A implementation. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
 ## Child workflows
 
@@ -1005,7 +1006,8 @@ Different from core:
 
 103 shared workflow cases compare the result, the model's prompts and which HTTP requests are the
 same operation on Node, ADK and LangGraph Python, and two more compare the native events with
-LangGraph Python. This is local evidence; S4-03 remains open.
+LangGraph Python. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
 ## Emitted events
 
@@ -1041,6 +1043,7 @@ Different from core:
 - `specversion` is not added. It belongs to how the host sends the event.
 
 134 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
-Python, and one more compares the native events with LangGraph Python. This is local evidence;
+Python, and one more compares the native events with LangGraph Python. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
 S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
 need tests on `listen` and on differences in the schema.

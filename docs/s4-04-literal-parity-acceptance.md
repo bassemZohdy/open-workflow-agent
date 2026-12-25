@@ -130,4 +130,5 @@ passes for this set at `d9d7d3a`. No bridge row is promoted.
 
 A [`catch` without `do` and two transitions](s4-03-javascript-execution-acceptance.md#catch-without-tasks)
 add 37 cases, for 334 success and 77 fault cases. The CI aggregate test now expects 411
-outcomes. This is local evidence so far. No bridge row is promoted.
+outcomes. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060)
+passes for this set at `f6da5e1`. No bridge row is promoted.
