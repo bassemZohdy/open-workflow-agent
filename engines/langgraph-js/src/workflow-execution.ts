@@ -22,8 +22,11 @@ import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, slee
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
-/** Variables a scope sees besides its data, and whether it runs inside a concurrent branch. */
-type Scope = Readonly<{ bindings: readonly string[]; branch: boolean }>;
+/**
+ * Variables a scope sees besides its data, and whether it runs inside a concurrent branch. In a
+ * function, `call` is the reference of the call and `body` that of the function.
+ */
+type Scope = Readonly<{ bindings: readonly string[]; branch: boolean; call?: string; body?: string }>;
 /** Task-level data flow. `$context` changes only through `exported`. */
 type DataFlow = Readonly<{
   condition?: Json; from?: Json; as?: Json; exported?: Json;
@@ -455,12 +458,14 @@ const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES, branch: false };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
 type Admission = { tasks: number; readonly modelCalls: boolean; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
-/** The body of a function is the only task of its scope, so its reference has no index. */
-const FUNCTION = Symbol("function");
+/** Where events place a scope: inside a function, below its call, as in core. */
+function observedScope(reference: string, { call, body }: Scope): string {
+  return call === undefined || body === undefined ? reference : `${call}/${body.slice(body.lastIndexOf("/") + 1)}${reference.slice(body.length)}`;
+}
 
-/** `branch` is set for the single task of a `fork` branch or function. */
+/** `branch` is set for the single task of a `fork` branch or function. The latter has no index in its reference. */
 function compileScope(
-  value: unknown, reference: string, budget: Admission, depth = 0, branch?: number | typeof FUNCTION, scope: Scope = ROOT_SCOPE,
+  value: unknown, reference: string, budget: Admission, depth = 0, branch?: number | "function", scope: Scope = ROOT_SCOPE,
 ): readonly Task[] {
   if (!Array.isArray(value) || value.length === 0 || depth > MAX_SCOPE_DEPTH) reject(reference);
   const entries: { name: string; body: Record<string, unknown>; reference: string; key: string }[] = [];
@@ -468,7 +473,7 @@ function compileScope(
   for (const [index, entry] of value.entries()) {
     if (!object(entry) || Object.keys(entry).length !== 1) reject(reference);
     const [name, body] = Object.entries(entry)[0];
-    const place = branch === FUNCTION ? reference : `${reference}/${branch ?? index}`;
+    const place = branch === "function" ? reference : `${reference}/${branch ?? index}`;
     if (name.length === 0 || Buffer.byteLength(name, "utf8") > 256) reject(place);
     const taskReference = `${place}/${pointer(name)}`;
     if (names.has(name)) {
@@ -549,7 +554,7 @@ function compileScope(
       operation = {
         ...(payload === undefined ? {} : { payload }),
         // Every call gets its own copy of the function, which cannot see the caller's loop and error variables.
-        ...(called === undefined ? { completion: { agent: body.call === AGENT_CALL } } : { children: compileFunction(body.call as string, budget, depth + 1, scope.branch) }),
+        ...(called === undefined ? { completion: { agent: body.call === AGENT_CALL } } : { children: compileFunction(body.call as string, `${observedScope(taskReference, scope)}/call`, budget, depth + 1, scope.branch) }),
       };
     }
     else if (Object.hasOwn(body, "switch")) {
@@ -624,16 +629,17 @@ function compileScope(
     }
     return {
       // Each fork branch is a scope of its own.
-      scope: branch === undefined || branch === FUNCTION ? reference : `${reference}/${branch}`,
+      scope: branch === "function" ? scope.call! : observedScope(branch === undefined ? reference : `${reference}/${branch}`, scope),
       name, key, reference: taskReference, definition: body as Json, next, endsWorkflow: ends, flow, ...(timeout === undefined ? {} : { timeout }),
       ...operation,
     };
   }));
 }
 
-function compileFunction(name: string, budget: Admission, depth: number, branch: boolean): readonly Task[] {
+function compileFunction(name: string, call: string, budget: Admission, depth: number, branch: boolean): readonly Task[] {
   budget.used.add(name);
-  return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, FUNCTION, { ...ROOT_SCOPE, branch });
+  const body = `/use/functions/${pointer(name)}`;
+  return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, "function", { ...ROOT_SCOPE, branch, call, body });
 }
 
 type Outcome = { data: Json; context: Json; ended: boolean };
@@ -914,10 +920,8 @@ export async function executeLiteralWorkflow(
   const outputSchema = compileDataSchema(definition, "output", "");
   const admission: Admission = { tasks: 0, modelCalls: host !== undefined, jq, reusable, used: new Set() };
   const tasks = compileScope(definition.do, "/do", admission);
-  // LangGraph Python stops reporting events when a function runs, so there is nothing to match here.
-  if (required.size > 0 && admission.used.size > 0) reject("/use/functions");
   // As in core, functions that nothing calls must be valid too.
-  for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, admission, 0, false);
+  for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0, false);
   const selectedInput = sortKeys(bounded(input, "/input"));
   const started = performance.now();
   try {

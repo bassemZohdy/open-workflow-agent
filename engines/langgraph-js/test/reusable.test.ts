@@ -122,13 +122,3 @@ test("functions that call each other many times stay within the task limit", asy
   const { code } = await failure(run([{ a: { call: "a" } }], { functions }));
   assert.equal(code, "unsupported_workflow_feature");
 });
-
-test("a workflow that calls functions cannot be observed", async () => {
-  const observed = (tasks: unknown[]) => {
-    const metadata = { owa: { nativeExtensions: [{ name: "langgraph.streams", version: "1.0.0", required: true }] } };
-    const source = JSON.stringify({ document: { ...DOCUMENT, metadata }, do: tasks, use: { functions: { f: set } } });
-    return executeLiteralWorkflow(source, {}, { onObservation: () => {} });
-  };
-  assert.deepEqual(await failure(observed([{ a: { call: "f" } }])), outside("/use/functions"));
-  assert.deepEqual((await observed([{ a: set }])).output, { ok: true });
-});

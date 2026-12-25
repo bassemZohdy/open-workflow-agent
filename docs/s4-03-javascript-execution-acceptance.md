@@ -504,7 +504,7 @@ component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` ex
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 49 runs with 477 events, and 67
+`tests/fixtures/javascript-native-streams.json` holds 59 runs with 677 events, and 67
 declarations of which 55 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
@@ -516,8 +516,9 @@ workflows with 4,192 events, which are not committed, were compared once:
   different ones as first.
 
 At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51731669917)
-passes all 23 jobs, with 449 Node tests, the 49 shared runs and the 11 failing-fork cases.
-The comparison of generated workflows is local only. S4-03 remains open.
+passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
+cases. The 10 runs with [functions](#functions) and the comparison of generated workflows
+are local only. S4-03 remains open.
 
 ## Separation from the host's own graphs
 
@@ -681,11 +682,17 @@ local evidence; S4-03 remains open.
   protocol or catalog call, are rejected before the run with core's error.
 - Every call counts the tasks of its function towards the limit of 256 tasks, and adds one
   level to the limit of eight nested scopes. Core allows more.
-- A workflow that calls functions cannot require [native events](#native-events). LangGraph
-  Python runs such a workflow but stops reporting when a function starts, so there is
-  nothing to compare with.
+- [Native events](#native-events) place a function's scopes below its call, such as
+  `/do/0/a/call` and, for a `do` inside the function `fetch`, `/do/0/a/call/fetch/do`. The
+  task reference is the one in the definition, such as `/use/functions/fetch`.
+
+LangGraph Python used to stop reporting events when a function started, because core's
+event log accepted only references below `/do`. It now accepts those of functions too.
 
 33 shared workflow cases and one model-call case cover this on Node, ADK and LangGraph
 Python, and Node tests cover the rejections. Generated workflows with functions, which are
 not committed, were compared once: all 53 on ADK and all 56 on LangGraph gave the same
-result as Node. This is local evidence; S4-03 remains open.
+result as Node. Ten shared runs cover the events. Of 73 generated workflows whose events
+were compared with LangGraph Python, 71 match. One differs by the [key order](#key-order)
+of LangGraph Python, and one is stopped by a 40 ms limit at a point that varies between
+runs. This is local evidence; S4-03 remains open.

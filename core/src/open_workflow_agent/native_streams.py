@@ -20,6 +20,8 @@ from .expressions import validate_expression_data
 NativeStreamMode = Literal[
     "values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages"
 ]
+# The workflow's own tasks, and those of the functions it defines.
+_SCOPE_ROOTS = ("/do/", "/use/functions/")
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +160,7 @@ class NativeStreamLog:
         for reference in (scope, task_reference):
             if reference is not None and (
                 not isinstance(reference, str)
-                or not (reference == "/do" or reference.startswith("/do/"))
+                or not f"{reference}/".startswith(_SCOPE_ROOTS)
                 or len(reference.encode("utf-8")) > 4096
             ):
                 raise ValueError("native observation task reference is invalid")

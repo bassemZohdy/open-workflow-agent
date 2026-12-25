@@ -43,7 +43,7 @@ runs keeps its own saved state.
 With `options.onObservation`, a workflow that requires `langgraph.streams@1.0.0`, and
 optionally its `tasks` and `messages` extensions, reports the
 [native events](../../docs/s4-03-javascript-execution-acceptance.md#native-events) of its run
-to that function. They match LangGraph Python on 49 shared runs.
+to that function. They match LangGraph Python on 59 shared runs.
 
 The profile rejects expressions outside those slots, the variables `$event` and
 `$resume_input`, external data schemas, schema keywords listed in the
@@ -70,7 +70,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 652 tests; each actual Python SDK passes all
+The current package suite passes 661 tests; each actual Python SDK passes all
 352 shared success/fault cases, 124 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.

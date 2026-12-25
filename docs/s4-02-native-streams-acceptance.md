@@ -67,9 +67,19 @@ and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673
 
 Tool-call and provider metadata chunks and the remaining T50 criteria stay open. No full
 S4-02 or release acceptance is claimed. The JavaScript component now reports the base,
-task and message events of this profile to its host, with 49 shared runs and 67 shared
+task and message events of this profile to its host, with 59 shared runs and 67 shared
 declarations; its [own record](s4-03-javascript-execution-acceptance.md#native-events)
 lists the differences.
+
+## Events of workflow functions — 2026-12-25
+
+An observation of a workflow that calls a function from `use.functions` ended with a
+failure when the function started, while the workflow itself ran normally. The event log
+accepted only references below `/do`, and the tasks of a function are below
+`/use/functions`. It now accepts both and still rejects every other reference. Ten shared
+runs cover value, update, task and message events of functions, including nested calls,
+forks, loops, caught errors and timeouts. Subgraph events still require direct nested `do`
+scopes, so a workflow with functions cannot require them. This is local evidence.
 
 ## Two direct loops per protected body candidate — 2026-11-19
 
