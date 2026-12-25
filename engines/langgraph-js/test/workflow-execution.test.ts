@@ -151,7 +151,7 @@ test("fork outside the literal profile rejects before constructing a native grap
 });
 
 test("the bundled jq is exactly the version core pins", async () => {
-  assert.equal((await loadExpressions()).version, "jq-1.8.2");
+  assert.equal((await loadExpressions()).native.version, "jq-1.8.2");
 });
 
 test("expression admission mirrors core: errors are raised before any native graph is built", async () => {

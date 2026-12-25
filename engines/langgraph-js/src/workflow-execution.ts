@@ -7,7 +7,7 @@ import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgr
 
 import { admitDataSchema, byCodePoint, DataSchemaError, firstViolation } from "./data-schema.js";
 import {
-  admitExpressions, evaluateExpression, ExpressionCrash, ExpressionFailure, hasExpression, INVALID_DATA, loadExpressions,
+  admitExpressions, evaluateExpression, ExpressionCrash, ExpressionFailure, hasExpression, INVALID_DATA, isDynamic, loadExpressions,
   type Jq, type Json, type Variables,
 } from "./expressions.js";
 import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type HttpPolicy } from "./http-call.js";
@@ -295,7 +295,7 @@ const A2A_CALL = "a2a";
 /** What a call passes on: its `with`, or else the task input. */
 function callInput(jq: Jq, task: Task, data: Json, variables: Variables): Json {
   const { payload } = task;
-  return payload === undefined ? data : hasExpression(payload) ? evaluateSlot(jq, task, data, payload, variables) : payload;
+  return payload === undefined ? data : isDynamic(jq, payload) ? evaluateSlot(jq, task, data, payload, variables) : payload;
 }
 
 /** This component holds no credentials and does not fill in endpoint templates. */
@@ -407,7 +407,7 @@ async function emitEvent(task: Task, data: Json, variables: Variables, run: Run)
 
 /** jq truthiness: only `null` and `false` are false, so a literal string is true. */
 function holds(jq: Jq, task: Task, data: Json, condition: Json, variables: Variables): boolean {
-  const outcome = hasExpression(condition) ? evaluateSlot(jq, task, data, condition, variables) : condition;
+  const outcome = isDynamic(jq, condition) ? evaluateSlot(jq, task, data, condition, variables) : condition;
   return outcome !== null && outcome !== false;
 }
 
@@ -441,7 +441,7 @@ function compileDataSlot(
   if (declaration[key] === undefined) return undefined;
   const at = `${reference}/${section}/${key}`;
   const value = bounded(declaration[key], at);
-  if (hasExpression(value)) admitSlotExpressions(jq, value, at, names);
+  if (isDynamic(jq, value)) admitSlotExpressions(jq, value, at, names);
   return value;
 }
 
@@ -552,7 +552,7 @@ function compileDataFlow(jq: Jq, body: Record<string, unknown>, reference: strin
   if (body.if !== undefined) {
     if (typeof body.if !== "string") reject(`${reference}/if`);
     condition = bounded(body.if, `${reference}/if`);
-    if (hasExpression(condition)) admitSlotExpressions(jq, condition, `${reference}/if`, outer);
+    if (isDynamic(jq, condition)) admitSlotExpressions(jq, condition, `${reference}/if`, outer);
   }
   return {
     ...(condition === undefined ? {} : { condition }), ...(from === undefined ? {} : { from }),
@@ -639,10 +639,10 @@ function compileScope(
       if (each === position) throw new WorkflowExecutionError("workflow_semantic_error", "loop item and index bindings must differ", taskReference);
       // `in` sees the enclosing scope only; `while` and the body also see the loop variables.
       const source = bounded(spec.in, `${taskReference}/for/in`);
-      if (hasExpression(source)) admitSlotExpressions(budget.jq, source, `${taskReference}/for/in`, visible);
+      if (isDynamic(budget.jq, source)) admitSlotExpressions(budget.jq, source, `${taskReference}/for/in`, visible);
       const inner = [each, position];
       const guard = body.while === undefined ? undefined : bounded(body.while, `${taskReference}/while`);
-      if (guard !== undefined && hasExpression(guard)) admitSlotExpressions(budget.jq, guard, `${taskReference}/while`, [...visible, ...inner]);
+      if (guard !== undefined && isDynamic(budget.jq, guard)) admitSlotExpressions(budget.jq, guard, `${taskReference}/while`, [...visible, ...inner]);
       operation = {
         loop: {
           each, at: position, source, ...(guard === undefined ? {} : { guard }),
@@ -651,7 +651,7 @@ function compileScope(
       };
     } else if (Object.hasOwn(body, "set")) {
       const value = bounded(body.set, `${taskReference}/set`);
-      const dynamic = hasExpression(value);
+      const dynamic = isDynamic(budget.jq, value);
       if (dynamic) admitSlotExpressions(budget.jq, value, `${taskReference}/set`, visible);
       operation = { value, dynamic };
     }
@@ -667,7 +667,7 @@ function compileScope(
       if (completion === "openapi") admitOpenApiArguments(body.with, at);
       if (completion === "mcp") admitMcpArguments(body.with, at);
       if (completion === "a2a") admitA2aArguments(body.with, at);
-      if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, at, visible);
+      if (payload !== undefined && isDynamic(budget.jq, payload)) admitSlotExpressions(budget.jq, payload, at, visible);
       operation = {
         ...(payload === undefined ? {} : { payload }),
         // Every call gets its own copy of the function, which cannot see the caller's loop and error variables.
@@ -679,7 +679,7 @@ function compileScope(
       const address = admitChild(body.run, at);
       const input = ((body.run as Record<string, unknown>).workflow as Record<string, unknown>).input;
       const payload = input === undefined ? undefined : bounded(input, `${at}/workflow/input`);
-      if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, `${at}/workflow/input`, visible);
+      if (payload !== undefined && isDynamic(budget.jq, payload)) admitSlotExpressions(budget.jq, payload, `${at}/workflow/input`, visible);
       operation = { child: address, ...(payload === undefined ? {} : { payload }) };
     }
     else if (Object.hasOwn(body, "emit")) {
@@ -708,7 +708,7 @@ function compileScope(
         if (Object.keys(caseBody).some((field) => field !== "when" && field !== "then")
           || (caseBody.when !== undefined && typeof caseBody.when !== "string")) reject(caseReference);
         const when = caseBody.when === undefined ? undefined : bounded(caseBody.when, `${caseReference}/when`);
-        if (when !== undefined && hasExpression(when)) admitSlotExpressions(budget.jq, when, `${caseReference}/when`, visible);
+        if (when !== undefined && isDynamic(budget.jq, when)) admitSlotExpressions(budget.jq, when, `${caseReference}/when`, visible);
         const target = resolve(caseBody.then, `${caseReference}/then`);
         const item: SwitchCase = { name: caseName, ...(when === undefined ? {} : { when }), next: target.next, endsWorkflow: target.ends };
         if (when === undefined) {
@@ -738,7 +738,7 @@ function compileScope(
       const conditions = (body: Record<string, unknown>, from: string): Readonly<{ when?: Json; exceptWhen?: Json }> =>
         Object.fromEntries(["when", "exceptWhen"].filter((field) => body[field] !== undefined).map((field) => {
           const value = bounded(body[field], `${from}/${field}`);
-          if (hasExpression(value)) admitSlotExpressions(budget.jq, value, `${from}/${field}`, [...visible, as]);
+          if (isDynamic(budget.jq, value)) admitSlotExpressions(budget.jq, value, `${from}/${field}`, [...visible, as]);
           return [field, value];
         }));
       const retry = budget.reusable.resolve(handlerBody.retry, "retries", `${at}/retry`);
@@ -754,6 +754,8 @@ function compileScope(
         },
       };
     } else {
+      // This component supports only literal errors, and in loose mode their texts are expressions.
+      if (budget.jq.loose) reject(taskReference);
       const at = `${taskReference}/raise/error`;
       const problem = object(body.raise) && Object.keys(body.raise).length === 1 ? budget.reusable.resolve(body.raise.error, "errors", at) : undefined;
       if (!object(problem)) reject(`${taskReference}/raise`);
@@ -1045,7 +1047,7 @@ async function runScope(
 
 /** A workflow whose complete definition has been admitted. */
 type AdmittedWorkflow = Readonly<{
-  definition: Json; tasks: readonly Task[]; required: ReadonlySet<string>;
+  jq: Jq; definition: Json; tasks: readonly Task[]; required: ReadonlySet<string>;
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
@@ -1054,7 +1056,10 @@ type HostFunctions = Pick<Admission, "calls" | "events">;
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
 function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
-  if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use"].includes(field))) reject("/");
+  if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate"].includes(field))) reject("/");
+  const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
+  if (language !== "jq") reject("/evaluate/language");
+  jq = { ...jq, loose: mode === "loose" };
   const reusable = admitReusable(definition, loaded);
   const required = admitExtensions((definition.document as Record<string, unknown>).metadata, observed);
   jsonValue(definition, "/");
@@ -1067,7 +1072,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: 
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
-  return { definition, tasks, required, from, as, inputSchema, outputSchema, timeout };
+  return { jq, definition, tasks, required, from, as, inputSchema, outputSchema, timeout };
 }
 
 /** The workflows of the host. One that cannot run here is refused even if nothing starts it. */
@@ -1091,16 +1096,15 @@ async function admitCatalog(jq: Jq, sources: readonly string[], functions: HostF
 
 /** One run of an admitted workflow, from its input schema to its output schema. */
 async function runWorkflow(
-  { definition, tasks, from, as, inputSchema, outputSchema, timeout }: AdmittedWorkflow, input: Json, variables: Variables, shared: Run,
+  { jq, definition, tasks, from, as, inputSchema, outputSchema, timeout }: AdmittedWorkflow, input: Json, variables: Variables, shared: Run,
   start: <T>(run: (observation?: RunObservation) => Promise<T>) => Promise<T>,
 ): Promise<Json> {
-  const { jq } = shared;
   const started = performance.now();
   // A failure in either workflow-level slot belongs to no task, so it has no instance.
   enforceSchema(inputSchema, input, "workflow input", "");
   const data = from === undefined ? input : evaluateSlot(jq, { reference: "" }, input, from, variables);
   const result = await start((observation) => runTimed(
-    { ...shared, observation }, timeout === undefined ? undefined : timeout - elapsed(started),
+    { ...shared, jq, observation }, timeout === undefined ? undefined : timeout - elapsed(started),
     () => timedOut("workflow timed out", "/do", { timeout_seconds: timeout! }), (timed) => runScope(tasks, data, data, timed, variables)));
   const output = as === undefined ? structuredClone(result.data)
     : evaluateSlot(jq, { reference: "" }, result.data, as, { ...variables, context: result.context });
@@ -1173,7 +1177,7 @@ export function literalExecutionCapabilities() {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit"], runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
-    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
+    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "inline-2020-12-subset", catalogCalls: false,
     timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN,

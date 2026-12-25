@@ -562,6 +562,7 @@ jobs:
               --ignore=tests/contract/test_javascript_fork_failure.py \
               --ignore=tests/contract/test_javascript_http_call.py \
               --ignore=tests/contract/test_javascript_literal_execution.py \
+              --ignore=tests/contract/test_javascript_loose_mode.py \
               --ignore=tests/contract/test_javascript_model_call.py \
               --ignore=tests/contract/test_javascript_run_workflow.py \
               --ignore=tests/contract/test_proposed_field_tests.py \
@@ -720,6 +721,7 @@ jobs:
             --ignore=../../tests/contract/test_javascript_fork_failure.py \
             --ignore=../../tests/contract/test_javascript_http_call.py \
             --ignore=../../tests/contract/test_javascript_literal_execution.py \
+            --ignore=../../tests/contract/test_javascript_loose_mode.py \
             --ignore=../../tests/contract/test_javascript_model_call.py \
             --ignore=../../tests/contract/test_javascript_run_workflow.py \
             --ignore=../../tests/contract/test_proposed_field_tests.py \
@@ -819,6 +821,7 @@ jobs:
               tests/contract/test_javascript_emit.py
               tests/contract/test_javascript_fork_failure.py
               tests/contract/test_javascript_literal_execution.py
+              tests/contract/test_javascript_loose_mode.py
               tests/contract/test_javascript_model_call.py
               tests/contract/test_javascript_run_workflow.py
               tests/contract/test_proposed_field_tests.py
@@ -883,6 +886,7 @@ jobs:
             ../../tests/contract/test_javascript_fork_failure.py \
             ../../tests/contract/test_javascript_http_call.py \
             ../../tests/contract/test_javascript_literal_execution.py \
+            ../../tests/contract/test_javascript_loose_mode.py \
             ../../tests/contract/test_javascript_model_call.py \
             ../../tests/contract/test_javascript_run_workflow.py \
             ../../tests/contract/test_proposed_field_tests.py \

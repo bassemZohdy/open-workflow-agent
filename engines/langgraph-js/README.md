@@ -26,7 +26,8 @@ supports `input.from`, `output.as` and `timeout`. Errors, retry policies and tim
 defined in `use` and named where they are needed, and `call` can run the workflow's own
 [functions](../../docs/s4-03-javascript-execution-acceptance.md#functions). Expressions see core's
 [runtime variables](../../docs/s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
-where core provides them. Each `input`, `output` and `export` also accepts an inline
+where core provides them, and `evaluate.mode` can be
+[`strict` or `loose`](../../docs/s4-03-javascript-execution-acceptance.md#strict-and-loose-mode). Each `input`, `output` and `export` also accepts an inline
 JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
@@ -79,7 +80,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 2315 tests; each actual Python SDK passes all
+The current package suite passes 2440 tests; each actual Python SDK passes all
 411 shared success/fault cases, 124 shared model-call cases, 55 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.

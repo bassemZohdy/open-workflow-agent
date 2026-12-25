@@ -241,6 +241,24 @@ list and an error.
 
 Eight shared cases cover both points on Node, ADK and LangGraph Python.
 
+### Strict and loose mode
+
+`evaluate.mode` is `strict` by default: only `${ }` is an expression. In `loose` mode, as in core,
+every text in a place for expressions is jq, and it stays text if jq refuses it or it fails. `${ }`
+still works.
+
+Loose mode can surprise. `length` becomes a number, and so does the date `2026-01-02`, because
+jq subtracts. A condition that is not valid jq is a text, and a text counts as true. Data is never
+taken as an expression, only what the workflow says.
+
+- The mode belongs to one workflow. A child workflow has its own.
+- A value that is not allowed, such as a number that is too large, is an error in both modes.
+- A `raise` task is rejected in loose mode, because errors are literal in this component.
+- Every text in a place for expressions may be at most 512 KiB long.
+- `evaluate.language` can only be `jq`.
+
+120 shared cases on Node, ADK and LangGraph Python cover the modes. This is local evidence.
+
 ### Evidence
 
 Local evidence: Node 105/105 passes; the shared-fixture contract and CI selection
