@@ -66,7 +66,7 @@ async def runtime(tmp_path, monkeypatch):
     for actor in ("ALICE", "BOB"):
         monkeypatch.setenv("OWA_NATIVE_STREAM_TEST_" + actor, "controlled-stream-" + actor)
     config = configuration(max_events=256, max_bytes=4_194_304)
-    config.execution_authorization.policy.rules[0].actions.append("workflow.run")
+    config.execution_authorization.policy.rules[0].actions.extend(["event.emit", "workflow.run"])
     config.model.bounds = ProviderBoundsConfig()
     model = SelectedModel()
     services = RuntimeServices(config, model=model, database_root=tmp_path)

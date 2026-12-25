@@ -10,6 +10,7 @@ import {
   executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError, type WorkflowOptions,
 } from "../src/workflow-execution.js";
 import { actingHost, type ModelScript, readFixture, scriptedModel, scriptedTools, type ToolScript } from "./scripted-host.js";
+import { recordingEvents } from "./event-host.js";
 
 type Event = [mode: string, scope: string, task: string | null, data: unknown];
 type Run = {
@@ -65,6 +66,7 @@ async function settle(run: Promise<{ output: unknown }>): Promise<{ output?: unk
 const hostOf = (run: Run): WorkflowOptions => ({
   ...(run.acting ? actingHost().options : { model: scriptedModel(run.model ?? {}), agentTools: scriptedTools(run.tools) }),
   workflows: run.workflows?.map((child) => JSON.stringify(child)),
+  events: recordingEvents().events,
 });
 
 for (const run of fixture.runs) {

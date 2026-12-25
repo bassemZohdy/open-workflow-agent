@@ -537,7 +537,7 @@ component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` ex
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 66 runs with 795 events, and 67
+`tests/fixtures/javascript-native-streams.json` holds 67 runs with 802 events, and 67
 declarations of which 55 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
@@ -552,8 +552,8 @@ At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/acti
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
 cases. The first 59 shared runs pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
-The last seven, about child workflows, a `catch` without `do` and competing branches, pass
-locally.
+The last eight, about child workflows, a `catch` without `do`, competing branches and
+`emit`, pass locally.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
@@ -964,3 +964,41 @@ Different from core:
 103 shared workflow cases compare the result, the model's prompts and which HTTP requests are the
 same operation on Node, ADK and LangGraph Python, and two more compare the native events with
 LangGraph Python. This is local evidence; S4-03 remains open.
+
+## Emitted events
+
+`emit` publishes one event through `options.events.publish`, which the host supplies. Without it a
+workflow with an `emit` task is rejected before the run. This package has no connection to an event
+broker.
+
+As in core:
+
+- `event.with` can use expressions, and the task passes its input on unchanged. The workflow
+  continues once the event is published.
+- An event without an `id` gets a new one each time, also in a retry. Its `source` is then
+  `urn:open-workflow-agent:<workflow name>:<version>`, and its `time` is the current one. An `id` or
+  `source` that is empty counts as missing. Fields that the language does not name are extension
+  attributes.
+- An event with an attribute of the wrong type, without a `type`, with an ID over 1,024 characters
+  or larger than 1 MiB is an `event_validation_error` with status 400. The host does not see it.
+
+The host's function decides what published means:
+
+- When its promise resolves, the event is published.
+- An `EventRejectedError` says that it was not, and a workflow can catch it. The function should
+  throw one if `source` and `id` are known with other content, which core refuses.
+- After any other error, or 30 seconds without an answer (`options.eventTimeoutMs`), the outcome is
+  unknown. The workflow fails, and nothing catches or repeats it.
+
+Different from core:
+
+- Core stores each event together with the state of the workflow. This component stores nothing, so
+  delivery is up to the host.
+- A literal `time` must be a date and time, and `time` can be an expression. Core accepts any text
+  there and rejects expressions.
+- `specversion` is not added. It belongs to how the host sends the event.
+
+134 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
+Python, and one more compares the native events with LangGraph Python. This is local evidence;
+S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
+need tests on `listen` and on differences in the schema.

@@ -14,6 +14,7 @@ import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type Ht
 import { callOpenApi } from "./openapi-call.js";
 import { callMcp, MCP_VERSION } from "./mcp-call.js";
 import { callA2a } from "./a2a-call.js";
+import { admitEvents, type EventHost, type EventOptions, EventRejectedError, publishEvent } from "./event-publication.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
   RunStopped, ToolCallError, type HostOptions, type ModelHost,
@@ -63,6 +64,8 @@ type Task = Readonly<{
   completion?: "llm" | "agent" | "http" | "openapi" | "mcp" | "a2a";
   /** The workflow that `run` starts, with `payload` as its input. */
   child?: Address;
+  /** `event.with` of an `emit` task. */
+  event?: Json;
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -90,8 +93,8 @@ const MAX_WORKFLOWS = 256;
 /** Core's default limits for the workflows below the first one. */
 const MAX_CHILD_DEPTH = 32;
 const MAX_CHILDREN = 1000;
-/** Core stores what a child returns inside a record, and a record has at most 64 levels. */
-const MAX_RESULT_DEPTH = 63;
+/** Core stores what a child returns and what an event holds inside a record, which has at most 64 levels. */
+const MAX_RECORD_DEPTH = 63;
 const State = Annotation.Root({
   scope: Annotation<string>,
   data: Annotation<Json>,
@@ -102,7 +105,7 @@ const State = Annotation.Root({
 
 export class WorkflowExecutionError extends Error {
   constructor(
-    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error",
+    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error" | "event_validation_error",
     message: string,
     readonly reference: string,
     readonly problem?: Readonly<Record<string, Json>>,
@@ -141,7 +144,7 @@ type Deadline = { readonly signal: AbortSignal; readonly check: () => void; unre
  * `path` names this point of this run: a retry has the same one, every other repetition another.
  */
 type Run = Readonly<{
-  jq: Jq; path: string; count: { steps: number; ended: boolean }; end?: () => void; host?: ModelHost; http?: HttpHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
+  jq: Jq; path: string; count: { steps: number; ended: boolean }; end?: () => void; host?: ModelHost; http?: HttpHost; events?: EventHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
   /** The workflows that `run` can start, how far below the first one this one is, and how many were started in all. */
   catalog: WorkflowCatalog<AdmittedWorkflow>; depth: number; children: { started: number };
 }>;
@@ -264,10 +267,10 @@ const RUNTIME_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/runt
 const CONFIGURATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/configuration";
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
 
-function evaluateSlot(jq: Jq, task: Pick<Task, "reference">, data: Json, value: Json, variables: Variables): Json {
+function evaluateSlot(jq: Jq, task: Pick<Task, "reference">, data: Json, value: Json, variables: Variables, limit = MAX_VALUE_BYTES): Json {
   try {
     const result = evaluateExpression(jq, value, data, variables);
-    if (Buffer.byteLength(JSON.stringify(result), "utf8") > MAX_VALUE_BYTES) {
+    if (Buffer.byteLength(JSON.stringify(result), "utf8") > limit) {
       throw new WorkflowExecutionError("workflow_execution_error", "expression result exceeds the value limit", task.reference);
     }
     return result;
@@ -377,6 +380,28 @@ async function callHost(task: Task, data: Json, variables: Variables, run: Run):
     if (sent) for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
     // However a stopped call ends, the run was stopped.
     assertRunning(run.signal);
+  }
+}
+
+/** Publishes one event. The data stays as it is. */
+async function emitEvent(task: Task, data: Json, variables: Variables, run: Run): Promise<void> {
+  const { definition } = variables.workflow as { definition: { document: { name: string; version: string } } };
+  const { name, version } = definition.document;
+  // The event has a limit of its own, which counts all of its attributes.
+  const properties = evaluateSlot(run.jq, task, data, task.event!, variables, Infinity);
+  if (depthOf(properties) > MAX_RECORD_DEPTH) {
+    throw new WorkflowExecutionError("expression_error", INVALID_DATA, task.reference, { reason: "invalid_json" }, { status: 400, type: EXPRESSION_ERROR_TYPE });
+  }
+  try {
+    await publishEvent(run.events!, properties, `urn:open-workflow-agent:${name}:${version}`, run.signal);
+  } catch (error) {
+    if (error instanceof OutcomeUnknown) {
+      throw new UncatchableError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
+    }
+    if (!(error instanceof EventRejectedError)) throw error;
+    throw new WorkflowExecutionError("event_validation_error", error.message, task.reference, {}, { status: 400, type: RUNTIME_ERROR_TYPE });
+  } finally {
+    for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
   }
 }
 
@@ -546,7 +571,7 @@ const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
-type Admission = { tasks: number; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
+type Admission = { tasks: number; readonly events: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
 /** Where events place a scope: inside a function, below its call, as in core. */
 function observedScope(reference: string, { call, body }: Scope): string {
   return call === undefined || body === undefined ? reference : `${call}/${body.slice(body.lastIndexOf("/") + 1)}${reference.slice(body.length)}`;
@@ -575,9 +600,9 @@ function compileScope(
   }
   return freeze(entries.map((entry, index): Task => {
     const { name, body, reference: taskReference, key } = entry;
-    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
+    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "emit", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
     const isLoop = Object.hasOwn(body, "for");
-    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run"].filter((kind) => Object.hasOwn(body, kind));
+    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run", "emit"].filter((kind) => Object.hasOwn(body, kind));
     // A loop is `for` with its `do` body; `while` is only meaningful on a loop.
     if (isLoop ? kinds.length !== 1 || kinds[0] !== "do" : kinds.length !== 1) reject(taskReference);
     if (Object.hasOwn(body, "while") && !isLoop) reject(taskReference);
@@ -601,7 +626,7 @@ function compileScope(
     const flow = compileDataFlow(budget.jq, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -656,6 +681,16 @@ function compileScope(
       const payload = input === undefined ? undefined : bounded(input, `${at}/workflow/input`);
       if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, `${at}/workflow/input`, visible);
       operation = { child: address, ...(payload === undefined ? {} : { payload }) };
+    }
+    else if (Object.hasOwn(body, "emit")) {
+      const at = `${taskReference}/emit/event`;
+      if (!budget.events || !object(body.emit) || !object(body.emit.event)) reject(taskReference);
+      const { event } = body.emit;
+      if (event.with === undefined) throw new WorkflowExecutionError("workflow_semantic_error", `emit requires event.with at ${taskReference}`, "");
+      // The language allows other fields beside `with` and gives them no meaning.
+      const declared = bounded(event, at) as Record<string, Json>;
+      admitSlotExpressions(budget.jq, declared, at, visible);
+      operation = { event: declared.with };
     }
     else if (Object.hasOwn(body, "switch")) {
       const at = `${taskReference}/switch`;
@@ -902,6 +937,9 @@ async function perform(
     result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, budget, bindings);
   } else if (task.child !== undefined) {
     result = { data: await runChild(task, task.child, callInput(budget.jq, task, data, vars), budget), context: state.context, ended: false };
+  } else if (task.event !== undefined) {
+    await emitEvent(task, data, vars, budget);
+    result = { data, context: state.context, ended: false };
   } else if (task.completion !== undefined) {
     result = { data: await callHost(task, data, vars, budget), context: state.context, ended: false };
   } else {
@@ -1011,8 +1049,10 @@ type AdmittedWorkflow = Readonly<{
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
+type HostFunctions = Pick<Admission, "calls" | "events">;
+
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, loaded: Record<string, Json>, calls: Admission["calls"], observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use"].includes(field))) reject("/");
   const reusable = admitReusable(definition, loaded);
@@ -1023,7 +1063,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, calls: Admission["c
   const timeout = compileTimeout(reusable.resolve(definition.timeout, "timeouts", "/timeout"), "/timeout");
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
-  const admission: Admission = { tasks: 0, calls, jq, reusable, used: new Set() };
+  const admission: Admission = { tasks: 0, calls, events, jq, reusable, used: new Set() };
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
@@ -1031,13 +1071,13 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, calls: Admission["c
 }
 
 /** The workflows of the host. One that cannot run here is refused even if nothing starts it. */
-async function admitCatalog(jq: Jq, sources: readonly string[], calls: Admission["calls"]): Promise<WorkflowCatalog<AdmittedWorkflow>> {
+async function admitCatalog(jq: Jq, sources: readonly string[], functions: HostFunctions): Promise<WorkflowCatalog<AdmittedWorkflow>> {
   const catalog = new WorkflowCatalog<AdmittedWorkflow>();
   for (const [index, source] of sources.entries()) {
     try {
       const loaded = await loadWorkflowDefinition(source) as Record<string, Json>;
       // Nobody receives the native events of a child, so it cannot require them.
-      const workflow = admitWorkflow(jq, loaded, calls, false);
+      const workflow = admitWorkflow(jq, loaded, functions, false);
       const { namespace, name, version } = loaded.document as Record<string, string>;
       const refusal = catalog.register({ namespace, name, version }, JSON.stringify(workflow.definition), workflow);
       if (refusal !== undefined) throw new WorkflowExecutionError("workflow_semantic_error", refusal, "/document/version");
@@ -1106,13 +1146,13 @@ async function runChild(task: Task, address: Address, input: Json, run: Run): Pr
   try {
     // Outside the graph of this workflow, whose events and state are not the child's.
     const output = await outsideCallingGraph(() => runWorkflow(workflow, input, variables, shared, (start) => start()));
-    if (depthOf(output) <= MAX_RESULT_DEPTH) return output;
+    if (depthOf(output) <= MAX_RECORD_DEPTH) return output;
     error = NOT_STORED;
   } catch (failure) {
     if (!(failure instanceof WorkflowExecutionError)) throw failure;
     if (failure.problem?.reason === "evaluator_crashed") throw new UncatchableError(failure.code, failure.message, reference, { ...failure.problem });
     error = failure.asDict() as Json;
-    if (depthOf(error) > MAX_RESULT_DEPTH) error = NOT_STORED;
+    if (depthOf(error) > MAX_RECORD_DEPTH) error = NOT_STORED;
   } finally {
     for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= reference;
     assertRunning(run.signal);
@@ -1131,16 +1171,16 @@ const DEFAULT_WORKFLOW = {
 export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
-    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run"], runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "with", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
+    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit"], runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
+    expressions: true, expressionScope: ["set", "with", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN,
   } as const;
 }
 
-export type WorkflowOptions = HostOptions & Readonly<{
+export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
   /** Allows `call: http`, `call: openapi`, `call: mcp` and `call: a2a`, only to the hosts it names. */
   http?: HttpPolicy;
   /**
@@ -1178,6 +1218,7 @@ export async function executeLiteralWorkflow(
   // No depth limit here (`-Infinity`): the model profile has a lower one and reports it as core does.
   const host = admitHost(options, (value) => jsonValue(value, "/", -Infinity));
   const http = admitHttp(options.http);
+  const events = admitEvents(options);
   const workflows = [...options.workflows ?? []];
   if (workflows.length > MAX_WORKFLOWS || workflows.some((workflow) => typeof workflow !== "string")) throw new RangeError("workflows is outside its bound");
   if (options.onObservation !== undefined && typeof options.onObservation !== "function") throw new TypeError("onObservation must be a function");
@@ -1188,12 +1229,13 @@ export async function executeLiteralWorkflow(
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
   ]);
+  const functions: HostFunctions = { calls, events: events !== undefined };
   const loaded = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Record<string, Json>;
-  const workflow = admitWorkflow(jq, loaded, calls, report !== undefined);
-  const catalog = await admitCatalog(jq, workflows, calls);
+  const workflow = admitWorkflow(jq, loaded, functions, report !== undefined);
+  const catalog = await admitCatalog(jq, workflows, functions);
   const selectedInput = sortKeys(bounded(input, "/input"));
   const shared: Run = {
-    jq, path: randomUUID(), count: { steps: 0, ended: false }, host, http, signal, catalog, depth: 0, children: { started: 0 },
+    jq, path: randomUUID(), count: { steps: 0, ended: false }, host, http, events, signal, catalog, depth: 0, children: { started: 0 },
   };
   try {
     const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput), shared,
