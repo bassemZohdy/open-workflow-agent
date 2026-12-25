@@ -136,7 +136,7 @@ def test_whole_floats_are_compared_as_each_language_writes_them():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 374 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 411 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]

@@ -1561,6 +1561,9 @@ class LangGraphScopeExecutor:
         prefix: str,
         indexed: bool,
     ) -> None:
+        if not task_list and prefix not in self.scopes:
+            # A `catch` without `do` has no tasks, so the plan has no scope for it.
+            return
         try:
             await self._run_native_scope(executor, state, prefix=prefix, indexed=indexed)
         except OwaError:

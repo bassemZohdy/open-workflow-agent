@@ -95,12 +95,11 @@ and `detail` (all must match by equality; `title` falls back to the error code a
 (`continue`, `exit`, `end` or a scope-local name), nested `try` and a handler
 fault propagating with its own instance. Unmatched errors propagate unchanged.
 
-Rejected before any native graph is constructed: a `catch` without `do` (the partially updated data it would expose
-is not matched), an empty `catch`, `catch.then` together with a task-level `then`
-(precedence not proven), unknown filter keys or wrongly typed filter values, and
+Rejected before any native graph is constructed: an empty `catch` or `catch.do`, unknown filter keys or wrongly typed filter values, and
 expressions. The official schema separately rejects a `try` without `catch` and
 malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
-`catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
+A `catch` without `do`, and `catch.then` on a task that has its own `then`, were added later;
+see [below](#catch-without-tasks). `catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
 [runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries). For `timeout`, see [timeouts](#timeouts); for `use`, see
 [named definitions](#named-definitions) and [functions](#functions).
 
@@ -108,6 +107,21 @@ Local evidence: Node 66/66 passes; the shared-fixture contract selection passes 
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
 selection). This is not hosted qualification, does not promote any proposed
 criterion or schema-constraint row, and S4-03 remains open.
+
+<a id="catch-without-tasks"></a>
+
+### `catch` without `do`, and two transitions
+
+A `catch` does not need `do`, for example when it only retries. As in core, the workflow then
+continues with the data and context of the last task that completed directly in `try`. If the error
+is handled and `catch` has its own `then`, that one is followed, and otherwise the task's `then`.
+37 shared cases match on Node, ADK and LangGraph Python.
+
+These cases showed that the LangGraph Python engine failed such a workflow with "native scope is
+absent from the derived plan", while ADK completed it. It now completes there too.
+
+An empty `catch: {}` stays rejected here. Every field of `catch` is optional in the language, so it
+should handle every error, as `catch: {as: error}` does. Core lets the error through instead.
 
 ## Literal non-competing `fork` (local development result)
 
@@ -504,7 +518,7 @@ component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` ex
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 61 runs with 699 events, and 67
+`tests/fixtures/javascript-native-streams.json` holds 62 runs with 711 events, and 67
 declarations of which 55 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
@@ -519,7 +533,7 @@ At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/acti
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
 cases. The first 59 shared runs pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
-The last two, about child workflows, pass locally.
+The last three, about child workflows and a `catch` without `do`, pass locally.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs

@@ -373,15 +373,15 @@ treated as a deferred task or as additional feature completion.
   literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), non-competing fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, workflow `input.from` and `output.as`, inline data schemas, core's runtime variables and workflow and task `timeout` and errors, retry policies, timeouts and functions in `use` through actual native
-  graphs. Three hundred seventy-four shared success/fault fixtures match across
-  ADK, LangGraph Python and Node, also hosted at `d9d7d3a`; the
+  graphs. Four hundred eleven shared success/fault fixtures match across
+  ADK, LangGraph Python and Node, the first 374 also hosted at `d9d7d3a`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
   host and match 124 more shared cases, also in hosted CI at `9146fd2`;
   a fork branch that fails or ends the workflow stops the others as in 15 shared cases on both Python engines, also in hosted CI at `d9d7d3a`;
   `call: http` reaches only hosts that the host allows and matches 64 shared cases locally, the first 62 also in hosted CI at `d9d7d3a`; under the same limits `call: openapi` matches 224, `call: mcp` over HTTP 288 and `call: a2a` 439;
   `run: workflow` starts workflows that the host passes and matches 103 shared cases locally;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 61 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2082 tests. This remains a component, not
+  Python on 62 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2120 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the

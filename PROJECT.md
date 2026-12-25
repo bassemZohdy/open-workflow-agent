@@ -133,8 +133,8 @@ hosted qualification remain open. See the [operator guide](docs/native-state-bra
 and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
 S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
-task and workflow data flow, inline data schemas, core's runtime variables, retries, timeouts, named definitions and functions, with 374 shared
-success/fault cases. They pass the hosted comparison at `d9d7d3a`. The `llm` and `agent` calls run with a
+task and workflow data flow, inline data schemas, core's runtime variables, retries, timeouts, named definitions and functions, with 411 shared
+success/fault cases. The first 374 pass the hosted comparison at `d9d7d3a`. The `llm` and `agent` calls run with a
 model and tools supplied by the host and match 124 shared cases, also in hosted CI at `9146fd2`. A fork branch that
 fails or ends the workflow stops the others, and the host can observe native value, update, task and message events; both match Python
 on shared cases, also in hosted CI at `d9d7d3a`. HTTP calls to hosts that the host allows match 64 shared cases locally, the first 62 also in hosted CI at `d9d7d3a`; under the same limits OpenAPI calls match 224, MCP calls over HTTP 288 and A2A calls 439. `run: workflow` starts workflows that the host passes and matches 103 shared cases locally. Public identity, durable services, built-in agent tools, other protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with

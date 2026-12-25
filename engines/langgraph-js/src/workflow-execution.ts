@@ -692,10 +692,10 @@ function compileScope(
     } else if (Object.hasOwn(body, "try")) {
       const handlerBody = body.catch;
       const at = `${taskReference}/catch`;
-      if (!object(handlerBody) || !Object.hasOwn(handlerBody, "do")
+      // Core does not treat an empty `catch` as a handler, although the language says that it catches everything.
+      if (!object(handlerBody) || Object.keys(handlerBody).length === 0
         || Object.keys(handlerBody).some((field) => !["errors", "as", "when", "exceptWhen", "retry", "do", "then"].includes(field))
-        || ["as", "when", "exceptWhen"].some((field) => handlerBody[field] !== undefined && typeof handlerBody[field] !== "string")
-        || (handlerBody.then !== undefined && body.then !== undefined)) reject(at);
+        || ["as", "when", "exceptWhen"].some((field) => handlerBody[field] !== undefined && typeof handlerBody[field] !== "string")) reject(at);
       const as = admitBinding((handlerBody.as ?? "error") as string, `${at}/as`);
       const conditions = (body: Record<string, unknown>, from: string): Readonly<{ when?: Json; exceptWhen?: Json }> =>
         Object.fromEntries(["when", "exceptWhen"].filter((field) => body[field] !== undefined).map((field) => {
@@ -711,7 +711,7 @@ function compileScope(
           filter: compileFilter(handlerBody, at), as,
           ...conditions(handlerBody, at),
           ...(retry === undefined ? {} : { retry: { ...compileRetryPolicy(retry, `${at}/retry`), ...conditions(retry as Record<string, unknown>, `${at}/retry`) } }),
-          children: compileScope(handlerBody.do, `${at}/do`, budget, depth + 1, undefined, { ...scope, bindings: [...scope.bindings, as] }),
+          children: handlerBody.do === undefined ? [] : compileScope(handlerBody.do, `${at}/do`, budget, depth + 1, undefined, { ...scope, bindings: [...scope.bindings, as] }),
           ...(after === undefined ? {} : { next: after.next, endsWorkflow: after.ends }),
         },
       };
@@ -858,7 +858,8 @@ async function perform(
             if (elapsed(firstFailure) < total) continue;
           }
         }
-        result = await runScope(handler.children, reached.data, reached.context, budget, visible);
+        // Without `do` the workflow continues with what the tasks in `try` had reached.
+        result = handler.children.length === 0 ? { ...reached, ended: false } : await runScope(handler.children, reached.data, reached.context, budget, visible);
         if (handler.next !== undefined) {
           next = handler.next;
           endsWorkflow = handler.endsWorkflow === true;
