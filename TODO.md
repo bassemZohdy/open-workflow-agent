@@ -374,7 +374,7 @@ treated as a deferred task or as additional feature completion.
   `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
   graphs. One hundred ninety-eight shared success/fault fixtures match across
   ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
-  `llm` call runs with a host-supplied model and matches 35 more shared cases locally;
+  `llm` call runs with a host-supplied model and matches 35 more shared cases, hosted at `157f2b2`;
   the Node package has 287 tests. This remains a component, not a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, the
   remaining runtime variables, agent, tool and protocol calls, and full runtime behavior

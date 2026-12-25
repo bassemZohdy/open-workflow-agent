@@ -362,5 +362,5 @@ Not included: `agent:1.0.0@default` (and so the default workflow), tools, stream
 providers, retries, reusable and external catalog functions, and protocol calls. There is
 no durable record of a call, so a restarted workflow would call the model again.
 
-Local evidence: Node 287/287 passes, and the 35 cases pass on ADK and LangGraph. Hosted
-CI has not run on this slice. S4-03 remains open.
+At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479) passes all 23 jobs: Node 287/287, directly and in its
+isolated image, and the 35 cases in the ADK, LangGraph and root suites. S4-03 remains open.
