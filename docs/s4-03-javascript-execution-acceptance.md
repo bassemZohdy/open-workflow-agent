@@ -765,6 +765,44 @@ Different from core:
 - The key is a hash and has another form than core's. It is new for every run, because a run cannot
   be resumed. With `output: response`, the headers that the client adds itself also differ.
 
-62 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
+64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and
 time limits. This is local evidence; S4-03 remains open.
+
+## OpenAPI calls
+
+`call: openapi` works under the same `options.http`, for the description and for the operation.
+A call reads the description, finds `operationId` in it and makes the request that it defines.
+This is core's bounded profile, not support for OpenAPI in general.
+
+As in core:
+
+- OpenAPI 3.0.3 and 3.2.0 as JSON or YAML, at most 1 MiB, 10,000 values and 32 levels.
+- Parameters in the path, query, headers and cookies, in the default style of each. They are
+  checked against their schemas before the operation is sent.
+- The first server, with the defaults of its variables, and references within the document.
+- Not supported, and refused before the operation is sent: request bodies, references to other
+  documents, other parameter styles, and schema keywords outside a short list, such as `pattern`.
+- If the description defines the response, its media type and JSON schema are checked.
+- Both requests share one time limit. A failure before the operation is sent, also of the
+  description, is a `tool_error` that `catch` and `retry` can handle. Every attempt and every
+  loop pass reads the description again.
+- After the operation was sent, a status that is not a success is also a `tool_error`. Without a
+  status, or with a response that does not fit the description, the outcome is unknown: the
+  workflow fails, and nothing catches or repeats the call.
+
+Different from core:
+
+- An operation that needs a credential is refused, and so is `authentication`. This component
+  holds no credentials.
+- `document.endpoint` as an object, such as `{uri: ...}`, is rejected before the run. Core fails
+  when it reaches the call.
+- YAML that YAML 1.1 and 1.2 read differently is refused, such as an unquoted `yes` or `010`.
+- `%2e` counts as a dot in a path, because a JavaScript `URL` treats it as one. A path with such
+  a segment is refused.
+- A description cannot define the headers of the connection itself, such as `Expect`.
+- The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
+
+224 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+compare both requests and the result. Node tests cover the differences and limits. This is
+local evidence; S4-03 remains open.

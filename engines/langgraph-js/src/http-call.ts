@@ -40,7 +40,7 @@ const MAX_ERROR_TEXT = 1024;
 const ERROR_TYPE = "https://open-workflow-specification.org/dsl/errors/types/communication";
 const METHOD = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 /** The connection and the message framing belong to this client. */
-const OWN_HEADERS = new Set([
+export const OWN_HEADERS = new Set([
   "accept-encoding", "connection", "content-length", "expect", "host", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade",
 ]);
 const PRIVATE_HEADERS = new Set(["authorization", "cookie", "proxy-authorization", "set-cookie"]);
@@ -95,13 +95,13 @@ export function admitHttp(policy: HttpPolicy | undefined): HttpHost | undefined 
   };
 }
 
-type JsonObject = { [key: string]: Json };
-const isObject = (value: Json | undefined): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
+export type JsonObject = { [key: string]: Json };
+export const isObject = (value: Json | undefined): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether the endpoint has a `{name}` template, which this component does not fill in. */
 export const hasTemplate = (endpoint: string) => /[{}]/.test(endpoint);
 
-function target(endpoint: Json | undefined, host: HttpHost): URL {
+export function target(endpoint: Json | undefined, host: HttpHost): URL {
   const text = isObject(endpoint) ? endpoint.uri : endpoint;
   if (typeof text !== "string" || text === "") throw new HttpCallError("http call requires endpoint");
   let url: URL | undefined;
@@ -115,9 +115,22 @@ function target(endpoint: Json | undefined, host: HttpHost): URL {
   return url;
 }
 
-const escaped = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replaceAll("%20", "+");
+/** Every character but the unreserved ones is escaped. Throws if the text is not valid Unicode. */
+export const percentEncoded = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const escaped = (text: string) => percentEncoded(text).replaceAll("%20", "+");
 
-/** As in core, `query` replaces the whole query of the endpoint. */
+/** A number, text or boolean as core writes it. `null` is empty text. */
+export function scalarText(value: string | number | boolean | null): string {
+  if (value === null) return "";
+  if (typeof value !== "number" || value === 0 || Math.abs(value) >= 1e-4) return String(value);
+  return value.toExponential().replace(/-(\d)$/, "-0$1");
+}
+
+/** As in core, this replaces the whole query of the endpoint. */
+export function setQuery(url: URL, pairs: readonly (readonly [string, string])[]): void {
+  url.search = pairs.map(([name, value]) => `${escaped(name)}=${escaped(value)}`).join("&");
+}
+
 function withQuery(url: URL, query: Json | undefined): void {
   if (query === undefined || query === null) return;
   const pairs: [string, string][] = [];
@@ -125,19 +138,21 @@ function withQuery(url: URL, query: Json | undefined): void {
   for (const [name, value] of Object.entries(query)) {
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === "object" && item !== null) throw new HttpCallError("http query values must be text, numbers or booleans");
-      pairs.push([name, item === null ? "" : String(item)]);
+      pairs.push([name, scalarText(item)]);
     }
   }
   try {
-    url.search = pairs.map(([name, value]) => `${escaped(name)}=${escaped(value)}`).join("&");
+    setQuery(url, pairs);
   } catch {
     throw new HttpCallError("http query must be valid text");
   }
 }
 
-function requestHeaders(headers: Json | undefined, body: Buffer | undefined, operation: string): Record<string, string> {
+/** Without `operation` the request only reads, so nobody has to recognize a repetition of it. */
+export function requestHeaders(headers: Json | undefined, body?: Buffer, operation?: string): Record<string, string> {
   const own: Record<string, string> = {
-    "accept-encoding": "identity", "x-owa-operation-id": operation, "idempotency-key": operation,
+    "accept-encoding": "identity",
+    ...(operation === undefined ? {} : { "x-owa-operation-id": operation, "idempotency-key": operation }),
     ...(body === undefined ? {} : { "content-length": String(body.length) }),
   };
   const result: Record<string, string> = {
@@ -151,11 +166,11 @@ function requestHeaders(headers: Json | undefined, body: Buffer | undefined, ope
       if (typeof value !== "string" && typeof value !== "number") throw new HttpCallError("http header values must be text or numbers");
       try {
         http.validateHeaderName(name);
-        http.validateHeaderValue(name, String(value));
+        http.validateHeaderValue(name, scalarText(value));
       } catch {
         throw new HttpCallError("http headers must be valid");
       }
-      result[key] = String(value);
+      result[key] = scalarText(value);
     }
   }
   return { ...result, ...own };
@@ -176,9 +191,10 @@ async function addresses(url: URL, host: HttpHost): Promise<{ address: string; f
   return found;
 }
 
-type Answer = Readonly<{ status: number; reason: string; headers: Record<string, string>; body: Buffer }>;
+export type HttpRequest = Readonly<{ method: string; url: URL; headers: Record<string, string>; body?: Buffer; redirect?: boolean }>;
+export type Answer = Readonly<{ status: number; reason: string; headers: Record<string, string>; body: Buffer }>;
 
-async function send(url: URL, method: string, headers: Record<string, string>, body: Buffer | undefined, host: HttpHost, signal: AbortSignal): Promise<Answer> {
+async function send({ url, method, headers, body }: HttpRequest, host: HttpHost, signal: AbortSignal, onSend?: () => void): Promise<Answer> {
   const approved = await addresses(url, host);
   signal.throwIfAborted();
   // The connection uses the checked addresses, so a second lookup cannot lead elsewhere.
@@ -189,6 +205,7 @@ async function send(url: URL, method: string, headers: Record<string, string>, b
   const secure = url.protocol === "https:";
   // An agent of its own ignores proxies of the environment and keeps no connection.
   const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+  onSend?.();
   try {
     const response = await new Promise<http.IncomingMessage>((resolve, fail) => {
       const options = { method, headers, agent, signal, lookup: pinned, setDefaultHeaders: true };
@@ -240,6 +257,30 @@ function responseBody(answer: Answer): Json {
 const visible = (headers: Record<string, string>): JsonObject =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !PRIVATE_HEADERS.has(name)));
 
+/** The answer to one request. A status that is not a success is an error with that status. */
+export async function ask(host: HttpHost, request: HttpRequest, signal: AbortSignal, onSend?: () => void): Promise<Answer> {
+  const answer = await send(request, host, signal, onSend);
+  // `redirect` accepts these statuses as results. No other location is ever visited.
+  if (answer.status < 200 || answer.status >= (request.redirect ? 400 : 300)) {
+    throw new HttpCallError("HTTP request failed with an error status", {
+      status: answer.status, type: ERROR_TYPE, title: answer.reason,
+      detail: [...UTF8.decode(answer.body)].slice(0, MAX_ERROR_TEXT).join(""),
+    });
+  }
+  return answer;
+}
+
+/** The result of a call in one of the output modes of the workflow language. */
+export function resultOf(answer: Answer, output: Json, { method, url, headers }: HttpRequest): Json {
+  if (output === "raw") return answer.body.toString("base64");
+  const content = responseBody(answer);
+  if (output === "content") return content;
+  return {
+    status: answer.status, statusCode: answer.status, headers: visible(answer.headers), body: content, content,
+    request: { method, uri: url.href, headers: visible(headers) },
+  };
+}
+
 async function exchange(host: HttpHost, payload: Json, operation: string, signal: AbortSignal): Promise<Json> {
   const { method: verb, endpoint, headers, query, body, output = "content", redirect = false } = isObject(payload) ? payload : {} as JsonObject;
   if (typeof verb !== "string" || !METHOD.test(verb)) throw new HttpCallError("http method must be a valid token");
@@ -249,29 +290,12 @@ async function exchange(host: HttpHost, payload: Json, operation: string, signal
   const url = target(endpoint, host);
   withQuery(url, query);
   const sent = body === undefined || body === null ? undefined : Buffer.from(JSON.stringify(body), "utf8");
-  const own = requestHeaders(headers, sent, operation);
-  const answer = await send(url, method, own, sent, host, signal);
-  // `redirect` accepts these statuses as results. No other location is ever visited.
-  if (answer.status < 200 || answer.status >= (redirect ? 400 : 300)) {
-    throw new HttpCallError("HTTP request failed with an error status", {
-      status: answer.status, type: ERROR_TYPE, title: answer.reason,
-      detail: [...UTF8.decode(answer.body)].slice(0, MAX_ERROR_TEXT).join(""),
-    });
-  }
-  if (output === "raw") return answer.body.toString("base64");
-  const content = responseBody(answer);
-  if (output === "content") return content;
-  return {
-    status: answer.status, statusCode: answer.status, headers: visible(answer.headers), body: content, content,
-    request: { method, uri: url.href, headers: visible(own) },
-  };
+  const request = { method, url, headers: requestHeaders(headers, sent, operation), body: sent, redirect };
+  return resultOf(await ask(host, request, signal), output, request);
 }
 
-/**
- * One HTTP call of a workflow, within the host's policy. It ends at once when the run stops. The
- * server can use `operation` to recognize a retry of the same call.
- */
-export async function callHttp(host: HttpHost, payload: Json, operation: string, run?: AbortSignal): Promise<Json> {
+/** Runs `work` within the host's time limit. It ends at once when the run stops. */
+export async function withinLimit<T>(host: HttpHost, run: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   assertRunning(run);
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), host.timeoutMs);
@@ -279,8 +303,16 @@ export async function callHttp(host: HttpHost, payload: Json, operation: string,
   // A name lookup cannot be cancelled, so the call does not wait for it.
   const ended = new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(new HttpCallError("HTTP request deadline exceeded")), { once: true }));
   try {
-    return await Promise.race([exchange(host, payload, operation, signal), ended]);
+    return await Promise.race([work(signal), ended]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * One HTTP call of a workflow, within the host's policy. The server can use `operation` to recognize
+ * a retry of the same call.
+ */
+export function callHttp(host: HttpHost, payload: Json, operation: string, run?: AbortSignal): Promise<Json> {
+  return withinLimit(host, run, (signal) => exchange(host, payload, operation, signal));
 }

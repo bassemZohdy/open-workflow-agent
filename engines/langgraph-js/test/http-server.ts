@@ -5,10 +5,10 @@ import type { AddressInfo } from "node:net";
 import type { HttpPolicy } from "../src/http-call.js";
 import { selfSigned } from "./certificate.js";
 
-export type Answer = { status?: number; headers?: Record<string, string>; body?: string; base64?: string; delayMs?: number; echo?: boolean };
+export type Answer = { status?: number; headers?: Record<string, string>; body?: string; base64?: string; json?: unknown; delayMs?: number; echo?: boolean };
 export type Seen = { method: string; target: string; headers: Record<string, string>; operation: string; sameOperation: boolean; body: unknown };
 
-const RECORDED = ["accept", "authorization", "content-type", "x-one", "x-sent"];
+const RECORDED = ["accept", "authorization", "content-type", "cookie", "x-one", "x-sent"];
 
 /** Runs `use` with the port of a local server, which uses TLS if it gets a certificate. */
 export async function serving<T>(listener: RequestListener, use: (port: number) => Promise<T>, identity?: { key: string; cert: string }): Promise<T> {
@@ -22,6 +22,9 @@ export async function serving<T>(listener: RequestListener, use: (port: number) 
   }
 }
 
+/** Port 0 stands for the port of the server. */
+const withPort = (value: unknown, port: number) => JSON.stringify(value).replace(/(127\.0\.0\.1|localhost):0\b/g, `$1:${port}`);
+
 /** Gives the answers in order and records the requests, as `tests/contract/scripted_http_server.py` does. */
 export function scripted(answers: readonly Answer[]): { seen: Seen[]; listener: RequestListener } {
   const seen: Seen[] = [];
@@ -30,7 +33,7 @@ export function scripted(answers: readonly Answer[]): { seen: Seen[]; listener: 
     listener(request, response) {
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk)).on("end", () => {
-        const { status = 200, headers = {}, body = "", base64, delayMs = 0, echo = false } = answers[Math.min(seen.length, answers.length - 1)];
+        const { status = 200, headers = {}, body = "", base64, json, delayMs = 0, echo = false } = answers[Math.min(seen.length, answers.length - 1)];
         const text = Buffer.concat(chunks).toString("utf8");
         const operation = String(request.headers["idempotency-key"]);
         const asked = {
@@ -38,8 +41,9 @@ export function scripted(answers: readonly Answer[]): { seen: Seen[]; listener: 
           headers: Object.fromEntries(RECORDED.filter((name) => name in request.headers).map((name) => [name, String(request.headers[name])])),
           body: (text === "" ? null : JSON.parse(text)) as unknown,
         };
-        seen.push({ ...asked, operation, sameOperation: request.headers["x-owa-operation-id"] === operation });
-        const answer = () => response.writeHead(status, headers).end(echo ? JSON.stringify(asked) : base64 === undefined ? body : Buffer.from(base64, "base64"));
+        seen.push({ ...asked, operation, sameOperation: request.headers["x-owa-operation-id"] === request.headers["idempotency-key"] });
+        const content = echo ? JSON.stringify(asked) : json !== undefined ? withPort(json, request.socket.localPort!) : base64 === undefined ? body : Buffer.from(base64, "base64");
+        const answer = () => response.writeHead(status, headers).end(content);
         if (delayMs === 0) answer();
         else setTimeout(answer, delayMs);
       });
@@ -56,5 +60,5 @@ export async function withServer<C extends HttpCase>(given: C, use: (own: C, htt
   const { trusted, ...limits } = given.http ?? {};
   const identity = trusted === undefined ? undefined : selfSigned("localhost");
   const policy = { allowedHosts: ["127.0.0.1", "localhost"], allowPrivateAddresses: true, ...limits, ...(trusted ? { ca: identity!.cert } : {}) };
-  await serving(listener, (port) => use(JSON.parse(JSON.stringify(given).replace(/(127\.0\.0\.1|localhost):0\//g, `$1:${port}/`)) as C, policy, seen), identity);
+  await serving(listener, (port) => use(JSON.parse(withPort(given, port)) as C, policy, seen), identity);
 }

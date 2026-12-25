@@ -6,7 +6,7 @@ import test from "node:test";
 import { admitHttp, isPublicAddress, type HttpPolicy } from "../src/http-call.js";
 import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-execution.js";
 import { selfSigned } from "./certificate.js";
-import { scripted, serving, type Answer, type Seen } from "./http-server.js";
+import { scripted, serving, withServer, type Answer, type Seen } from "./http-server.js";
 import { readFixture } from "./scripted-host.js";
 
 type Case = {
@@ -32,21 +32,16 @@ async function failure(promise: Promise<unknown>): Promise<ReturnType<WorkflowEx
   return error.asDict();
 }
 
-for (const recorded of await readFixture<Case[]>("javascript-http-call.json")) {
-  test(`HTTP fixture: ${recorded.id}`, SOON, async () => {
-    const { seen, listener } = scripted(recorded.server);
-    await serving(listener, async (port) => {
-      // Port 0 in a fixture stands for the port of the server.
-      const fixture = JSON.parse(JSON.stringify(recorded).replaceAll("127.0.0.1:0", `127.0.0.1:${port}`)) as Case;
-      const running = executeLiteralWorkflow(workflow(fixture.tasks, fixture.workflow), fixture.input, { http: LOCAL });
-      if (fixture.error === undefined) assert.deepEqual(await running, { status: "completed", output: fixture.output });
-      else assert.deepEqual(await failure(running), fixture.error);
-      const operations = seen.map(({ operation }) => operation);
-      assert.deepEqual(operations.map((item) => operations.indexOf(item)), fixture.operations);
-      assert.ok(seen.every(({ sameOperation }) => sameOperation));
-      assert.deepEqual(seen.map(({ operation: _, sameOperation: __, ...request }) => request), fixture.requests);
-    });
-  });
+for (const name of ["javascript-http-call.json", "javascript-openapi-call.json"]) for (const recorded of await readFixture<Case[]>(name)) {
+  test(`HTTP fixture: ${recorded.id}`, SOON, () => withServer(recorded, async (fixture, http, seen = []) => {
+    const running = executeLiteralWorkflow(workflow(fixture.tasks, fixture.workflow), fixture.input, { http });
+    if (fixture.error === undefined) assert.deepEqual(await running, { status: "completed", output: fixture.output });
+    else assert.deepEqual(await failure(running), fixture.error);
+    const operations = seen.map(({ operation }) => operation);
+    assert.deepEqual(operations.map((item) => operations.indexOf(item)), fixture.operations);
+    assert.ok(seen.every(({ sameOperation }) => sameOperation));
+    assert.deepEqual(seen.map(({ operation: _, sameOperation: __, ...request }) => request), fixture.requests);
+  }));
 }
 
 test("two runs of a workflow do not share an operation key", async () => {

@@ -1,4 +1,4 @@
-"""HTTP calls against a local server: cases the JavaScript component must match, on Python."""
+"""HTTP and OpenAPI calls to a local server: cases the JavaScript component must match."""
 
 import asyncio
 import json
@@ -9,33 +9,30 @@ import pytest
 from engine_cases import engine_cases
 from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import RuntimeConfig
-from open_workflow_agent.protocols import HttpClient, ProtocolServices
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
-from scripted_http_server import scripted_http_server
+from scripted_http_server import http_case
 
-CASES = json.loads(
-    (Path(__file__).resolve().parents[1] / "fixtures/javascript-http-call.json").read_text(
-        encoding="utf-8"
-    )
-)
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+CASES = [
+    case
+    for name in ("javascript-http-call", "javascript-openapi-call")
+    for case in json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 @pytest.mark.parametrize("name,engine_type", engine_cases())
-async def test_same_http_call_fixtures_match_python(tmp_path, case, name, engine_type):
+async def test_same_call_fixtures_match_python(tmp_path, case, name, engine_type):
     services = RuntimeServices(RuntimeConfig(), model=FakeModel(), database_root=tmp_path)
-    services.protocols = ProtocolServices(HttpClient(allowed_hosts={"127.0.0.1"}))
     engine = engine_type()
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
         available = engine.native.available if name == "adk" else engine.native.task_nodes_available
         assert available, "selected HTTP fixture SDK must be actual native execution"
     await engine.initialize(services)
     try:
-        with scripted_http_server(case["server"]) as (port, requests):
-            # Port 0 in a fixture stands for the port of the server.
-            fixture = json.loads(json.dumps(case).replace("127.0.0.1:0", f"127.0.0.1:{port}"))
+        with http_case(case, services, tmp_path) as (fixture, requests):
             plan = compile_workflow(
                 {
                     "document": {

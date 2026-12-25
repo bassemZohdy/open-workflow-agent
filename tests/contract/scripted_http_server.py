@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -14,18 +15,23 @@ from pathlib import Path
 
 from open_workflow_agent.protocols import HttpClient, ProtocolServices
 
-RECORDED_HEADERS = ("accept", "authorization", "content-type", "x-one", "x-sent")
+RECORDED_HEADERS = ("accept", "authorization", "content-type", "cookie", "x-one", "x-sent")
 
 
 def shown(request):
     return {key: request[key] for key in ("method", "target", "headers", "body")}
 
 
+def with_port(value, port):
+    return re.sub(r"(127\.0\.0\.1|localhost):0\b", rf"\g<1>:{port}", json.dumps(value))
+
+
 @contextmanager
 def scripted_http_server(answers, certificate=None):
     """Yields the port and the recorded requests. The last answer is used again.
 
-    An answer with ``echo`` returns the request that it answers.
+    An answer with ``echo`` returns the request that it answers, and one with ``json`` that value.
+    Port 0 in ``json`` stands for the port of the server.
     """
     requests = []
     lock = threading.Lock()
@@ -56,6 +62,8 @@ def scripted_http_server(answers, certificate=None):
                 if "base64" in answer
                 else json.dumps(shown(request)).encode("utf-8")
                 if answer.get("echo")
+                else with_port(answer["json"], self.server.server_address[1]).encode("utf-8")
+                if "json" in answer
                 else answer["body"].encode("utf-8")
             )
             status = answer.get("status", 200)
@@ -138,7 +146,4 @@ def http_case(case, services, directory):
         )
     )
     with scripted_http_server(case["server"], certificate) as (port, requests):
-        text = json.dumps(case)
-        for host in ("127.0.0.1", "localhost"):
-            text = text.replace(f"{host}:0/", f"{host}:{port}/")
-        yield json.loads(text), requests
+        yield json.loads(with_port(case, port)), requests

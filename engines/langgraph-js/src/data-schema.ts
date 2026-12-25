@@ -58,7 +58,8 @@ function equal(left: Json, right: Json): boolean {
   return left === right;
 }
 
-function resolve(root: Json, reference: string): Json | undefined {
+/** The value that a reference within the document points to. */
+export function resolve(root: Json, reference: string): Json | undefined {
   if (reference === "#") return root;
   if (!reference.startsWith("#/")) return undefined;
   let fragment: string;

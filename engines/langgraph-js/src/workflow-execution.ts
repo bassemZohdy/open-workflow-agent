@@ -11,6 +11,7 @@ import {
   type Jq, type Json, type Variables,
 } from "./expressions.js";
 import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type HttpPolicy } from "./http-call.js";
+import { callOpenApi } from "./openapi-call.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
   RunStopped, ToolCallError, type HostOptions, type ModelHost,
@@ -55,8 +56,8 @@ type Task = Readonly<{
   loop?: Readonly<{ each: string; at: string; source: Json; guard?: Json; children: readonly Task[] }>;
   fallback?: SwitchCase;
   problem?: Readonly<Record<string, Json>>;
-  /** A direct model call or an agent call. */
-  completion?: "llm" | "agent" | "http";
+  /** A call that the host has made possible. */
+  completion?: "llm" | "agent" | "http" | "openapi";
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -267,6 +268,7 @@ function evaluateSlot(jq: Jq, task: Pick<Task, "reference">, data: Json, value: 
 const MODEL_CALL = "llm:1.0.0@default";
 const AGENT_CALL = "agent:1.0.0@default";
 const HTTP_CALL = "http";
+const OPENAPI_CALL = "openapi";
 
 /** What a call passes on: its `with`, or else the task input. */
 function callInput(jq: Jq, task: Task, data: Json, variables: Variables): Json {
@@ -283,19 +285,31 @@ function admitHttpArguments(value: unknown, reference: string): void {
   if (typeof uri === "string" && !hasExpression(uri) && hasTemplate(uri)) reject(`${reference}/endpoint`);
 }
 
+/** The description's address is text or an expression, as in core. This component holds no credentials. */
+function admitOpenApiArguments(value: unknown, reference: string): void {
+  if (!object(value)) reject(reference);
+  if (value.authentication !== undefined) reject(`${reference}/authentication`);
+  const endpoint = object(value.document) ? value.document.endpoint : undefined;
+  if (typeof endpoint !== "string" || (!hasExpression(endpoint) && hasTemplate(endpoint))) reject(`${reference}/document/endpoint`);
+}
+
 /** A response is checked like any other value. The request was made, so nothing may repeat it. */
-function httpResult(value: Json): Json {
+function responseValue(value: Json, subject: "HTTP request" | "OpenAPI operation"): Json {
   try {
-    return bounded(value, "/");
+    return sortKeys(bounded(value, "/"));
   } catch {
-    throw new OutcomeUnknown("HTTP request", "invalid_response");
+    throw new OutcomeUnknown(subject, "invalid_response");
   }
 }
 
 async function callHost(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
   const value = callInput(run.jq, task, data, variables);
+  // Reading an OpenAPI description changes nothing, so until its operation is sent the outcome is known.
+  let sent = task.completion !== "openapi";
+  const operation = () => createHash("sha256").update(run.path).digest("hex");
   try {
-    if (task.completion === "http") return sortKeys(httpResult(await callHttp(run.http!, value, createHash("sha256").update(run.path).digest("hex"), run.signal)));
+    if (task.completion === "http") return responseValue(await callHttp(run.http!, value, operation(), run.signal), "HTTP request");
+    if (task.completion === "openapi") return responseValue(await callOpenApi(run.http!, value, operation(), run.signal, () => { sent = true; }), "OpenAPI operation");
     const say = run.observation?.say?.bind(undefined, task);
     return sortKeys(await (task.completion === "agent" ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say)));
   } catch (error) {
@@ -307,7 +321,7 @@ async function callHost(task: Task, data: Json, variables: Variables, run: Run):
     throw new WorkflowExecutionError(code, error.message, task.reference,
       error instanceof PromptProfileError ? { reason: error.reason } : error instanceof HttpCallError ? error.details : {}, { status: 500, type: COMMUNICATION_ERROR_TYPE });
   } finally {
-    for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
+    if (sent) for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
     // However a stopped call ends, the run was stopped.
     assertRunning(run.signal);
   }
@@ -572,6 +586,7 @@ function compileScope(
       const at = `${taskReference}/with`;
       const payload = body.with === undefined ? undefined : bounded(body.with, at);
       if (completion === "http") admitHttpArguments(body.with, at);
+      if (completion === "openapi") admitOpenApiArguments(body.with, at);
       if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, at, visible);
       operation = {
         ...(payload === undefined ? {} : { payload }),
@@ -919,14 +934,14 @@ export function literalExecutionCapabilities() {
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL], httpRequires: "host_allowed_hosts", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL], httpRequires: "host_allowed_hosts", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
 }
 
 export type WorkflowOptions = HostOptions & Readonly<{
-  /** Allows `call: http`, only to the hosts it names. */
+  /** Allows `call: http` and `call: openapi`, only to the hosts it names. */
   http?: HttpPolicy;
   /**
    * Receives the native events of a workflow that requires `langgraph.streams@1.0.0`, in order and all
@@ -976,7 +991,7 @@ export async function executeLiteralWorkflow(
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
   const calls = new Map<string, NonNullable<Task["completion"]>>([
-    ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"]] as const),
+    ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"]] as const),
   ]);
   const admission: Admission = { tasks: 0, calls, jq, reusable, used: new Set() };
   const tasks = compileScope(definition.do, "/do", admission);

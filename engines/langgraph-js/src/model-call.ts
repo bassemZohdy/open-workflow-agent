@@ -64,8 +64,8 @@ export class PromptProfileError extends ModelCallError {
 
 /** The action may have happened but gave no usable answer, so a workflow must not catch and repeat it. */
 export class OutcomeUnknown extends Error {
-  constructor(subject: "model" | "agent tool" | "HTTP request", readonly reason: "timeout" | "transport_failure" | "invalid_response") {
-    super(`${subject} ${reason === "invalid_response" ? "returned an unusable outcome" : "outcome remains unresolved"}`);
+  constructor(subject: "model" | "agent tool" | "HTTP request" | "OpenAPI operation", readonly reason: string, message?: string) {
+    super(message ?? `${subject} ${reason === "invalid_response" ? "returned an unusable outcome" : "outcome remains unresolved"}`);
     this.name = "OutcomeUnknown";
   }
 }
