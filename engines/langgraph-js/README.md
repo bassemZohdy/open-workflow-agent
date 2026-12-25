@@ -23,8 +23,9 @@ program, and builds actual LangGraph nodes for literal `set`, inline `raise`, ne
 Tasks support `if`, `input.from`, `output.as` and `export.as`, with `$context`, `$input`
 and `$output` available where core provides them. The workflow itself supports
 `input.from` and `output.as`. Each `input`, `output` and `export` also accepts an inline
-JSON Schema 2020-12 document. `call: llm:1.0.0@default` and, without tools,
-`call: agent:1.0.0@default` run when the host passes `options.model`; see
+JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
+run when the host passes `options.model`. The agent can use only the tools in
+`options.agentTools`, and each tool must validate what the model sends it; see
 [model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
@@ -55,8 +56,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 316 tests; each actual Python SDK passes all
-198 shared success/fault cases and 62 shared model-call cases. This finite comparison does not establish full
+The current package suite passes 369 tests; each actual Python SDK passes all
+198 shared success/fault cases and 111 shared model-call cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

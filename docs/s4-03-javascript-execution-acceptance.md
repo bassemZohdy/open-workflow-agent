@@ -342,47 +342,71 @@ when `with` is absent. The answer is the task's result. The host passes the mode
 `options.model`; this package has no provider client and reads no credentials. Without a
 model, a workflow that contains the call is rejected before it starts.
 
-The 35 `llm` cases in `tests/fixtures/javascript-model-call.json` run identically on Node, ADK and
-LangGraph, all with scripted models. Each case checks the prompts the model received as
-well as the result. They are separate from the 198 literal cases, whose capture still
-rejects every call, so the hosted exact-source comparison does not cover them.
+The 39 `llm` and 72 agent cases in `tests/fixtures/javascript-model-call.json` run
+identically on Node, ADK and LangGraph, all with scripted models and tools. Each case
+checks the prompts the model received and the tool calls made, as well as the result. Core
+runs them with `model.bounds` configured, because this component always applies those
+limits. They are separate from the 198 literal cases, whose capture still rejects every
+call, so the hosted exact-source comparison does not cover them.
 
 - A `ModelCallError` is a catchable `model_error` (type `communication`, status 500).
-- A timeout, any other model exception, or a response that is not bounded JSON is a
+- A timeout, any other model exception, or an unusable answer is a
   `workflow_execution_error` with `reason` `timeout`, `transport_failure` or
-  `invalid_response`. `catch` does not handle it, because the model may already have
-  acted. This matches core with `model.bounds` configured. Core without bounds has no such limit.
+  `invalid_response`. `catch` does not handle it, because the model may already have acted.
+- A prompt or an answer is at most 1 MiB, 32 levels deep and 65536 values and keys, with
+  integers in JavaScript's safe range. A prompt outside these limits is a catchable
+  `model_error` with `reason` `data_limit` or `invalid_data`, and the model is not asked.
+  An answer outside them, or with a malformed tool request, is unusable.
+- A well-formed tool request in the answer is returned as data.
 - The time limit is 30 seconds by default and at most 120 seconds, and it aborts the
-  model's `signal`. Prompts and responses are copied, and responses are limited to 1 MiB.
-  Integers outside JavaScript's safe range are an unusable response.
+  model's `signal`. Prompts and answers are copied.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: tools, streaming, real
-providers, retries, reusable and external catalog functions, and protocol calls. There is
-no durable record of a call, so a restarted workflow would call the model again.
+Not included: streaming, real providers, retries, reusable and external catalog functions,
+and protocol calls. There is no durable record of a call, so a restarted workflow would
+call the model and any tools again.
 
-At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479) passes all 23 jobs: Node 287/287, directly and in its
-isolated image, and the 35 cases in the ADK, LangGraph and root suites. S4-03 remains open.
+At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479)
+passes all 23 jobs: Node 287/287, directly and in its isolated image, and the 35 cases
+that existed then in the ADK, LangGraph and root suites.
 
-## Agent call without tools
+## Agent call and tools
 
 `call: agent:1.0.0@default` runs with the same host model, limits and failure rules, so the
-generated default workflow runs too. Twenty-seven more shared cases (62 in total) match on
-Node, ADK and LangGraph with scripted models.
+generated default workflow runs too.
 
 - The prompt is the evaluated `with` object, or the task input. A value that is not an
   object is wrapped as `{"input": value}`.
 - The host's instruction and tool list replace any `instruction` or `tools` the workflow
   supplies. The instruction is `options.agentInstruction`, at most 64 KiB, with core's
   default text.
-- An answer that asks for a tool is a catchable `tool_error` and nothing runs. A tool name
-  that is missing, empty, not text or over 128 bytes is an unusable response, as in core
-  with `model.bounds` configured.
-- Known difference: this component has no agent tools, so the prompt's `tools` list is
-  empty. Core always offers at least `search_knowledge`. The shared cases run core with
-  its agent tools switched off, so they do not show equal prompts for a default deployment.
-- Not included: tools and tool-call rounds, agent roles, knowledge, memory and sessions.
+- The host passes tools as `options.agentTools`: at most 64, each with a unique name and an
+  `invoke` function. That list is the only approval. It is fixed when the run starts, and a
+  request for any other name is a catchable `tool_error`. The prompt lists tool names only,
+  as in core, so the host's model must know what each tool expects.
+- An answer can request up to 16 tools. Every request is checked before any tool runs, so
+  one malformed request stops them all. Tools then run one at a time in order, and the
+  model is asked again with their results. After 8 rounds the call fails with a catchable
+  `tool_error`.
+- The model writes the arguments, which are at most 64 KiB. This component checks their
+  form, not their meaning, so each tool must validate what it receives.
+- A `ToolCallError` is a catchable `tool_error`. A tool that throws anything else, or
+  passes `options.toolTimeoutMs` (same default and maximum as the model), has an unknown
+  outcome that `catch` does not handle.
+- A result that cannot go into the next prompt is a catchable `model_error`. The prompt
+  carries each new result twice, as in core, so one result must stay under about 512 KiB.
+- `catch` can run after some tools have already acted, so calling the agent again can
+  repeat them.
+- Known differences: core always offers its built-in tools, at least `search_knowledge`, so
+  prompts differ in a default deployment; the shared cases offer core only their own tools.
+  Core reports an unexpected exception from a tool as a catchable
+  `workflow_execution_error`; here `catch` does not handle it. A value that breaks two
+  limits at once can report the other `reason`.
+- Not included: built-in knowledge and memory tools, HTTP, MCP, OpenAPI and A2A tools,
+  per-call authorization, agent roles, sessions, and a time limit for the whole agent call.
 
-Local evidence: Node 316/316 passes, and the 62 cases pass on ADK and LangGraph. Hosted CI
-has not run on this slice. S4-03 remains open.
+Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
+12500 generated scripts give the same results, prompts and tool calls as core's own agent
+and `llm` functions; they are not committed. Hosted CI has not run on this slice. S4-03
+remains open.

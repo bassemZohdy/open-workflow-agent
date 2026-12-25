@@ -1,10 +1,29 @@
 import type { Json } from "./expressions.js";
 
+/** `signal` aborts when the action's time limit passes. */
+type ActionOptions = Readonly<{ signal: AbortSignal }>;
+
 /** A model supplied by the host. This package ships no provider client and reads no credentials. */
 export interface WorkflowModel {
-  /** `signal` aborts when the call's time limit passes. */
-  complete(prompt: Json, options: Readonly<{ signal: AbortSignal }>): Promise<unknown>;
+  complete(prompt: Json, options: ActionOptions): Promise<unknown>;
 }
+
+/** A tool the host approves for agent calls. A workflow or a model can name one but never add one. */
+export interface AgentTool {
+  readonly name: string;
+  /** The model writes `request`, so the tool must check it. Returning nothing gives the model `null`. */
+  invoke(request: Json, options: ActionOptions): Promise<unknown>;
+}
+
+export type HostOptions = Readonly<{
+  /** Without a model, a workflow that calls one is rejected before it starts. */
+  model?: WorkflowModel;
+  modelTimeoutMs?: number;
+  agentInstruction?: string;
+  /** Listed to the model in this order. */
+  agentTools?: readonly AgentTool[];
+  toolTimeoutMs?: number;
+}>;
 
 /**
  * A known model failure, which a workflow may catch. The message becomes the public error message,
@@ -17,82 +36,221 @@ export class ModelCallError extends Error {
   }
 }
 
-/** The model may have acted but gave no usable answer, so a workflow must not catch and repeat it. */
-export class ModelOutcomeUnknown extends Error {
-  constructor(readonly reason: "timeout" | "transport_failure" | "invalid_response") {
-    super(reason === "invalid_response" ? "model returned an unusable outcome" : "model outcome remains unresolved");
-    this.name = "ModelOutcomeUnknown";
+/** A known tool failure, which a workflow may catch. The same rule applies to its message. */
+export class ToolCallError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolCallError";
   }
 }
 
-/** Core's default completion time limit and the most it lets a deployment choose. */
-export const DEFAULT_MODEL_TIMEOUT_MS = 30_000;
-export const MAX_MODEL_TIMEOUT_MS = 120_000;
-
-/** Text that cannot be encoded as UTF-8 would change silently when stored or sent on. */
-function wellFormed(value: Json): boolean {
-  if (typeof value === "string") return Buffer.from(value, "utf8").toString("utf8") === value;
-  if (value === null || typeof value !== "object") return true;
-  return Array.isArray(value) ? value.every(wellFormed)
-    : Object.entries(value).every(([key, item]) => wellFormed(key) && wellFormed(item));
+/** The model was not asked, because the prompt is outside core's finite profile. */
+export class PromptProfileError extends ModelCallError {
+  constructor(readonly reason: "data_limit" | "invalid_data") {
+    super("model response is outside the finite adapter profile"); // Core's message, for prompts too.
+    this.name = "PromptProfileError";
+  }
 }
 
-/** Core's default agent instruction. */
-export const DEFAULT_AGENT_INSTRUCTION = "You are a helpful assistant.";
-export const MAX_AGENT_INSTRUCTION_BYTES = 65_536;
-const MAX_TOOL_NAME_BYTES = 128;
+/** The action may have happened but gave no usable answer, so a workflow must not catch and repeat it. */
+export class OutcomeUnknown extends Error {
+  constructor(subject: "model" | "agent tool", readonly reason: "timeout" | "transport_failure" | "invalid_response") {
+    super(`${subject} ${reason === "invalid_response" ? "returned an unusable outcome" : "outcome remains unresolved"}`);
+    this.name = "OutcomeUnknown";
+  }
+}
 
-const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
+// Core's defaults and limits when a deployment configures `model.bounds`.
+const DEFAULT_TIMEOUT_MS = 30_000;
+const MAX_TIMEOUT_MS = 120_000;
+const DEFAULT_AGENT_INSTRUCTION = "You are a helpful assistant.";
+const MAX_AGENT_INSTRUCTION_BYTES = 65_536;
+const MAX_DATA_BYTES = 1_048_576;
+const MAX_DATA_NODES = 65_536;
+const MAX_DATA_DEPTH = 32;
+const MAX_REQUESTS = 16;
+const MAX_REQUEST_BYTES = 65_536;
+const MAX_REQUEST_NAME_BYTES = 128;
+const MAX_TOOLS = 64;
+const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
+export const MAX_AGENT_ROUNDS = 8;
+
+/** Fails unless a host value is plain, finite JSON. */
+type Admit = (value: unknown) => asserts value is Json;
+type JsonObject = { [key: string]: Json };
+export type ModelHost = Readonly<{
+  model: WorkflowModel;
+  modelTimeoutMs: number;
+  instruction: string;
+  tools: ReadonlyMap<string, AgentTool["invoke"]>;
+  toolTimeoutMs: number;
+  admit: Admit;
+}>;
+
+function timeLimit(value: number | undefined, name: string): number {
+  const selected = value ?? DEFAULT_TIMEOUT_MS;
+  if (!Number.isInteger(selected) || selected <= 0 || selected > MAX_TIMEOUT_MS) throw new RangeError(`${name} is outside its bound`);
+  return selected;
+}
+
+/** Checks the host's options and copies its tool list, so a later change cannot add a tool to a run. */
+export function admitHost(options: HostOptions, admit: Admit): ModelHost | undefined {
+  const modelTimeoutMs = timeLimit(options.modelTimeoutMs, "modelTimeoutMs");
+  const toolTimeoutMs = timeLimit(options.toolTimeoutMs, "toolTimeoutMs");
+  const instruction = options.agentInstruction ?? DEFAULT_AGENT_INSTRUCTION;
+  if (typeof instruction !== "string" || Buffer.byteLength(instruction, "utf8") > MAX_AGENT_INSTRUCTION_BYTES) {
+    throw new RangeError("agentInstruction is outside its bound");
+  }
+  const supplied: readonly AgentTool[] = options.agentTools ?? [];
+  if (!Array.isArray(supplied) || supplied.length > MAX_TOOLS) throw new RangeError("agentTools is outside its bound");
+  const tools = new Map<string, AgentTool["invoke"]>();
+  for (const tool of supplied as readonly AgentTool[]) {
+    if (typeof tool?.name !== "string" || !TOOL_NAME.test(tool.name) || tools.has(tool.name) || typeof tool.invoke !== "function") {
+      throw new RangeError("agentTools has an invalid or repeated tool");
+    }
+    tools.set(tool.name, tool.invoke.bind(tool));
+  }
+  if (options.model === undefined) return undefined;
+  return { model: options.model, modelTimeoutMs, instruction, tools, toolTimeoutMs, admit };
+}
+
+const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The host's instruction and tool list replace any the workflow supplies. No tools exist here yet. */
-export function agentPrompt(payload: Json, instruction: string): Json {
-  return { ...(isObject(payload) ? payload : { input: payload }), instruction, tools: [] };
-}
-
-/** Name of the first tool the agent's answer asks for, or `undefined` when the answer is final. */
-export function requestedTool(answer: Json): string | undefined {
-  if (!isObject(answer)) return undefined;
-  const request = isObject(answer.tool_call) ? answer.tool_call
-    : Array.isArray(answer.tool_calls) ? answer.tool_calls.find(isObject) : undefined;
-  if (request === undefined) return undefined;
-  const name = request.name;
-  if (typeof name !== "string" || name === "" || Buffer.byteLength(name, "utf8") > MAX_TOOL_NAME_BYTES) {
-    throw new ModelOutcomeUnknown("invalid_response");
+/** Why JSON is outside core's finite profile for model data, or `undefined` when it fits. */
+function profileViolation(value: Json, limit: number): "data_limit" | "invalid_data" | undefined {
+  const pending: { item: Json; depth: number }[] = [{ item: value, depth: 0 }];
+  let nodes = 0;
+  let bytes = 0;
+  let unsafeNumber = false;
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { item, depth } = next;
+    if (++nodes > MAX_DATA_NODES || depth > MAX_DATA_DEPTH) return "data_limit";
+    if (typeof item === "string") {
+      // Text that cannot be encoded as UTF-8 would change silently when stored or sent on.
+      if (Buffer.from(item, "utf8").toString("utf8") !== item) return "invalid_data";
+      bytes += Buffer.byteLength(item, "utf8");
+      if (bytes > limit) return "data_limit";
+    } else if (typeof item === "number") {
+      unsafeNumber ||= !Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item));
+    } else if (typeof item === "object" && item !== null) {
+      // Core counts an object's keys as values one level down.
+      const children = Array.isArray(item) ? item : [...Object.keys(item), ...Object.values(item)];
+      if (children.length > 2 * MAX_DATA_NODES) return "data_limit";
+      for (const child of children) pending.push({ item: child, depth: depth + 1 });
+    }
   }
-  return name;
+  if (unsafeNumber) return "invalid_data";
+  return Buffer.byteLength(JSON.stringify(value), "utf8") > limit ? "data_limit" : undefined;
 }
 
-/** `admit` checks and copies the untrusted response; it throws when the response is not bounded JSON. */
-export async function completeModel(
-  model: WorkflowModel, prompt: Json, timeoutMs: number, admit: (value: unknown) => Json,
-): Promise<Json> {
+/** What a request passes to its tool. */
+function requestValue(request: JsonObject): Json {
+  if (Object.hasOwn(request, "arguments")) return request.arguments;
+  return Object.hasOwn(request, "input") ? request.input : {};
+}
+
+function validRequest(request: Json): request is JsonObject {
+  if (!isObject(request) || Object.keys(request).some((key) => !["name", "arguments", "input"].includes(key))) return false;
+  const { name } = request;
+  return typeof name === "string" && name !== "" && Buffer.byteLength(name, "utf8") <= MAX_REQUEST_NAME_BYTES
+    && !(Object.hasOwn(request, "arguments") && (Object.hasOwn(request, "input") || !isObject(request.arguments)))
+    && profileViolation(requestValue(request), MAX_REQUEST_BYTES) === undefined;
+}
+
+/** The tool requests in an answer. One bad request makes the whole answer unusable, so no tool runs. */
+function toolRequests(answer: Json): readonly JsonObject[] {
+  if (!isObject(answer)) return [];
+  const single = Object.hasOwn(answer, "tool_call");
+  const list = Object.hasOwn(answer, "tool_calls");
+  if (!single && !list) return [];
+  const requests = list ? answer.tool_calls : [answer.tool_call];
+  if ((single && list) || !Array.isArray(requests) || requests.length === 0 || requests.length > MAX_REQUESTS || !requests.every(validRequest)) {
+    throw new OutcomeUnknown("model", "invalid_response");
+  }
+  return requests;
+}
+
+/** Runs one host action within its time limit. Only a `Known` failure keeps its message. */
+async function dispatch(
+  subject: "model" | "agent tool", Known: typeof ModelCallError | typeof ToolCallError, timeoutMs: number,
+  action: (options: ActionOptions) => Promise<unknown>,
+): Promise<unknown> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, fail) => {
     timer = setTimeout(() => {
-      // Settle first: a model that rejects on abort must not change the reported reason.
-      fail(new ModelOutcomeUnknown("timeout"));
+      // Settle first: a host that rejects on abort must not change the reported reason.
+      fail(new OutcomeUnknown(subject, "timeout"));
       controller.abort();
     }, timeoutMs);
   });
-  let response: unknown;
   try {
-    const pending = (async () => model.complete(structuredClone(prompt), { signal: controller.signal }))();
-    response = await Promise.race([pending, expired]);
+    return await Promise.race([(async () => action({ signal: controller.signal }))(), expired]);
   } catch (error) {
-    if (error instanceof ModelCallError || error instanceof ModelOutcomeUnknown) throw error;
-    // The original message may hold provider details, so it is dropped.
-    throw new ModelOutcomeUnknown("transport_failure");
+    if (error instanceof Known || error instanceof OutcomeUnknown) throw error;
+    // The original message may hold private details, so it is dropped.
+    throw new OutcomeUnknown(subject, "transport_failure");
   } finally {
     clearTimeout(timer);
   }
-  let value: Json;
+}
+
+async function ask(host: ModelHost, prompt: Json): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
+  const violation = profileViolation(prompt, MAX_DATA_BYTES);
+  if (violation !== undefined) throw new PromptProfileError(violation);
+  const response = await dispatch("model", ModelCallError, host.modelTimeoutMs,
+    (options) => host.model.complete(structuredClone(prompt), options));
   try {
-    value = admit(response);
+    host.admit(response);
+    if (profileViolation(response, MAX_DATA_BYTES) !== undefined) throw new OutcomeUnknown("model", "invalid_response");
+    const answer = structuredClone(response);
+    return { answer, requests: toolRequests(answer) };
   } catch {
-    throw new ModelOutcomeUnknown("invalid_response");
+    throw new OutcomeUnknown("model", "invalid_response");
   }
-  if (!wellFormed(value)) throw new ModelOutcomeUnknown("invalid_response");
-  return value;
+}
+
+/** One direct model call. A tool request in the answer is returned as data. */
+export async function completeModel(host: ModelHost, prompt: Json): Promise<Json> {
+  return (await ask(host, prompt)).answer;
+}
+
+async function invokeTool(host: ModelHost, name: string, request: Json): Promise<Json> {
+  const tool = host.tools.get(name);
+  if (tool === undefined) throw new ToolCallError(`agent tool is not approved for managed function context: ${name}`);
+  const result = await dispatch("agent tool", ToolCallError, host.toolTimeoutMs, (options) => tool(structuredClone(request), options));
+  if (result === undefined) return null;
+  try {
+    host.admit(result);
+    return structuredClone(result);
+  } catch {
+    // The tool finished, so this is not an unknown outcome. As in core, the answer's other requests
+    // still run and the next prompt is refused: NaN stands in for the value that cannot be sent.
+    return Number.NaN;
+  }
+}
+
+/** Core's agent loop: ask, run the requested tools in order, and ask again with their results. */
+export async function runAgent(host: ModelHost, payload: Json): Promise<Json> {
+  // The host's instruction and tool list replace any the workflow supplies.
+  const prompt: JsonObject = {
+    ...(isObject(payload) ? payload : { input: payload }), instruction: host.instruction, tools: [...host.tools.keys()],
+  };
+  const messages: Json[] = [{ role: "user", content: Object.hasOwn(prompt, "input") ? prompt.input : prompt }];
+  let current = prompt;
+  for (let round = 0; round < MAX_AGENT_ROUNDS; round++) {
+    const { answer, requests } = await ask(host, current);
+    if (requests.length === 0) return answer;
+    messages.push({ role: "assistant", tool_calls: [...requests] });
+    const results: Json[] = [];
+    for (const request of requests) {
+      const { name } = request;
+      const result = await invokeTool(host, name as string, requestValue(request));
+      results.push({ name, result });
+      messages.push({ role: "tool", name, content: result });
+    }
+    current = { ...prompt, messages, tool_results: results };
+  }
+  throw new ToolCallError("agent exceeded the maximum tool-call rounds");
 }
