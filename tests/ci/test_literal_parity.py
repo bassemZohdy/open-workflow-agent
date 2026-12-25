@@ -6,13 +6,16 @@ import copy
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from ci.literal_parity import (
     ENGINES,
+    FIXTURES,
     MAX_REPORT_BYTES,
+    ROOT,
     ParityError,
     aggregate,
     envelope,
@@ -80,7 +83,6 @@ def test_shared_outcome_job_requires_actual_all_three_source_matched_producers()
         {"wait": {"seconds": 1}},
         {"emit": {"event": {"with": {"source": "https://example.test", "type": "x"}}}},
         {"raise": {"error": {"status": 400, "type": "https://e.test/a", "title": "${ env }"}}},
-        {"set": {"ok": True}, "output": {"as": "${ env }"}},
     ],
 )
 def test_capture_admission_rejects_fixture_operations_that_could_leave_literal_profile(body):
@@ -116,7 +118,7 @@ def reports():
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():
     result = aggregate(reports(), SOURCE)
-    assert result["case_count"] == 111 and result["engines"] == sorted(ENGINES)
+    assert result["case_count"] == 198 and result["engines"] == sorted(ENGINES)
     assert result["outcome_parity"] is True
     assert (
         result["public_identity_parity"]
@@ -252,3 +254,65 @@ def test_capture_admission_accepts_the_sandboxed_control_flow_profile(body):
         }
     )
     validate_literal_plan(plan)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"evaluate": {"mode": "loose"}},
+        {"timeout": {"after": {"seconds": 1}}},
+    ],
+)
+def test_capture_admission_rejects_workflow_fields_outside_the_literal_profile(extra):
+    from open_workflow_agent.workflow import compile_workflow
+
+    document = {"dsl": "1.0.3", "namespace": "tests", "name": "capture", "version": "1.0.0"}
+    plan = compile_workflow({"document": document, "do": [{"a": {"set": {"n": 1}}}], **extra})
+    with pytest.raises(ParityError):
+        validate_literal_plan(plan)
+
+
+@pytest.mark.parametrize("section", ["input", "output", "export"])
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        {"schema": {"resource": {"endpoint": "https://example.test/schema"}}},
+        {"schema": {"document": True, "resource": {"endpoint": "https://example.test/schema"}}},
+        {"schema": {"document": True}, "other": 1},
+    ],
+)
+def test_capture_admission_rejects_external_data_schemas(section, declaration):
+    # Ordinary compilation already rejects these, so the capture guard is checked alone.
+    task = SimpleNamespace(kind="set", definition={"set": {"n": 1}, section: declaration})
+    plan = SimpleNamespace(
+        source={"document": {}, "do": []}, scopes=[SimpleNamespace(tasks=[task])]
+    )
+    with pytest.raises(ParityError):
+        validate_literal_plan(plan)
+
+
+def test_capture_profile_accepts_every_shared_fixture():
+    from open_workflow_agent.workflow import compile_workflow
+
+    for filename in FIXTURES:
+        for fixture in json.loads((ROOT / filename).read_text(encoding="utf-8")):
+            document = {
+                "dsl": "1.0.3",
+                "namespace": "tests",
+                "name": fixture["id"],
+                "version": "1.0.0",
+            }
+            source = {"document": document, "do": fixture["tasks"], **fixture.get("workflow", {})}
+            validate_literal_plan(compile_workflow(source))
+
+
+def test_isolated_javascript_image_contains_every_fixture_its_tests_read():
+    package = ROOT / "engines/langgraph-js"
+    copied = (package / "Dockerfile.tests").read_text(encoding="utf-8")
+    sources = "".join(path.read_text(encoding="utf-8") for path in (package / "test").glob("*.ts"))
+    # Tests name a fixture by its path or only by its file name.
+    fixtures = {
+        path.name for path in (ROOT / "tests/fixtures").glob("*.json") if path.name in sources
+    }
+    assert {"javascript-data-schema.json", "javascript-native-streams.json"} <= fixtures
+    assert sorted(name for name in fixtures if f"tests/fixtures/{name}" not in copied) == []

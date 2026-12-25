@@ -261,9 +261,10 @@ treated as a deferred task or as additional feature completion.
   remains unqualified at 89.20% core coverage and a Windows aggregate timeout.
   Follow-up `356ebb3` passes the root coverage gate and Windows shards; its only
   failed CI job is the LangGraph suite, which reached the 60-minute limit at 99%.
-  A `langgraph.streams.messages@1.0.0` candidate streams model answer text with
-  local SQLite/PostgreSQL evidence; hosted qualification remains pending.
+  A `langgraph.streams.messages@1.0.0` profile streams model answer text, with local
+  SQLite/PostgreSQL evidence and hosted CI and PostgreSQL workflows at `5f7b971`.
   Its existing loop/nesting limits and rejection gates are preserved.
+  The JavaScript component reports the base, task and message events to its host only.
   The first full qualification exposed CI setup, dependency-audit and aggregate
   stream-job allowance gaps; corrections and retained failures are recorded in
   the [2026-11-19 audit](docs/validation-history/project-status-2026-11-19.md).
@@ -370,10 +371,18 @@ treated as a deferred task or as additional feature completion.
 - [ ] **S4-03** (L) — Implement and independently qualify JavaScript/TypeScript; keep Python-only and JS-only differences visible.
   The optional TypeScript package admits official OWS definitions and executes
   literal set/do/raise, try/catch (literal error filters), non-competing fork
-  jq 1.8.2 `set` expressions, `switch` and `for` through actual native graphs. One hundred eleven shared
-  success/fault fixtures match locally across ADK, LangGraph Python and Node; the
-  Node package has 155 tests. This remains a component, not a complete engine adapter.
-  Public identity, durable services, expressions, calls and full runtime behavior
+  jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
+  `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
+  graphs. One hundred ninety-eight shared success/fault fixtures match across
+  ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
+  `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
+  host and match 111 more shared cases, also in hosted CI at `cc781d8`;
+  a failed fork branch stops the others as in 11 shared cases on both Python engines;
+  the host can observe native value, update, task and message events, which match LangGraph
+  Python on 49 shared runs; the Node package has 449 tests. This remains a component, not
+  a complete engine adapter.
+  Public identity, durable services, external and regular-expression schemas, the
+  remaining runtime variables, built-in agent tools, protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and

@@ -1807,7 +1807,15 @@ class WorkflowExecutor:
         tasks = list(task_list)
         if state.scope_executor is not None:
             await state.scope_executor.run_scope(self, tasks, state, prefix=prefix, indexed=indexed)
-            return
+        else:
+            await self._run_task_sequence(tasks, state, prefix=prefix, indexed=indexed)
+        # A nested task's directive applies to this scope only. The task that owns the
+        # scope must still follow its own `then`.
+        state.transition_selected = False
+
+    async def _run_task_sequence(
+        self, tasks: list[Any], state: ExecutionState, *, prefix: str, indexed: bool
+    ) -> None:
         index = 0
         while index < len(tasks):
             if state.flow.ended.is_set():

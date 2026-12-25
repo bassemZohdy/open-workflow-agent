@@ -3,7 +3,7 @@ import { loadJq } from "jq-wasm";
 /**
  * jq 1.8.2 evaluation of workflow-owned expressions, mirroring core's
  * `open_workflow_agent.expressions` for the literal-plus-expression profile.
- * No variable bindings are supplied, so ambient variables are rejected up front.
+ * The caller declares each slot's variables; other workflow-state variables are rejected up front.
  */
 
 export class ExpressionFailure extends Error {
@@ -13,7 +13,7 @@ export class ExpressionFailure extends Error {
   }
 }
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Jq = Awaited<ReturnType<typeof loadJq>>;
 export type Variables = Readonly<Record<string, Json>>;
 
@@ -39,9 +39,11 @@ const POSTLUDE = `
     then error("non-finite expression output") else . end
 `;
 
-// Variables core binds from the workflow state; this profile binds none.
+// Variables core binds from workflow state that this profile does not have.
+// `$context`, `$input` and `$output` exist only in the slots that declare them; elsewhere
+// they are undefined, exactly as in core.
 const UNBOUND_AMBIENT = new Set([
-  "$workflow", "$runtime", "$context", "$event", "$resume_input", "$task", "$input", "$output",
+  "$workflow", "$runtime", "$event", "$resume_input", "$task",
   "$secrets", "$authorization", "$error",
 ]);
 
@@ -231,7 +233,8 @@ function evaluateAtom(source: string, data: Json, variables: Variables): Json {
   validateExpressionData(data);
   let results: unknown[];
   try {
-    results = jq().json(structuredClone(data), program(source, bindingsFor(source, variables)));
+    // jq-wasm parses a string input as JSON text, so string data must be encoded first.
+    results = jq().json(typeof data === "string" ? JSON.stringify(data) : structuredClone(data), program(source, bindingsFor(source, variables)));
   } catch {
     throw new ExpressionFailure("jq expression evaluation failed");
   }

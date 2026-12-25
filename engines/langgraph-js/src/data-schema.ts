@@ -1,0 +1,267 @@
+/**
+ * Inline JSON Schema 2020-12 validation for task and workflow data.
+ *
+ * Core reports one violation: the first one after sorting by data path, visiting keywords in sorted
+ * order. This validator reproduces that choice, so both runtimes return the same error. Keywords
+ * whose result could differ between runtimes (regular expressions, `propertyNames`), dynamic scope
+ * and unevaluated-* are rejected at admission instead of being approximated or ignored.
+ */
+import type { Json } from "./expressions.js";
+
+type SchemaObject = { readonly [key: string]: Json };
+export type Violation = Readonly<{ path: string; validator: string }>;
+type Issue = { path: string[]; validator: string };
+
+const DIALECT = "https://json-schema.org/draft/2020-12/schema";
+const TYPES = ["array", "boolean", "integer", "null", "number", "object", "string"];
+const MAX_EVALUATIONS = 100_000;
+
+/** `invalid` is a malformed schema; the other reasons carry the position core reports. */
+export class DataSchemaError extends Error {
+  constructor(readonly reason: "invalid" | "unsupported" | "reference" | "limit", readonly path = "") {
+    super(reason);
+    this.name = "DataSchemaError";
+  }
+}
+
+function mapping(value: unknown): value is SchemaObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function byCodePoint(left: string, right: string): number {
+  const a = [...left];
+  const b = [...right];
+  for (let index = 0; index < Math.min(a.length, b.length); index++) {
+    if (a[index] !== b[index]) return a[index].codePointAt(0)! - b[index].codePointAt(0)!;
+  }
+  return a.length - b.length;
+}
+
+function byPath(left: Issue, right: Issue): number {
+  for (let index = 0; index < Math.min(left.path.length, right.path.length); index++) {
+    const order = byCodePoint(left.path[index], right.path[index]);
+    if (order !== 0) return order;
+  }
+  return left.path.length - right.path.length;
+}
+
+function equal(left: Json, right: Json): boolean {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((item, index) => equal(item, right[index]));
+  }
+  if (mapping(left) && mapping(right)) {
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length
+      && keys.every((key) => Object.hasOwn(right, key) && equal(left[key], right[key]));
+  }
+  return left === right;
+}
+
+function resolve(root: Json, reference: string): Json | undefined {
+  if (reference === "#") return root;
+  if (!reference.startsWith("#/")) return undefined;
+  let fragment: string;
+  try {
+    fragment = decodeURIComponent(reference.slice(2));
+  } catch {
+    return undefined;
+  }
+  let current: Json = root;
+  for (const raw of fragment.split("/")) {
+    const token = raw.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (Array.isArray(current)) {
+      if (!/^(0|[1-9][0-9]*)$/.test(token) || Number(token) >= current.length) return undefined;
+      current = current[Number(token)];
+    } else if (mapping(current) && Object.hasOwn(current, token)) current = current[token];
+    else return undefined;
+  }
+  return current;
+}
+
+const isString = (value: Json) => typeof value === "string";
+const isBoolean = (value: Json) => typeof value === "boolean";
+const isNumber = (value: Json) => typeof value === "number";
+const isCount = (value: Json) => Number.isInteger(value) && (value as number) >= 0;
+const isStringSet = (value: Json) => Array.isArray(value) && value.every(isString) && new Set(value).size === value.length;
+
+/** Value checks from the 2020-12 metaschema for keywords that hold no subschema. */
+const PLAIN: Readonly<Record<string, (value: Json) => boolean>> = {
+  $schema: isString, $ref: isString, $comment: isString, title: isString, description: isString, format: isString,
+  contentEncoding: isString, contentMediaType: isString,
+  deprecated: isBoolean, readOnly: isBoolean, writeOnly: isBoolean, uniqueItems: isBoolean,
+  default: () => true, const: () => true, examples: Array.isArray, enum: Array.isArray,
+  type: (value) => (Array.isArray(value) ? value.length > 0 && isStringSet(value) : isString(value))
+    && [value].flat().every((name) => TYPES.includes(name as string)),
+  required: isStringSet,
+  dependentRequired: (value) => mapping(value) && Object.values(value).every(isStringSet),
+  maximum: isNumber, minimum: isNumber, exclusiveMaximum: isNumber, exclusiveMinimum: isNumber,
+  multipleOf: (value) => isNumber(value) && (value as number) > 0,
+  maxLength: isCount, minLength: isCount, maxItems: isCount, minItems: isCount,
+  maxContains: isCount, minContains: isCount, maxProperties: isCount, minProperties: isCount,
+};
+const SINGLE = ["additionalProperties", "contains", "else", "if", "items", "not", "then"];
+const LISTS = ["allOf", "anyOf", "oneOf", "prefixItems"];
+const MAPS = ["$defs", "dependentSchemas", "properties"];
+/** Applicators that look at the same value again: a reference cycle through these never ends. */
+const IN_PLACE = ["not", "if", "then", "else", "allOf", "anyOf", "oneOf", "dependentSchemas"];
+
+function pointer(value: string): string {
+  return value.replaceAll("~", "~0").replaceAll("/", "~1");
+}
+
+/** Reject a schema before execution; `path` positions are relative to the document. */
+export function admitDataSchema(root: Json): void {
+  const seen = new Set<Json>();
+  const deferred: DataSchemaError[] = [];
+  const visit = (schema: Json, path: string): void => {
+    if (typeof schema === "boolean") return;
+    if (!mapping(schema)) throw new DataSchemaError("invalid");
+    if (seen.has(schema)) return;
+    seen.add(schema);
+    for (const [key, value] of Object.entries(schema)) {
+      const at = `${path}/${pointer(key)}`;
+      if (Object.hasOwn(PLAIN, key)) {
+        if (!PLAIN[key](value)) throw new DataSchemaError("invalid");
+      } else if (SINGLE.includes(key)) visit(value, at);
+      else if (LISTS.includes(key)) {
+        if (!Array.isArray(value) || value.length === 0) throw new DataSchemaError("invalid");
+        value.forEach((item, index) => visit(item, `${at}/${index}`));
+      } else if (MAPS.includes(key)) {
+        if (!mapping(value)) throw new DataSchemaError("invalid");
+        for (const [name, item] of Object.entries(value)) visit(item, `${at}/${pointer(name)}`);
+      } else deferred.push(new DataSchemaError("unsupported", at));
+      if (key === "$schema" && String(value).replace(/#+$/, "") !== DIALECT) deferred.push(new DataSchemaError("unsupported", at));
+      if (key === "$ref" && isString(value)) {
+        const reference = value as string;
+        const target = resolve(root, reference);
+        if (!reference.startsWith("#")) deferred.push(new DataSchemaError("unsupported", at));
+        else if (typeof target !== "boolean" && !mapping(target)) deferred.push(new DataSchemaError("reference", at));
+        else visit(target, reference.slice(1));
+      }
+    }
+  };
+  visit(root, "");
+  // A malformed schema is reported first, as in core.
+  if (deferred.length > 0) throw deferred[0];
+
+  const done = new Set<Json>();
+  const follow = (schema: Json, active: ReadonlySet<Json>): void => {
+    if (!mapping(schema) || done.has(schema)) return;
+    if (active.has(schema)) throw new DataSchemaError("unsupported");
+    const next = new Set(active).add(schema);
+    if (schema.$ref !== undefined) follow(resolve(root, schema.$ref as string)!, next);
+    for (const key of IN_PLACE) {
+      const value = schema[key];
+      if (value === undefined) continue;
+      const children = LISTS.includes(key) ? value as Json[] : MAPS.includes(key) ? Object.values(value as SchemaObject) : [value];
+      for (const child of children) follow(child, next);
+    }
+    done.add(schema);
+  };
+  for (const schema of seen) follow(schema, new Set());
+}
+
+function hasType(value: Json, name: string): boolean {
+  switch (name) {
+    case "array": return Array.isArray(value);
+    case "object": return mapping(value);
+    case "null": return value === null;
+    case "integer": return Number.isInteger(value);
+    default: return typeof value === name;
+  }
+}
+
+/** The violation core reports for an admitted schema, or `undefined` when the value is valid. */
+export function firstViolation(root: Json, data: Json): Violation | undefined {
+  let evaluations = 0;
+  const valid = (schema: Json, value: Json) => check(schema, value, []).length === 0;
+
+  // Observed core behavior: a child schema that is literally `false` reports its parent's path.
+  const child = (schema: Json, value: Json, path: string[], key: string) => check(schema, value, schema === false ? path : [...path, key]);
+
+  function check(schema: Json, value: Json, path: string[]): Issue[] {
+    if (++evaluations > MAX_EVALUATIONS) throw new DataSchemaError("limit");
+    // Core renders the absent keyword of a `false` schema as "None".
+    if (typeof schema === "boolean") return schema ? [] : [{ path, validator: "None" }];
+    const rules = schema as SchemaObject;
+    const issues: Issue[] = [];
+    for (const key of Object.keys(rules).sort(byCodePoint)) issues.push(...apply(key, rules[key], rules, value, path));
+    return issues;
+  }
+
+  function apply(key: string, rule: Json, rules: SchemaObject, value: Json, path: string[]): Issue[] {
+    const fail = (failed: boolean, validator = key): Issue[] => (failed ? [{ path, validator }] : []);
+    const list = Array.isArray(value) ? value : undefined;
+    const fields = mapping(value) ? value : undefined;
+    const number = typeof value === "number" ? value : undefined;
+    const limit = rule as number;
+    switch (key) {
+      case "$ref": return check(resolve(root, rule as string)!, value, path);
+      case "type": return fail(![rule].flat().some((name) => hasType(value, name as string)));
+      case "const": return fail(!equal(value, rule));
+      case "enum": return fail(!(rule as Json[]).some((item) => equal(item, value)));
+      case "minimum": return fail(number !== undefined && number < limit);
+      case "maximum": return fail(number !== undefined && number > limit);
+      case "exclusiveMinimum": return fail(number !== undefined && number <= limit);
+      case "exclusiveMaximum": return fail(number !== undefined && number >= limit);
+      case "multipleOf":
+        return fail(number !== undefined && (Number.isInteger(limit) ? number % limit !== 0 : !Number.isInteger(number / limit)));
+      case "minLength": return fail(typeof value === "string" && [...value].length < limit);
+      case "maxLength": return fail(typeof value === "string" && [...value].length > limit);
+      case "minItems": return fail(list !== undefined && list.length < limit);
+      case "maxItems": return fail(list !== undefined && list.length > limit);
+      case "uniqueItems":
+        return fail(rule === true && list !== undefined && list.some((item, index) => list.slice(0, index).some((earlier) => {
+          if (++evaluations > MAX_EVALUATIONS) throw new DataSchemaError("limit");
+          return equal(earlier, item);
+        })));
+      case "minProperties": return fail(fields !== undefined && Object.keys(fields).length < limit);
+      case "maxProperties": return fail(fields !== undefined && Object.keys(fields).length > limit);
+      case "required": return fail(fields !== undefined && (rule as string[]).some((name) => !Object.hasOwn(fields, name)));
+      case "dependentRequired":
+        return fail(fields !== undefined && Object.entries(rule as SchemaObject).some(([name, needed]) =>
+          Object.hasOwn(fields, name) && (needed as string[]).some((other) => !Object.hasOwn(fields, other))));
+      case "dependentSchemas":
+        return fields === undefined ? [] : Object.keys(rule as SchemaObject).sort(byCodePoint)
+          .filter((name) => Object.hasOwn(fields, name)).flatMap((name) => check((rule as SchemaObject)[name], value, path));
+      case "properties":
+        return fields === undefined ? [] : Object.entries(rule as SchemaObject)
+          .filter(([name]) => Object.hasOwn(fields, name)).flatMap(([name, item]) => child(item, fields[name], path, name));
+      case "additionalProperties": {
+        if (fields === undefined) return [];
+        const known = (rules.properties ?? {}) as SchemaObject;
+        const extras = Object.keys(fields).filter((name) => !Object.hasOwn(known, name));
+        if (typeof rule === "boolean") return fail(!rule && extras.length > 0);
+        return extras.flatMap((name) => child(rule, fields[name], path, name));
+      }
+      case "prefixItems":
+        return (list ?? []).slice(0, (rule as Json[]).length).flatMap((item, index) => child((rule as Json[])[index], item, path, String(index)));
+      case "items": {
+        const prefix = ((rules.prefixItems ?? []) as Json[]).length;
+        const rest = (list ?? []).slice(prefix);
+        if (rule === false) return fail(rest.length > 0);
+        return rest.flatMap((item, index) => child(rule, item, path, String(prefix + index)));
+      }
+      case "contains": {
+        if (list === undefined) return [];
+        const matches = list.filter((item) => valid(rule, item)).length;
+        if (matches > ((rules.maxContains ?? list.length) as number)) return fail(true, "maxContains");
+        return fail(matches < ((rules.minContains ?? 1) as number), matches === 0 ? key : "minContains");
+      }
+      case "allOf": return (rule as Json[]).flatMap((item) => check(item, value, path));
+      case "anyOf": return fail(!(rule as Json[]).some((item) => valid(item, value)));
+      case "oneOf": return fail((rule as Json[]).filter((item) => valid(item, value)).length !== 1);
+      case "not": return fail(valid(rule, value));
+      case "if": {
+        const branch = valid(rule, value) ? rules.then : rules.else;
+        return branch === undefined ? [] : check(branch, value, path);
+      }
+      default: return [];
+    }
+  }
+
+  // Sorting is stable, so violations at one path keep their keyword order.
+  const [first] = check(root, data, []).sort(byPath);
+  return first === undefined ? undefined : { path: first.path.join("/") || "root", validator: first.validator };
+}

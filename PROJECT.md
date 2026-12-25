@@ -77,8 +77,8 @@ repeat in that job, and a CI test guards that split. That source is merged into
 the current development branch.
 
 The `langgraph.streams.messages@1.0.0` candidate reports model answer text while
-a completion is running, with split credentials withheld. It has local evidence
-only; exact-source hosted qualification remains pending. See the
+a completion is running, with split credentials withheld. Source `5f7b971` passes
+all six hosted workflows. See the
 [stream record](docs/s4-02-native-streams-acceptance.md). The
 [2026-11-19 audit record](docs/validation-history/project-status-2026-11-19.md)
 retains both frozen batches, failures, dependency changes and follow-up scope.
@@ -132,9 +132,12 @@ selected process-stop evidence on SQLite and PostgreSQL. Broader profiles and
 hosted qualification remain open. See the [operator guide](docs/native-state-branch.md)
 and [lineage record](docs/s4-02-native-lineage-acceptance.md#public-root-branch-source-profile--2026-11-02).
 
-S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution with 111 shared
-success/fault cases (local, not hosted-qualified); public identity, durable services, expressions and full engine behavior
-remain missing. S4-04 has a new 13-case actual native outcome comparison with
+S4-03 has bounded literal set/do/raise, try/catch, non-competing fork, jq `set` expression, `switch` and `for` execution, plus
+task and workflow data flow and inline data schemas, with 198 shared success/fault cases. All pass the
+hosted comparison at `601381b`. The `llm` and `agent` calls run with a model and tools
+supplied by the host and match 111 shared cases, also in hosted CI at `cc781d8`. A failed
+fork branch stops the others, and the host can observe native value, update, task and message events; both match Python
+on shared cases locally. Public identity, durable services, built-in agent tools, protocol calls, and full engine behavior remain missing. S4-04 has a new 13-case actual native outcome comparison with
 source/SDK/runtime/fixture/schema checks; its finite hosted comparison passes
 at `5310f5a`. Broader CTK/proposed/schema coverage remains unverified. These
 later candidates do not qualify the integration
@@ -185,7 +188,7 @@ JavaScript conformance.
 | S3-08 | Verified finite profile at `d72781f`; broader full-feature/proposed and independent JS scope stays separately tracked. | [Acceptance](docs/s3-08-selected-adapter-acceptance.md#exact-source-qualification-d72781f) |
 | S4-01 | Verified finite profile at `d72781f`; broader full-feature/proposed and independent JS scope stays separately tracked. | [Acceptance](docs/s4-01-native-extension-acceptance.md#exact-source-qualification-d72781f) |
 | S4-02 | Bounded channels/reducers, Command/Send and configured filtered/semantic memory have finite native/store evidence. Broader memory, streams, state updates, replay and time travel remain open. | [Native scope](docs/s4-02-native-channels-acceptance.md), [memory qualification](docs/s4-02-native-memory-acceptance.md#semantic-workflow-profile--2026-10-26) |
-| S4-03 | TypeScript admission and literal set/do/raise/try-catch/fork, jq `set` expression, `switch` and `for` execution are implemented. Full public identity, durability, expressions, calls and independent engine parity remain open. | [JavaScript execution scope](docs/s4-03-javascript-execution-acceptance.md) |
+| S4-03 | TypeScript admission and literal set/do/raise/try-catch/fork, jq `set` expression, `switch`, `for` and data-flow (`if`, `input.from`, `output.as`, `export.as`, inline schemas) execution and the `llm` and `agent` calls with a host-supplied model and tools are implemented, and the host can observe native value, update, task and message events. Full public identity, durability, other calls and independent engine parity remain open. | [JavaScript execution scope](docs/s4-03-javascript-execution-acceptance.md) |
 | S4-04 | Thirteen actual native literal outcomes match locally. All 443 proposed tests remain unmapped; 741 of 774 schema rows are executed with Python only, none verified, and the other 33 have specific recorded reasons; full conformance remains open. | [Literal comparison](docs/s4-04-literal-parity-acceptance.md), [coverage bridge](resources/compatibility/README.md) |
 | S4-05 | Finite bounded history/tracing/metrics/provenance profile verified at `f66cd23`; incoming propagation, durable spans and vendor exporters remain excluded. | [Observability acceptance](docs/s4-05-observability-acceptance.md#exact-source-qualification-f66cd23) |
 | S4-06 | Verified finite profile at `d72781f`; broader full-feature/proposed and independent JS scope stays separately tracked. | [Acceptance](docs/benchmarks.md#exact-source-qualification-d72781f) |

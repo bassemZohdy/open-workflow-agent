@@ -1,0 +1,996 @@
+[
+  {
+    "id": "llm-text-response",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "hello"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "hello"}],
+    "output": "answer"
+  },
+  {
+    "id": "llm-task-input-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": "answer"
+  },
+  {
+    "id": "llm-text-input-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": "plain question",
+    "prompts": ["plain question"],
+    "output": "answer"
+  },
+  {
+    "id": "llm-message-list-is-the-prompt",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": [{"role": "user", "content": "hi"}],
+    "prompts": [[{"content": "hi", "role": "user"}]],
+    "output": "answer"
+  },
+  {
+    "id": "llm-numeric-looking-text",
+    "model": {"responses": ["2.50"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": "1.50",
+    "prompts": ["1.50"],
+    "output": "2.50"
+  },
+  {
+    "id": "llm-null-input",
+    "model": {"responses": ["a"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": null,
+    "prompts": [null],
+    "output": "a"
+  },
+  {
+    "id": "llm-object-response",
+    "model": {"responses": [{"text": "a", "score": 0.5, "tags": ["x", null, true]}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"text": "a", "score": 0.5, "tags": ["x", null, true]}
+  },
+  {
+    "id": "llm-empty-text-response",
+    "model": {"responses": [""]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": ""
+  },
+  {
+    "id": "llm-tool-request-response-is-data",
+    "model": {"responses": [{"tool_call": {"name": "x", "arguments": {}}}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"tool_call": {"name": "x", "arguments": {}}}
+  },
+  {
+    "id": "llm-expression-text-in-response-is-data",
+    "model": {"responses": ["${ .q }"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}, {"r": {"set": {"v": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"v": "${ .q }"}
+  },
+  {
+    "id": "llm-arguments-use-input-and-context",
+    "model": {"responses": ["ok"]},
+    "tasks": [{"a": {"set": {"q": "next"}, "export": {"as": "${ {seen: $input.q} }"}}}, {"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .q }", "input": "${ $input }", "context": "${ $context }", "fixed": [1, "x"]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"context": {"seen": "hi"}, "fixed": [1, "x"], "input": {"q": "next"}, "prompt": "next"}],
+    "output": "ok"
+  },
+  {
+    "id": "llm-sequence-feeds-the-next-prompt",
+    "model": {"responses": ["first", "second"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "one"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "one"}, {"prompt": "first"}],
+    "output": "second"
+  },
+  {
+    "id": "llm-data-flow",
+    "model": {"responses": ["yes"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ . }"}, "input": {"from": "${ .q }"}, "output": {"as": "${ {answer: ., asked: $input} }"}, "export": {"as": "${ $output.answer }"}}}, {"r": {"set": {"c": "${ $context }", "d": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "hi"}],
+    "output": {"c": "yes", "d": {"answer": "yes", "asked": "hi"}}
+  },
+  {
+    "id": "llm-skipped-call-does-not-reach-the-model",
+    "model": {"responses": ["no"]},
+    "tasks": [{"t": {"if": "${ .n > 5 }", "call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [],
+    "output": {"n": 2, "q": "hi"}
+  },
+  {
+    "id": "llm-transition",
+    "model": {"responses": ["yes"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "then": "z"}}, {"x": {"set": {"bad": 1}}}, {"z": {"set": {"d": "${ . }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"d": "yes"}
+  },
+  {
+    "id": "llm-loop",
+    "model": {"responses": ["1", "2", "3"]},
+    "tasks": [{"l": {"for": {"in": "${ [\"a\",\"b\",\"c\"] }"}, "do": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ $item }", "at": "${ $index }"}}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"at": 0, "prompt": "a"}, {"at": 1, "prompt": "b"}, {"at": 2, "prompt": "c"}],
+    "output": "3"
+  },
+  {
+    "id": "llm-fork",
+    "model": {"responses": ["r", "r"]},
+    "tasks": [{"f": {"fork": {"branches": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "same"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "same"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "same"}, {"prompt": "same"}],
+    "output": ["r", "r"]
+  },
+  {
+    "id": "llm-switch-on-response",
+    "model": {"responses": [{"label": "yes"}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}, {"s": {"switch": [{"y": {"when": "${ .label == \"yes\" }", "then": "ok"}}, {"n": {"then": "end"}}]}}, {"ok": {"set": {"picked": true}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"picked": true}
+  },
+  {
+    "id": "llm-output-schema",
+    "model": {"responses": [{"label": "yes"}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "output": {"schema": {"document": {"type": "object", "required": ["label"]}}}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"label": "yes"}
+  },
+  {
+    "id": "llm-failure-is-caught",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-failure-keeps-earlier-progress",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"a": {"set": {"n": 1}, "export": {"as": "E"}}}, {"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 1}],
+    "output": {"c": "E", "d": {"n": 1}}
+  },
+  {
+    "id": "llm-catch-type-status",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/communication", "status": 500}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-catch-title-detail",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error", "detail": "controlled fake model failure"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-retry-by-hand",
+    "model": {"responses": ["second"], "failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"again": {"call": "llm:1.0.0@default", "with": {"prompt": "again"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}, {"prompt": "again"}],
+    "output": "second"
+  },
+  {
+    "id": "llm-catch-instance",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"instance": "/do/0/g/try/0/t"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "llm-fault",
+    "model": {"failures": 1},
+    "tasks": [{"a": {"set": {"n": 1}}}, {"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 1}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/1/t"}}
+  },
+  {
+    "id": "llm-fault-nested",
+    "model": {"failures": 1},
+    "tasks": [{"o": {"do": [{"t": {"call": "llm:1.0.0@default"}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/o/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-loop",
+    "model": {"failures": 1},
+    "tasks": [{"l": {"for": {"in": "${ [1,2] }"}, "do": [{"t": {"call": "llm:1.0.0@default"}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/l/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-catch-mismatch",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-fault-argument-expression",
+    "model": {"responses": ["no"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .q | tonumber }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [],
+    "error": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-output-schema",
+    "model": {"responses": ["text"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default", "output": {"schema": {"document": {"type": "object"}}}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}],
+    "error": {"code": "workflow_semantic_error", "message": "task output schema validation failed at root", "details": {"path": "root", "validator": "type", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation", "status": 400, "instance": "/do/0/t"}}
+  },
+  {
+    "id": "llm-fault-second-call",
+    "model": {"responses": ["first"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default", "with": {"prompt": "one"}}}, {"b": {"call": "llm:1.0.0@default", "with": {"prompt": "${ .missing.x | error(\"no\") }"}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"prompt": "one"}],
+    "error": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/1/b"}}
+  },
+  {
+    "id": "llm-unresolved-timeout-is-not-caught",
+    "model": {"unresolved": "timeout"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model outcome remains unresolved", "details": {"reason": "timeout", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-unresolved-transport-failure-is-not-caught",
+    "model": {"unresolved": "transport_failure"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model outcome remains unresolved", "details": {"reason": "transport_failure", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-unresolved-invalid-response-is-not-caught",
+    "model": {"unresolved": "invalid_response"},
+    "tasks": [{"g": {"try": [{"t": {"call": "llm:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi"}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-arguments",
+    "instruction": "Be brief.",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "${ .q }", "extra": 1}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"extra": 1, "input": "hi", "instruction": "Be brief.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-task-input-object",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-text-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": "plain",
+    "prompts": [{"input": "plain", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-null-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": null,
+    "prompts": [{"input": null, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-list-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": [1, "a"],
+    "prompts": [{"input": [1, "a"], "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-number-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": 3,
+    "prompts": [{"input": 3, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-boolean-input-is-wrapped",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": false,
+    "prompts": [{"input": false, "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-configured-instruction-and-tools-win",
+    "instruction": "deployment",
+    "model": {"responses": ["answer"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "x", "instruction": "mine", "tools": ["shell"], "messages": [1], "tool_results": [2]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"input": "x", "instruction": "deployment", "messages": [1], "tool_results": [2], "tools": []}],
+    "output": "answer"
+  },
+  {
+    "id": "agent-object-response",
+    "model": {"responses": [{"text": "a", "n": 0.5}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"text": "a", "n": 0.5}
+  },
+  {
+    "id": "agent-empty-text-response",
+    "model": {"responses": [""]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": ""
+  },
+  {
+    "id": "agent-list-response",
+    "model": {"responses": [[{"tool_call": {"name": "x"}}]]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": [{"tool_call": {"name": "x"}}]
+  },
+  {
+    "id": "agent-llm-then-agent",
+    "instruction": "i",
+    "model": {"responses": ["one", "two"]},
+    "tasks": [{"a": {"call": "llm:1.0.0@default"}}, {"b": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi"}, {"input": "one", "instruction": "i", "tools": []}],
+    "output": "two"
+  },
+  {
+    "id": "agent-loop",
+    "model": {"responses": ["1", "2"]},
+    "tasks": [{"l": {"for": {"in": "${ [\"a\",\"b\"] }"}, "do": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "${ $item }"}}}]}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"input": "a", "instruction": "You are a helpful assistant.", "tools": []}, {"input": "b", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "2"
+  },
+  {
+    "id": "agent-default-workflow",
+    "instruction": "i",
+    "model": {"responses": ["hello"]},
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "i", "tools": []}],
+    "output": "hello"
+  },
+  {
+    "id": "agent-default-workflow-text",
+    "model": {"responses": ["hello"]},
+    "input": "question",
+    "prompts": [{"input": "question", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": "hello"
+  },
+  {
+    "id": "agent-default-fault",
+    "model": {"failures": 1},
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/respond"}}
+  },
+  {
+    "id": "agent-tool-request-fault",
+    "model": {"responses": [{"tool_call": {"name": "shell", "arguments": {"a": 1}}}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: shell", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-request-caught",
+    "model": {"responses": [{"tool_call": {"name": "shell", "arguments": {"a": 1}}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"type": "https://serverlessworkflow.io/spec/1.0.0/errors/communication", "status": 500, "title": "tool_error"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "agent-failure-caught",
+    "model": {"failures": 1},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error"}}, "do": [{"h": {"set": {"d": "${ . }", "c": "${ $context }"}}}]}}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "output": {"c": {"n": 2, "q": "hi"}, "d": {"n": 2, "q": "hi"}}
+  },
+  {
+    "id": "agent-failure-fault",
+    "model": {"failures": 1},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": "hi", "n": 2},
+    "prompts": [{"n": 2, "q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "model_error", "message": "controlled fake model failure", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-missing-is-unresolved",
+    "model": {"responses": [{"tool_call": {}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-empty-is-unresolved",
+    "model": {"responses": [{"tool_call": {"name": ""}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-not-text-is-unresolved",
+    "model": {"responses": [{"tool_call": {"name": 3}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tool-name-too-long-is-unresolved",
+    "model": {"responses": [{"tool_call": {"name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true}}}]}}}],
+    "input": {"q": "hi"},
+    "prompts": [{"q": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-one-round",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"q": 1}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"q": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"q": 1}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-offered-but-unused",
+    "tools": {"b": {"results": []}, "a": {"results": []}},
+    "model": {"responses": ["done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["b", "a"]}],
+    "toolCalls": [],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-no-arguments",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup"}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-input-field",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "input": "text"}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"input": "text", "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": "text"}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-null-input-field",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "input": null}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"input": null, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": null}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-input-object-prompt",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"q": 1},
+    "prompts": [{"q": 1, "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"q": 1, "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": {"q": 1, "instruction": "You are a helpful assistant.", "tools": ["lookup"]}}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-two-requests-run-in-order",
+    "tools": {"save": {"results": [null]}, "lookup": {"results": [{"v": [1, null]}]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "save", "arguments": {"n": 2}}], "text": "thinking"}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["save", "lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["save", "lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}, {"arguments": {"n": 2}, "name": "save"}]}, {"role": "tool", "name": "lookup", "content": {"v": [1, null]}}, {"role": "tool", "name": "save", "content": null}], "tool_results": [{"name": "lookup", "result": {"v": [1, null]}}, {"name": "save", "result": null}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "save", "arguments": {"n": 2}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-same-tool-twice",
+    "tools": {"lookup": {"results": ["a", "b"]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}]}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}, {"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "a"}, {"role": "tool", "name": "lookup", "content": "b"}], "tool_results": [{"name": "lookup", "result": "a"}, {"name": "lookup", "result": "b"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-three-rounds",
+    "tools": {"lookup": {"results": [1, "2", false]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"n": 1}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 2}}}, {"tool_calls": [{"name": "lookup", "arguments": {"n": 3}}]}, {"text": "end"}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}], "tool_results": [{"name": "lookup", "result": 1}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "2"}], "tool_results": [{"name": "lookup", "result": "2"}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "2"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": false}], "tool_results": [{"name": "lookup", "result": false}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}, {"name": "lookup", "arguments": {"n": 3}}],
+    "output": {"text": "end"}
+  },
+  {
+    "id": "agent-tools-expression-text-is-data",
+    "tools": {"lookup": {"results": ["${ .secret }"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"x": "${ .q }"}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"x": "${ .q }"}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "${ .secret }"}], "tool_results": [{"name": "lookup", "result": "${ .secret }"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"x": "${ .q }"}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-workflow-messages-are-replaced",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "x", "messages": ["old"], "tool_results": ["old"]},
+    "prompts": [{"input": "x", "messages": ["old"], "tool_results": ["old"], "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "x", "messages": [{"role": "user", "content": "x"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}], "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-round-limit",
+    "tools": {"lookup": {"results": [0, 1, 2, 3, 4, 5, 6, 7, 8]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"n": 0}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 1}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 2}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 3}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 4}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 5}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 6}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 7}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 8}}}]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}], "tool_results": [{"name": "lookup", "result": 0}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}], "tool_results": [{"name": "lookup", "result": 1}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}], "tool_results": [{"name": "lookup", "result": 2}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}], "tool_results": [{"name": "lookup", "result": 3}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}], "tool_results": [{"name": "lookup", "result": 4}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 5}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}], "tool_results": [{"name": "lookup", "result": 5}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 5}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 6}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 6}], "tool_results": [{"name": "lookup", "result": 6}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 0}}, {"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}, {"name": "lookup", "arguments": {"n": 3}}, {"name": "lookup", "arguments": {"n": 4}}, {"name": "lookup", "arguments": {"n": 5}}, {"name": "lookup", "arguments": {"n": 6}}, {"name": "lookup", "arguments": {"n": 7}}],
+    "error": {"code": "tool_error", "message": "agent exceeded the maximum tool-call rounds", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-round-limit-is-caught",
+    "tools": {"lookup": {"results": [0, 1, 2, 3, 4, 5, 6, 7, 8]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}, {"tool_call": {"name": "lookup", "arguments": {}}}]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "tool_error", "type": "https://serverlessworkflow.io/spec/1.0.0/errors/communication", "status": 500}}, "do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}], "tool_results": [{"name": "lookup", "result": 0}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}], "tool_results": [{"name": "lookup", "result": 1}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}], "tool_results": [{"name": "lookup", "result": 2}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}], "tool_results": [{"name": "lookup", "result": 3}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}], "tool_results": [{"name": "lookup", "result": 4}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}], "tool_results": [{"name": "lookup", "result": 5}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 6}], "tool_results": [{"name": "lookup", "result": 6}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}],
+    "output": {"caught": true, "d": {"input": "hi"}}
+  },
+  {
+    "id": "agent-tools-last-allowed-round",
+    "tools": {"lookup": {"results": [0, 1, 2, 3, 4, 5, 6]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"n": 0}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 1}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 2}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 3}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 4}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 5}}}, {"tool_call": {"name": "lookup", "arguments": {"n": 6}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}], "tool_results": [{"name": "lookup", "result": 0}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}], "tool_results": [{"name": "lookup", "result": 1}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}], "tool_results": [{"name": "lookup", "result": 2}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}], "tool_results": [{"name": "lookup", "result": 3}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}], "tool_results": [{"name": "lookup", "result": 4}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 5}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}], "tool_results": [{"name": "lookup", "result": 5}]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 0}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 3}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 4}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 5}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 5}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 6}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 6}], "tool_results": [{"name": "lookup", "result": 6}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 0}}, {"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}, {"name": "lookup", "arguments": {"n": 3}}, {"name": "lookup", "arguments": {"n": 4}}, {"name": "lookup", "arguments": {"n": 5}}, {"name": "lookup", "arguments": {"n": 6}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-failure",
+    "tools": {"lookup": {"results": [], "failures": 1}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "error": {"code": "tool_error", "message": "controlled fake tool failure", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-failure-is-caught",
+    "tools": {"lookup": {"results": [], "failures": 1}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "tool_error", "detail": "controlled fake tool failure"}}, "do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": {"caught": true, "d": {"input": "hi"}}
+  },
+  {
+    "id": "agent-tools-unknown-after-known",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "shell", "arguments": {}}]}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: shell", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-two-agents-start-fresh",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "first", "second"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}, {"u": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}, {"input": "first", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "second"
+  },
+  {
+    "id": "llm-returns-request",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"a": 1}}}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi"}],
+    "toolCalls": [],
+    "output": {"tool_call": {"arguments": {"a": 1}, "name": "lookup"}}
+  },
+  {
+    "id": "agent-tools-unusable-args-not-object",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": "x"}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-args-null",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": null}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-both-args",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}, "input": {}}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-extra-key",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "id": "1"}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-no-name",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-both-forms",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup"}, "tool_calls": [{"name": "lookup"}]}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-empty-list",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": []}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-not-list",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": {}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-null-call",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": null}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-text-call",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": "x"}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-second-bad",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup"}, "skip"]}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-too-many",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}]}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-big-args",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"x": {"$repeat": "y", "$times": 65529}}}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-deep",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"a": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/g/try/0/t"}}
+  },
+  {
+    "id": "llm-unusable",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_calls": []}]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi"}],
+    "toolCalls": [],
+    "error": {"code": "workflow_execution_error", "message": "model returned an unusable outcome", "details": {"reason": "invalid_response", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-max-requests",
+    "tools": {"lookup": {"results": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}]}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}, {"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": 0}, {"role": "tool", "name": "lookup", "content": 1}, {"role": "tool", "name": "lookup", "content": 2}, {"role": "tool", "name": "lookup", "content": 3}, {"role": "tool", "name": "lookup", "content": 4}, {"role": "tool", "name": "lookup", "content": 5}, {"role": "tool", "name": "lookup", "content": 6}, {"role": "tool", "name": "lookup", "content": 7}, {"role": "tool", "name": "lookup", "content": 8}, {"role": "tool", "name": "lookup", "content": 9}, {"role": "tool", "name": "lookup", "content": 10}, {"role": "tool", "name": "lookup", "content": 11}, {"role": "tool", "name": "lookup", "content": 12}, {"role": "tool", "name": "lookup", "content": 13}, {"role": "tool", "name": "lookup", "content": 14}, {"role": "tool", "name": "lookup", "content": 15}], "tool_results": [{"name": "lookup", "result": 0}, {"name": "lookup", "result": 1}, {"name": "lookup", "result": 2}, {"name": "lookup", "result": 3}, {"name": "lookup", "result": 4}, {"name": "lookup", "result": 5}, {"name": "lookup", "result": 6}, {"name": "lookup", "result": 7}, {"name": "lookup", "result": 8}, {"name": "lookup", "result": 9}, {"name": "lookup", "result": 10}, {"name": "lookup", "result": 11}, {"name": "lookup", "result": 12}, {"name": "lookup", "result": 13}, {"name": "lookup", "result": 14}, {"name": "lookup", "result": 15}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-args-at-limit",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"x": {"$repeat": "y", "$times": 65528}}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {"x": {"$repeat": "y", "$times": 65528}}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"x": {"$repeat": "y", "$times": 65528}}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-prompt-too-large",
+    "tools": {"lookup": {"results": [{"$repeat": "z", "$times": 600000}]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error"}}, "do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": {"caught": true, "d": {"input": "hi"}}
+  },
+  {
+    "id": "agent-tools-prompt-too-large-fault",
+    "tools": {"lookup": {"results": [{"$repeat": "z", "$times": 600000}]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-name-constructor-is-not-approved",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "constructor", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: constructor", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-name-proto-is-not-approved",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "__proto__", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: __proto__", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-none-offered",
+    "tools": {},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": []}],
+    "toolCalls": [],
+    "error": {"code": "tool_error", "message": "agent tool is not approved for managed function context: lookup", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-result-stops-at-the-next-prompt",
+    "tools": {"lookup": {"results": [9007199254740992]}, "save": {"results": ["saved"]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "save", "arguments": {}}]}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup", "save"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "save", "arguments": {}}],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "invalid_data", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-unusable-result-is-caught",
+    "tools": {"lookup": {"results": [9007199254740992]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"g": {"try": [{"t": {"call": "agent:1.0.0@default"}}], "catch": {"errors": {"with": {"title": "model_error", "status": 500}}, "do": [{"h": {"set": {"caught": true, "d": "${ . }"}}}]}}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": {"caught": true, "d": {"input": "hi"}}
+  },
+  {
+    "id": "agent-tools-failure-after-unusable-result",
+    "tools": {"lookup": {"results": [9007199254740992]}, "save": {"results": [], "failures": 1}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "save", "arguments": {}}]}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup", "save"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "save", "arguments": {}}],
+    "error": {"code": "tool_error", "message": "controlled fake tool failure", "details": {"instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-result-too-deep",
+    "tools": {"lookup": {"results": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-result-depth-limit",
+    "tools": {"lookup": {"results": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}], "tool_results": [{"name": "lookup", "result": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "agent-tools-inside-a-loop",
+    "tools": {"lookup": {"results": ["a", "b"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {"n": 1}}}, "first", {"tool_call": {"name": "lookup", "arguments": {"n": 2}}}, "second"]},
+    "tasks": [{"l": {"for": {"in": "${ [1,2] }"}, "do": [{"t": {"call": "agent:1.0.0@default", "with": {"input": "${ $item }"}}}]}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": 1, "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": 1, "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": 1}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 1}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "a"}], "tool_results": [{"name": "lookup", "result": "a"}]}, {"input": 2, "instruction": "You are a helpful assistant.", "tools": ["lookup"]}, {"input": 2, "instruction": "You are a helpful assistant.", "tools": ["lookup"], "messages": [{"role": "user", "content": 2}, {"role": "assistant", "tool_calls": [{"arguments": {"n": 2}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "b"}], "tool_results": [{"name": "lookup", "result": "b"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {"n": 1}}, {"name": "lookup", "arguments": {"n": 2}}],
+    "output": "second"
+  },
+  {
+    "id": "agent-tools-instruction",
+    "instruction": "Use lookup.",
+    "tools": {"lookup": {"results": ["found"]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "done"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": {"input": "hi"},
+    "prompts": [{"input": "hi", "instruction": "Use lookup.", "tools": ["lookup"]}, {"input": "hi", "instruction": "Use lookup.", "tools": ["lookup"], "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "tool_calls": [{"arguments": {}, "name": "lookup"}]}, {"role": "tool", "name": "lookup", "content": "found"}], "tool_results": [{"name": "lookup", "result": "found"}]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "output": "done"
+  },
+  {
+    "id": "llm-prompt-depth-limit",
+    "tools": {},
+    "model": {"responses": ["done"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],
+    "prompts": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],
+    "toolCalls": [],
+    "output": "done"
+  },
+  {
+    "id": "llm-prompt-too-deep",
+    "tools": {},
+    "model": {"responses": ["unused"]},
+    "tasks": [{"t": {"call": "llm:1.0.0@default"}}],
+    "input": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],
+    "prompts": [],
+    "toolCalls": [],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-result-far-too-deep",
+    "tools": {"lookup": {"results": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}},
+    "model": {"responses": [{"tool_call": {"name": "lookup", "arguments": {}}}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": "hi",
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
+  },
+  {
+    "id": "agent-tools-result-depth-outranks-unsafe-number",
+    "tools": {"lookup": {"results": [9007199254740992, [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}},
+    "model": {"responses": [{"tool_calls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}]}, "unused"]},
+    "tasks": [{"t": {"call": "agent:1.0.0@default"}}],
+    "input": "hi",
+    "prompts": [{"input": "hi", "instruction": "You are a helpful assistant.", "tools": ["lookup"]}],
+    "toolCalls": [{"name": "lookup", "arguments": {}}, {"name": "lookup", "arguments": {}}],
+    "error": {"code": "model_error", "message": "model response is outside the finite adapter profile", "details": {"reason": "data_limit", "instance": "/do/0/t"}}
+  }
+]

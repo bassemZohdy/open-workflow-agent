@@ -30,7 +30,10 @@ ENGINES = frozenset({"adk", "langgraph", "langgraph-js"})
 _SAFE_KINDS = frozenset({"set", "do", "raise", "try", "fork", "switch", "for"})
 _SAFE_FIELDS = frozenset(
     {"set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata"}
+    | {"if", "input", "output", "export"}
 )
+# A data schema can name an external resource, so only an inline document is allowed.
+_DATA_FLOW = (("input", "from"), ("output", "as"), ("export", "as"))
 SCHEMA = "resources/open-workflow/1.0.3/workflow.yaml"
 FORMAT = "owa/literal-outcomes/v1"
 MAX_REPORT_BYTES = 4_194_304
@@ -90,6 +93,16 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     tasks = [task for scope in plan.scopes for task in scope.tasks]
     if len(tasks) > 256:
         raise ParityError("literal capture task count exceeds its profile")
+    if set(plan.source) - {"document", "do", "input", "output"}:
+        raise ParityError("literal capture contains an unsupported workflow field")
+    for body in (plan.source, *(task.definition for task in tasks)):
+        for section, slot in _DATA_FLOW:
+            declaration = body.get(section, {})
+            schema = declaration.get("schema", {"document": True})
+            if set(declaration) - {slot, "schema"} or "document" not in schema:
+                raise ParityError("literal capture contains an unsupported data schema")
+            if set(schema) - {"document", "format"}:
+                raise ParityError("literal capture contains an unsupported data schema")
     for task in tasks:
         body = task.definition
         # Control-flow and sandboxed jq only: anything that can reach a catalog, protocol,
@@ -278,6 +291,7 @@ async def capture(engine_name: str, source: str) -> dict[str, Any]:
                             "version": "1.0.0",
                         },
                         "do": fixture["tasks"],
+                        **fixture.get("workflow", {}),
                     }
                 )
                 validate_literal_plan(plan)

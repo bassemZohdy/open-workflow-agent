@@ -127,8 +127,16 @@ The shared step and task bounds apply across all branches.
 Rejected before any native graph is constructed: `compete: true` (the winner is
 timing-dependent), any other `fork` field, a `then` on a branch task (branch-local
 transitions are not proven), non-literal values and unsupported task types.
-When several branches fault, the one reported is the first in branch order; Python's
-choice for that case is not probed, so it is not claimed as matching.
+
+The first branch to fail ends the fork, as in both Python engines. The other branches
+take no further step, and the `signal` of a model or tool call that they are running is
+aborted. The fork fails with the first error once those calls have ended; it gives up on
+a call that ignores its signal at that call's own time limit. A `catch` inside another
+branch does not see the stop. When two branches fail at almost the same moment, which one
+is first can differ between engines. Node, ADK and LangGraph Python run the 11 cases in
+`tests/fixtures/javascript-fork-failure.json`, which count the calls that were made and
+stopped. Earlier versions of this component let every branch finish and reported the
+first failure in branch order.
 
 Local evidence: Node 76/76 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (315 passed). This is not hosted qualification and
@@ -235,3 +243,267 @@ on ADK and LangGraph. This is not hosted qualification and promotes no proposed-
 schema-constraint row; S4-03 remains open (calls, durability and public identity are
 still unimplemented).
 
+## Task data flow
+
+Every supported task type accepts `if`, `input.from`, `output.as` and `export.as`.
+Behavior was probed on actual ADK and LangGraph Python, which agreed on every case,
+and 61 more shared fixtures (53 success, 8 fault; 172 in total) are consumed
+identically by Node and both Python engines.
+
+Semantics, as observed:
+
+- `if` uses jq truthiness on the incoming data, so `0` and literal text are true. A
+  skipped task keeps its data and context, applies none of its transforms and still
+  follows its own `then`.
+- `input.from` sets the task's data and `$input`. `output.as` transforms the result,
+  and `export.as` then reads that output and replaces `$context`. The context starts
+  as the workflow input.
+- Exported context carries through nested `do`, `try`, `catch` and loop iterations.
+  Contexts exported inside `fork` branches are discarded.
+- A `catch` handler continues from the data and context of the last task that
+  completed directly in `try`. This corrects the component's earlier behavior, which
+  restarted the handler from the data `try` received. A failure in a `try` task's own
+  `output.as` or `export.as` is not caught by that task.
+- Nested `then: exit` and `then: end` still apply the enclosing tasks' transforms.
+- Workflow-level `input.from` selects the first data, `$context` and `$input`.
+  Workflow-level `output.as` runs after the last task, also after `then: end`, and sees
+  the final `$context`. A failure in either has no `instance`, because no task owns it.
+
+Each slot sees only core's variables: `if` and `input.from` have `$context` and loop
+bindings, `output.as` adds `$input`, and `export.as` adds `$output`. Anything else is an
+`expression_error` at that slot. Loop and `catch.as` names that core reserves are now
+rejected with core's error.
+
+One profile limit is deliberate. `then: end`
+anywhere inside a `fork` branch is rejected, because which branch ends the workflow
+first depends on timing; both Python engines accept it. Variables such as `$workflow`
+and `$task` also remain rejected.
+
+### Generated-workflow comparison
+
+Node was also compared with the Python engines on 2168 generated workflows (668 on ADK,
+1500 on LangGraph) that combine the task-level features. 2147 matched exactly. The
+other 21, and separate string-data probes, exposed three defects. All are now fixed and
+covered by fixtures:
+
+- **Both Python engines** ignored a task's own `then` when its last nested task used
+  `then: continue` or `then: exit`. A `do` task marked `then: end` therefore let the
+  next task run (7 cases). The fix is in core.
+- Node gave the "for.in must evaluate to an array" error no `type` or `status`, so
+  `catch` filters missed it (1 case).
+- Node parsed string task data as JSON text, so plain text failed and `"5"` became a
+  number (found by the probes).
+
+Thirteen cases still differ, for known reasons:
+
+- Nine differ in object key order, inside text built with `tostring`. The Python engines
+  can reorder keys between steps and Node keeps insertion order, so expressions that
+  expose key order are not portable.
+- Three report a different branch when several `fork` branches fault.
+- One reports a different message when two values in the same object both fail.
+
+Local evidence: Node 217/217 passes; the shared-fixture contract passes on ADK and
+LangGraph. At `5f7b971` the hosted
+[Node suite and 172-case comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
+also pass. The generated-workflow comparison is local only. No proposed-test or
+schema-constraint row is promoted; S4-03 remains open.
+
+## Data schemas
+
+`input`, `output` and `export` on tasks, and `input` and `output` on the workflow,
+accept `schema.document` with an inline JSON Schema 2020-12 document (`format` absent,
+`json` or `json:2020-12`). A further 26 shared fixtures (16 success, 10 fault; 198 in
+total) are consumed identically by Node, ADK and LangGraph.
+
+- `input` checks the data before `from`; `output` and `export` check the result of `as`.
+  An `export` schema without `as` checks the current context. A skipped task checks
+  nothing.
+- A violation is a catchable `workflow_semantic_error` with `type`, `status` 400, `path`
+  and `validator`. A workflow-level violation has no `instance`.
+- Only the first violation is reported: the first by data path compared as text, then by
+  keyword name. `format` is an annotation and is not enforced, as in core.
+- A child schema that is literally `false` reports its parent's path and the validator
+  `None`. This is observed core behavior, and Node reproduces it.
+
+The component has its own small validator, because the bundled one enforces `format` and
+does not report the same violation. It was compared with core on 120000 generated
+schema and value pairs with no difference; 206 of them are committed in
+`tests/fixtures/javascript-data-schema.json` and checked against both core and Node.
+
+Rejected before execution: external resources and references, other dialects, unknown
+keywords, `pattern`, `patternProperties` and `propertyNames` (results can differ between
+the runtimes), `unevaluatedItems`, `unevaluatedProperties`, `contentSchema`, `$id`,
+`$anchor`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
+they revisit the same value. Core accepts most of these. One validation is limited to
+100000 evaluations; exceeding that is a `workflow_execution_error` that `catch` does not
+handle.
+
+Local evidence: Node 246/246 passes; the shared-fixture contract passes on ADK and
+LangGraph. At `601381b` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355) passes all 23 jobs, including the
+Node suite in its isolated image and the 198-case comparison. The 120000-pair
+comparison is local only. No proposed-test or schema-constraint row is promoted; S4-03 remains open.
+
+## Language-model calls
+
+`call: llm:1.0.0@default` sends the evaluated `with` value to a model, or the task input
+when `with` is absent. The answer is the task's result. The host passes the model as
+`options.model`; this package has no provider client and reads no credentials. Without a
+model, a workflow that contains the call is rejected before it starts.
+
+The 39 `llm` and 72 agent cases in `tests/fixtures/javascript-model-call.json` run
+identically on Node, ADK and LangGraph, all with scripted models and tools. Each case
+checks the prompts the model received and the tool calls made, as well as the result. Core
+runs them with `model.bounds` configured, because this component always applies those
+limits. They are separate from the 198 literal cases, whose capture still rejects every
+call, so the hosted exact-source comparison does not cover them.
+
+- A `ModelCallError` is a catchable `model_error` (type `communication`, status 500).
+- A timeout, any other model exception, or an unusable answer is a
+  `workflow_execution_error` with `reason` `timeout`, `transport_failure` or
+  `invalid_response`. `catch` does not handle it, because the model may already have acted.
+- A prompt or an answer is at most 1 MiB, 32 levels deep and 65536 values and keys, with
+  integers in JavaScript's safe range. A prompt outside these limits is a catchable
+  `model_error` with `reason` `data_limit` or `invalid_data`, and the model is not asked.
+  An answer outside them, or with a malformed tool request, is unusable.
+- A well-formed tool request in the answer is returned as data.
+- The time limit is 30 seconds by default and at most 120 seconds. The model's `signal`
+  aborts at that limit, or when another branch of the same fork fails. Prompts and
+  answers are copied.
+- Known difference: a rejected call uses this package's own message; its code and
+  reference are the same as core's.
+
+Not included: real providers, retries, reusable and external catalog functions, and
+protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
+call the model and any tools again.
+
+At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479)
+passes all 23 jobs: Node 287/287, directly and in its isolated image, and the 35 cases
+that existed then in the ADK, LangGraph and root suites.
+
+## Agent call and tools
+
+`call: agent:1.0.0@default` runs with the same host model, limits and failure rules, so the
+generated default workflow runs too.
+
+- The prompt is the evaluated `with` object, or the task input. A value that is not an
+  object is wrapped as `{"input": value}`.
+- The host's instruction and tool list replace any `instruction` or `tools` the workflow
+  supplies. The instruction is `options.agentInstruction`, at most 64 KiB, with core's
+  default text.
+- The host passes tools as `options.agentTools`: at most 64, each with a unique name and an
+  `invoke` function. That list is the only approval. It is fixed when the run starts, and a
+  request for any other name is a catchable `tool_error`. The prompt lists tool names only,
+  as in core, so the host's model must know what each tool expects.
+- An answer can request up to 16 tools. Every request is checked before any tool runs, so
+  one malformed request stops them all. Tools then run one at a time in order, and the
+  model is asked again with their results. After 8 rounds the call fails with a catchable
+  `tool_error`.
+- The model writes the arguments, which are at most 64 KiB. This component checks their
+  form, not their meaning, so each tool must validate what it receives.
+- A `ToolCallError` is a catchable `tool_error`. A tool that throws anything else, or
+  passes `options.toolTimeoutMs` (same default and maximum as the model), has an unknown
+  outcome that `catch` does not handle.
+- A result that cannot go into the next prompt is a catchable `model_error`. The prompt
+  carries each new result twice, as in core, so one result must stay under about 512 KiB.
+- `catch` can run after some tools have already acted, so calling the agent again can
+  repeat them.
+- Known differences: core always offers its built-in tools, at least `search_knowledge`, so
+  prompts differ in a default deployment; the shared cases offer core only their own tools.
+  Core reports an unexpected exception from a tool as a catchable
+  `workflow_execution_error`; here `catch` does not handle it. A value that breaks two
+  limits at once can report the other `reason`.
+- Not included: built-in knowledge and memory tools, HTTP, MCP, OpenAPI and A2A tools,
+  per-call authorization, agent roles, sessions, and a time limit for the whole agent call.
+
+Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
+12500 generated scripts give the same results, prompts and tool calls as core's own agent
+and `llm` functions; they are not committed. At `cc781d8`
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51718265992)
+passed all 23 jobs: Node 369/369 on the runner and in the test image, the root suite with
+7,358 tests at 90.39% coverage, and the native and contract suites with 2,851 tests on ADK
+and 3,277 on LangGraph. S4-03 remains open.
+
+## Native events
+
+A workflow can require the native events of its run with the declarations that LangGraph
+Python uses:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tasks, version: '1.0.0', required: true}
+        - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+```
+
+The first reports the data of each scope (`values`) and the result of each task
+(`updates`). The other two need it and add when a task starts, completes or faults
+(`tasks`), and the text of model answers (`messages`). The host passes
+`options.onObservation`, a function that receives each event:
+
+```ts
+{ mode: "updates", scope: "/do", task_reference: "/do/0/greet", data: { greeting: "hello" } }
+```
+
+- Events come from the SDK's own streams in the order it emits them, and all of them
+  arrive before the run settles. `scope` and `task_reference` are public workflow
+  references. Context, routing, node names and SDK identifiers are left out, and `data` is
+  a copy.
+- When messages are required, the model's options also contain `publishText(text)`, which
+  reports text while the model is still writing. If the model does not use it, a text
+  answer or a string `content` is reported once the model has answered. Text is split into
+  parts of at most 4096 characters, and the parts of one answer share a random ID. Text
+  that comes after the call has ended or was given up is not reported.
+- Without `onObservation`, a workflow that requires these extensions is rejected with the
+  error of an engine that does not have them. An optional declaration then changes
+  nothing and, as in Python, reports nothing.
+- The function runs in the context the host called from and on the workflow's own thread,
+  so a slow one slows the run down. A promise it returns is not awaited. If it throws or
+  that promise rejects, it gets no more events and the run goes on.
+- A task that is stopped, because another branch failed or the host's graph was aborted, is
+  reported as started and never as completed or faulted.
+
+Differences from Python: an event has no `schema`, `id` or `invocation_id`; events are not
+stored, replayed or limited in size; and text is not filtered for credentials, because this
+component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` extensions,
+`nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
+ADK rejects all of these extensions.
+
+`tests/fixtures/javascript-native-streams.json` holds 49 runs with 477 events, and 67
+declarations of which 55 are refused. Node and LangGraph Python match on all of them;
+inside a fork, only the order within each scope is compared. Another 278 generated
+workflows with 4,192 events, which are not committed, were compared once:
+
+- 263 gave the same outcome and events.
+- 14 gave the same outcome, but a failing fork's other branches were stopped at a
+  different point, so one engine reported more of their events than the other.
+- In one, two branches failed at almost the same moment, and the engines reported
+  different ones as first.
+
+This is local evidence; S4-03 remains open.
+
+## Separation from the host's own graphs
+
+A host may use LangGraph itself, so a run is kept apart from the host's graphs in both
+directions:
+
+- A node of a host's graph can call `executeLiteralWorkflow`. The host's graph neither
+  streams nor checkpoints the run's private state. Aborting the host's graph still stops
+  the run before its next step and aborts the `signal` of a call that is running.
+- The host's model and tools, and the listeners they add to a call's `signal`, run in the
+  context the host called from. A graph that a tool runs with its own checkpointer and
+  thread keeps its saved state between calls.
+
+Without this, the SDK treats both as subgraphs: the host's checkpoint store received the
+run's data and context, and a tool's graph started from an empty thread on every call.
+`engines/langgraph-js/test/calling-graph.test.ts` reproduces both.
+
+The component uses the SDK's own context API from `@langchain/core` 1.2.18. LangGraph
+already requires that package, so the manifest now names it and the set of installed
+packages does not change.
+
+At `6d709df` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51724855707)
+passes all 23 jobs, with 373 Node tests. The changes to a failing fork and the native
+events came later.

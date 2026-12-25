@@ -76,11 +76,27 @@ the reports and aggregate are retained under
 comparison only. Hosted Linux execution and the broader S4-04 criteria remain
 pending.
 
-## Case set grown to 111 (local, 2026-11-01)
+## Case set grown to 111 (2026-11-01)
 
 The shared fixture set now has 111 cases (80 success, 31 fault) after adding literal
 `try`/`catch`, `fork`, jq `set` expression, `switch` and `for` coverage (see
 [the S4-03 scope](s4-03-javascript-execution-acceptance.md#literal-trycatch-local-development-result)).
-The CI aggregate test now expects 111 outcomes. The earlier hosted comparison covers
-only the original 13; the 111-case comparison has not been run on hosted CI, and no
-proposed-test or schema-constraint bridge row is promoted.
+The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51665334897)
+passes for this set at `ed70e43`. No proposed-test or schema-constraint bridge row
+is promoted.
+
+## Case set grown to 172 (2026-12-24)
+
+Task and workflow data flow, string data and nested transitions add 61 cases, for 133
+success and 39 fault cases; see [the S4-03 scope](s4-03-javascript-execution-acceptance.md#task-data-flow).
+The CI aggregate test now expects 172 outcomes. The hosted
+[exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673614007)
+passes for this set at `5f7b971`. No bridge row is promoted.
+
+## Case set grown to 198 (2026-12-24)
+
+Inline data schemas add 26 cases, for 149 success and 49 fault cases; see
+[the S4-03 scope](s4-03-javascript-execution-acceptance.md#data-schemas).
+The CI aggregate test now expects 198 outcomes. The capture still rejects external
+schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
+passes for this set at `601381b`. No bridge row is promoted.

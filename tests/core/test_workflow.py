@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from open_workflow_agent.catalog import FakeModel
+from open_workflow_agent.catalog import FakeModel, FunctionCatalog
 from open_workflow_agent.config import RuntimeConfig
 from open_workflow_agent.engine import EngineCapabilities, WorkflowEngine
 from open_workflow_agent.errors import (
@@ -853,6 +853,21 @@ def test_path_get_handles_empty_mapping_sequence_and_invalid_indexes():
     assert _path_get(value, "items[4]") is None
     assert _path_get(value, "empty.name") is None
     assert _path_get({"items": "text"}, "items[0]") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("nested", ["continue", "exit"])
+async def test_nested_directive_does_not_replace_the_owning_task_transition(nested):
+    state = ExecutionState(data={})
+    tasks = [
+        {"owner": {"do": [{"inner": {"set": {"n": 1}, "then": nested}}], "then": "end"}},
+        {"after": {"set": {"bad": True}}},
+    ]
+
+    await WorkflowExecutor(FunctionCatalog())._run_tasks(tasks, state)
+
+    assert state.data == {"n": 1}
+    assert state.stop is True
 
 
 def test_transition_controls_set_exit_end_continue_and_jump_state():
