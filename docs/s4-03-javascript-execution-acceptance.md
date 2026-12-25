@@ -414,8 +414,9 @@ does not report the same violation. It was compared with core on 120000 generate
 schema and value pairs with no difference; 206 of them are committed in
 `tests/fixtures/javascript-data-schema.json` and checked against both core and Node.
 
-Later additions, with 139 more shared cases locally: `pattern`, `patternProperties` and
-`propertyNames`.
+Later additions, with 254 more shared cases locally: `pattern`, `patternProperties`,
+`propertyNames`, `unevaluatedItems`, `unevaluatedProperties`, `contentSchema` (an annotation) and
+`$anchor`.
 
 - Patterns are read as core reads them, with Python's syntax and meaning. `$` also matches before a
   final line break, for example, and `\d`, `\w` and `\s` cover all of Unicode. A pattern that is
@@ -431,11 +432,11 @@ Later additions, with 139 more shared cases locally: `pattern`, `patternProperti
 - Characters that were added to Unicode after the version of the Python in use can differ in `\d`
   and `\w`. All others were compared one by one.
 - A local comparison with Python found no difference for 300000 generated patterns, of which
-  130000 were matched with eight texts each, and for 20300 pairs of a schema and a value.
+  130000 were matched with eight texts each, and for 28000 pairs of a schema and a value.
+- An `$anchor` that two subschemas share is rejected. Core uses one of them.
 
 Rejected before execution: external resources and references, other dialects, unknown
-keywords, `unevaluatedItems`, `unevaluatedProperties`, `contentSchema`, `$id`,
-`$anchor`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
+keywords, `$id`, `$dynamicRef` and `$dynamicAnchor`, and references that never finish because
 they revisit the same value. Core accepts most of these. One validation is limited to
 100000 evaluations; exceeding that is a `workflow_execution_error` that `catch` does not
 handle.

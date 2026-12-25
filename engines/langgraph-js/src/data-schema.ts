@@ -3,7 +3,7 @@
  *
  * Core reports one violation: the first one after sorting by data path, visiting keywords in sorted
  * order. This validator reproduces that choice, so both runtimes return the same error. Dynamic scope,
- * unevaluated-* and what could give another result here than in core are rejected at admission instead
+ * other base addresses and what could give another result here than in core are rejected at admission instead
  * of being approximated or ignored.
  */
 import type { Json } from "./expressions.js";
@@ -91,7 +91,7 @@ const isStringSet = (value: Json) => Array.isArray(value) && value.every(isStrin
 
 /** Value checks from the 2020-12 metaschema for keywords that hold no subschema. */
 const PLAIN: Readonly<Record<string, (value: Json) => boolean>> = {
-  $schema: isString, $ref: isString, $comment: isString, title: isString, description: isString, format: isString, pattern: isString,
+  $schema: isString, $ref: isString, $anchor: (value) => typeof value === "string" && /^[a-z_][\w.-]*\n?$/i.test(value), $comment: isString, title: isString, description: isString, format: isString, pattern: isString,
   contentEncoding: isString, contentMediaType: isString,
   deprecated: isBoolean, readOnly: isBoolean, writeOnly: isBoolean, uniqueItems: isBoolean,
   default: () => true, const: () => true, examples: Array.isArray, enum: Array.isArray,
@@ -104,7 +104,10 @@ const PLAIN: Readonly<Record<string, (value: Json) => boolean>> = {
   maxLength: isCount, minLength: isCount, maxItems: isCount, minItems: isCount,
   maxContains: isCount, minContains: isCount, maxProperties: isCount, minProperties: isCount,
 };
-const SINGLE = ["additionalProperties", "contains", "else", "if", "items", "not", "propertyNames", "then"];
+const SINGLE = [
+  "additionalProperties", "contains", "contentSchema", "else", "if", "items", "not", "propertyNames", "then", "unevaluatedItems",
+  "unevaluatedProperties",
+];
 const LISTS = ["allOf", "anyOf", "oneOf", "prefixItems"];
 const MAPS = ["$defs", "dependentSchemas", "patternProperties", "properties"];
 /** Core reports the first name in the order of the data. With one of these alone, the order does not matter. */
@@ -114,6 +117,34 @@ const IN_PLACE = ["not", "if", "then", "else", "allOf", "anyOf", "oneOf", "depen
 
 function pointer(value: string): string {
   return value.replaceAll("~", "~0").replaceAll("/", "~1");
+}
+
+type Anchors = ReadonlyMap<string, { schema: SchemaObject; path: string }>;
+const anchors = new WeakMap<SchemaObject, Anchors>();
+
+/** The subschemas that have a name. They are found where a schema can be, and not in data such as `const`. */
+function anchorsOf(root: Json): Anchors {
+  if (!mapping(root)) return new Map();
+  const known = anchors.get(root);
+  if (known !== undefined) return known;
+  const found = new Map<string, { schema: SchemaObject; path: string }>();
+  const visit = (schema: Json, path: string): void => {
+    if (!mapping(schema)) return;
+    if (typeof schema.$anchor === "string") found.set(schema.$anchor, { schema, path });
+    for (const [key, value] of Object.entries(schema)) {
+      if (SINGLE.includes(key)) visit(value, `${path}/${key}`);
+      else if (LISTS.includes(key) ? Array.isArray(value) : MAPS.includes(key) && mapping(value)) {
+        for (const [name, item] of Object.entries(value as SchemaObject)) visit(item, `${path}/${pointer(key)}/${pointer(name)}`);
+      }
+    }
+  };
+  visit(root, "");
+  anchors.set(root, found);
+  return found;
+}
+
+function target(root: Json, reference: string): Json | undefined {
+  return anchorsOf(root).get(reference.slice(1))?.schema ?? resolve(root, reference);
 }
 
 /** Reject a schema before execution; `path` positions are relative to the document. */
@@ -153,13 +184,15 @@ export function admitDataSchema(root: Json): void {
       if (key === "propertyNames" && mapping(value) && (Object.keys(value).length > 1 || !NAME_RULES.includes(Object.keys(value)[0] ?? "not"))) {
         deferred.push(new DataSchemaError("unsupported", at));
       }
+      // Core takes the last of two equal names, in the order of the document.
+      if (key === "$anchor" && anchorsOf(root).get(value as string)?.schema !== schema) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$schema" && String(value).replace(/#+$/, "") !== DIALECT) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$ref" && isString(value)) {
         const reference = value as string;
-        const target = resolve(root, reference);
+        const referred = target(root, reference);
         if (!reference.startsWith("#")) deferred.push(new DataSchemaError("unsupported", at));
-        else if (typeof target !== "boolean" && !mapping(target)) deferred.push(new DataSchemaError("reference", at));
-        else visit(target, reference.slice(1));
+        else if (typeof referred !== "boolean" && !mapping(referred)) deferred.push(new DataSchemaError("reference", at));
+        else visit(referred, anchorsOf(root).get(reference.slice(1))?.path ?? reference.slice(1));
       }
     }
   };
@@ -172,7 +205,7 @@ export function admitDataSchema(root: Json): void {
     if (!mapping(schema) || done.has(schema)) return;
     if (active.has(schema)) throw new DataSchemaError("unsupported");
     const next = new Set(active).add(schema);
-    if (schema.$ref !== undefined) follow(resolve(root, schema.$ref as string)!, next);
+    if (schema.$ref !== undefined) follow(target(root, schema.$ref as string)!, next);
     for (const key of IN_PLACE) {
       const value = schema[key];
       if (value === undefined) continue;
@@ -221,6 +254,48 @@ export function firstViolation(root: Json, data: Json): Violation | undefined {
     return issues;
   }
 
+  /** The subschemas that also decide what is evaluated, when they apply to the value. */
+  function* applied(rules: SchemaObject, value: Json): Generator<Json> {
+    if (rules.$ref !== undefined) yield target(root, rules.$ref as string)!;
+    if (rules.if !== undefined) {
+      const holds = valid(rules.if, value);
+      if (holds) yield rules.if;
+      const branch = holds ? rules.then : rules.else;
+      if (branch !== undefined) yield branch;
+    }
+    for (const key of ["allOf", "oneOf", "anyOf"]) for (const item of (rules[key] ?? []) as Json[]) if (valid(item, value)) yield item;
+  }
+
+  function evaluatedItems(schema: Json, list: Json[]): Set<number> {
+    const found = new Set<number>();
+    if (!mapping(schema)) return found;
+    if (++evaluations > MAX_EVALUATIONS) throw new DataSchemaError("limit");
+    if (schema.items !== undefined) return new Set(list.keys());
+    for (const index of ((schema.prefixItems ?? []) as Json[]).keys()) found.add(index);
+    for (const rule of [schema.contains, schema.unevaluatedItems]) {
+      if (rule !== undefined) list.forEach((item, index) => valid(rule, item) && found.add(index));
+    }
+    for (const item of applied(schema, list)) for (const index of evaluatedItems(item, list)) found.add(index);
+    return found;
+  }
+
+  function evaluatedNames(schema: Json, fields: SchemaObject): Set<string> {
+    const found = new Set<string>();
+    if (!mapping(schema)) return found;
+    if (++evaluations > MAX_EVALUATIONS) throw new DataSchemaError("limit");
+    const names = Object.keys(fields);
+    const { properties = {}, patternProperties = {}, dependentSchemas = {} } = schema as Record<string, SchemaObject>;
+    for (const name of names) {
+      if (Object.hasOwn(properties, name) || Object.keys(patternProperties).some((source) => matches(source, name))) found.add(name);
+    }
+    for (const rule of [schema.additionalProperties, schema.unevaluatedProperties]) {
+      if (rule !== undefined) for (const name of names) if (valid(rule, fields[name])) found.add(name);
+    }
+    const dependent = Object.entries(dependentSchemas).filter(([name]) => Object.hasOwn(fields, name)).map(([, item]) => item);
+    for (const item of [...dependent, ...applied(schema, fields)]) for (const name of evaluatedNames(item, fields)) found.add(name);
+    return found;
+  }
+
   function apply(key: string, rule: Json, rules: SchemaObject, value: Json, path: string[]): Issue[] {
     const fail = (failed: boolean, validator = key): Issue[] => (failed ? [{ path, validator }] : []);
     const list = Array.isArray(value) ? value : undefined;
@@ -228,7 +303,7 @@ export function firstViolation(root: Json, data: Json): Violation | undefined {
     const number = typeof value === "number" ? value : undefined;
     const limit = rule as number;
     switch (key) {
-      case "$ref": return check(resolve(root, rule as string)!, value, path);
+      case "$ref": return check(target(root, rule as string)!, value, path);
       case "type": return fail(![rule].flat().some((name) => hasType(value, name as string)));
       case "const": return fail(!equal(value, rule));
       case "enum": return fail(!(rule as Json[]).some((item) => equal(item, value)));
@@ -288,6 +363,16 @@ export function firstViolation(root: Json, data: Json): Violation | undefined {
         const matches = list.filter((item) => valid(rule, item)).length;
         if (matches > ((rules.maxContains ?? list.length) as number)) return fail(true, "maxContains");
         return fail(matches < ((rules.minContains ?? 1) as number), matches === 0 ? key : "minContains");
+      }
+      case "unevaluatedItems": {
+        if (list === undefined) return [];
+        const evaluated = evaluatedItems(rules, list);
+        return fail(list.some((_, index) => !evaluated.has(index)));
+      }
+      case "unevaluatedProperties": {
+        if (fields === undefined) return [];
+        const evaluated = evaluatedNames(rules, fields);
+        return fail(Object.keys(fields).some((name) => !evaluated.has(name)));
       }
       case "allOf": return (rule as Json[]).flatMap((item) => check(item, value, path));
       case "anyOf": return fail(!(rule as Json[]).some((item) => valid(item, value)));

@@ -12,7 +12,8 @@ const cases = JSON.parse(await readFile(new URL("../../../../tests/fixtures/java
 test("the first reported violation matches core for every shared schema case", () => {
   for (const [index, fixture] of cases.entries()) {
     if (fixture.refused !== undefined) {
-      assert.throws(() => admitDataSchema(fixture.schema), new DataSchemaError("invalid"), `case ${index}`);
+      const reason = fixture.refused === "invalid inline data schema" ? "invalid" : "reference";
+      assert.throws(() => admitDataSchema(fixture.schema), (error) => error instanceof DataSchemaError && error.reason === reason, `case ${index}`);
       continue;
     }
     admitDataSchema(fixture.schema);
@@ -36,6 +37,12 @@ test("rules for names whose result would depend on the order of the data are rej
   for (const propertyNames of [{ minLength: 2, pattern: "a" }, { $ref: "#/$defs/a" }, { allOf: [{ minLength: 2 }, { pattern: "a" }] }, { if: true, then: { minLength: 2 } }] as Json[]) {
     assert.throws(() => admitDataSchema({ $defs: { a: true }, propertyNames }), unsupported("/propertyNames"));
   }
+});
+
+test("a name that two subschemas have is rejected", () => {
+  const twice = { $defs: { a: { $anchor: "n" }, b: { $anchor: "n" } } };
+  assert.throws(() => admitDataSchema(twice), unsupported("/$defs/a/$anchor"));
+  admitDataSchema({ $defs: { a: { $anchor: "n" } }, const: { $anchor: "n" } });
 });
 
 test("no pattern can keep the engine busy", () => {

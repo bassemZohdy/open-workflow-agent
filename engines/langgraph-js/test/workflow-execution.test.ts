@@ -289,7 +289,7 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
       [{ $schema: "http://json-schema.org/draft-07/schema#" }, "/$schema"],
       [{ properties: { a: { pattern: "^(?=a)" } } }, "/properties/a/pattern"],
       [{ patternProperties: { "(?=/)": true } }, "/patternProperties/(?=~1)"], [{ propertyNames: { pattern: "a", minLength: 1 } }, "/propertyNames"],
-      [{ unevaluatedProperties: false }, "/unevaluatedProperties"], [{ $id: "https://example.test/x" }, "/$id"],
+      [{ $dynamicAnchor: "a" }, "/$dynamicAnchor"], [{ $id: "https://example.test/x" }, "/$id"],
       [{ $dynamicRef: "#" }, "/$dynamicRef"], [{ "x-vendor": 1 }, "/x-vendor"],
       // These never finish: each reference looks at the same value again.
       [{ $ref: "#" }, ""], [{ $defs: { a: { allOf: [{ $ref: "#/$defs/b" }] }, b: { not: { $ref: "#/$defs/a" } } } }, ""],
