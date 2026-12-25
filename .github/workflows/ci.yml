@@ -637,7 +637,7 @@ jobs:
     # Full shared recovery selections exceeded eight minutes at 46-51%.
     name: ${{ matrix.engine }} native and contract tests
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 75
     env:
       OWA_TEST_JAVASCRIPT_ENGINE: ${{ matrix.engine }}
       OWA_TEST_REQUIRED_JAVASCRIPT: "1"
@@ -753,7 +753,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 5m \
+          # LangGraph took over four of its former five minutes for 352 cases.
+          timeout --signal=TERM --kill-after=30s 10m \
             uv run --locked --extra knowledge --extra ${{ matrix.extra }} \
             python ../../ci/literal_parity.py capture --engine "${{ matrix.engine }}" \
               --source-commit "${{ github.sha }}" \

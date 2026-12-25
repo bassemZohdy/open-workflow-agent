@@ -54,7 +54,7 @@ def test_root_and_both_principal_environments_keep_full_shared_coverage():
     assert "--kill-after=30s 60m" in root_tests["run"]
     assert jobs["root"]["timeout-minutes"] == "75"
     # The ADK profile already finished at 44 of 45 minutes, so the engine matrix has headroom.
-    assert jobs["engines"]["timeout-minutes"] == "65"
+    assert jobs["engines"]["timeout-minutes"] == "75"
     assert "--kill-after=30s 60m" in _runs(jobs["engines"])
     engines = jobs["engines"]
     assert {entry["engine"] for entry in engines["strategy"]["matrix"]["include"]} == {
