@@ -23,6 +23,7 @@ from ci.literal_parity import (
     read_report,
     sdk_versions,
     validate_literal_plan,
+    validate_report,
 )
 
 SOURCE = "a" * 40
@@ -103,6 +104,14 @@ def test_capture_admission_rejects_fixture_operations_that_could_leave_literal_p
         validate_literal_plan(plan)
 
 
+def javascript(records):
+    # JSON.stringify(0.0) is "0".
+    def number(text):
+        return int(float(text)) if float(text).is_integer() else float(text)
+
+    return json.loads(json.dumps(records), parse_float=number)
+
+
 def reports():
     return [
         envelope(
@@ -110,10 +119,19 @@ def reports():
             SOURCE,
             sdk_versions()[engine],
             "24.16.0" if engine == "langgraph-js" else "3.12.15",
-            expected_records(),
+            javascript(expected_records()) if engine == "langgraph-js" else expected_records(),
         )
         for engine in sorted(ENGINES)
     ]
+
+
+def test_whole_floats_are_compared_as_each_language_writes_them():
+    for report in reports():
+        python = report["engine"] != "langgraph-js"
+        other = javascript(expected_records()) if python else expected_records()
+        assert json.dumps(other) != json.dumps(report["records"])
+        with pytest.raises(ParityError, match="records differ"):
+            validate_report({**report, "records": other}, SOURCE)
 
 
 def test_complete_synthetic_reports_compare_only_finite_public_outcomes():

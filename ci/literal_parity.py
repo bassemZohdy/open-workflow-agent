@@ -78,6 +78,17 @@ def expected_records() -> list[dict[str, Any]]:
     return sorted(records, key=lambda record: record["id"])
 
 
+def _javascript_numbers(value: Any) -> Any:
+    """JSON has one number type: Python writes a whole float as 0.0, JavaScript can only write 0."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _javascript_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_javascript_numbers(item) for item in value]
+    return value
+
+
 def validate_literal_plan(plan: WorkflowPlan) -> None:
     """Development capture must not turn fixture edits into protocol/model I/O."""
 
@@ -172,6 +183,8 @@ def validate_report(value: object, source: str) -> dict[str, Any]:
         raise ParityError("literal outcome fixture or schema source differs")
     records = value["records"]
     expected = expected_records()
+    if engine == "langgraph-js":
+        expected = _javascript_numbers(expected)
     if not isinstance(records, list) or len(records) != len(expected):
         raise ParityError("literal outcome case coverage is incomplete")
     # Compare types as well as values: Python bool/int equality must not hide a

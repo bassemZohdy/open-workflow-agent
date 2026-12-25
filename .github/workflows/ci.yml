@@ -483,13 +483,13 @@ jobs:
           # carry them, so they are skipped explicitly rather than silently
           # ignoring unknown kinds. Targeted repository tests validate their
           # deployment-owned fields.
-          kubeconform -strict -summary -kubernetes-version 1.31.0 -skip Project,HTTPRoute,ServiceMonitor,PrometheusRule deploy/kubernetes deploy/openshift
+          ci/validate_manifests.sh -skip Project,HTTPRoute,ServiceMonitor,PrometheusRule deploy/kubernetes deploy/openshift
       - name: Validate rendered Helm release
         shell: bash
         run: |
           set -euo pipefail
-          helm template owa deploy/helm/open-workflow-agent --namespace owa \
-            | kubeconform -strict -summary -kubernetes-version 1.31.0
+          helm template owa deploy/helm/open-workflow-agent --namespace owa > "$RUNNER_TEMP/release.yaml"
+          ci/validate_manifests.sh "$RUNNER_TEMP/release.yaml"
 
   root:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'

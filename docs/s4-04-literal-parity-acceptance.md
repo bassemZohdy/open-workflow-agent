@@ -113,5 +113,7 @@ add 30,
 [functions](s4-03-javascript-execution-acceptance.md#functions) add 33, for 280 success and
 72 fault cases. The CI aggregate test now expects 352 outcomes. The capture now accepts
 `timeout`, which can only stop a workflow or task, errors, retry policies and timeouts in
-`use`, and calls of functions in `use`, whose tasks it checks like all others.
+`use`, and calls of functions in `use`, whose tasks it checks like all others. The Python
+reports must match the recorded text exactly; the Node report may write a whole number such
+as `0.0` only as `0`, which is the same number in JSON.
 This set has only run locally so far. No bridge row is promoted.
