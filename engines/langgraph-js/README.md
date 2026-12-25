@@ -47,8 +47,8 @@ The profile rejects expressions outside those slots, the other workflow-state va
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
-rejects elsewhere. jq has no time limit here, so a pathological expression can block
-the event loop.
+rejects elsewhere. jq has no time limit here, so an endless expression blocks the event
+loop. An expression that uses up jq's memory ends its own run; other runs continue.
 Compilation caps task names at 256 UTF-8 bytes, task references at 8 KiB,
 total tasks at 256 and nested scope depth at eight; a shared
 512-step budget bounds routing loops. `literalExecutionCapabilities()` exposes
@@ -66,7 +66,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 449 tests; each actual Python SDK passes all
+The current package suite passes 453 tests; each actual Python SDK passes all
 198 shared success/fault cases, 111 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.

@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { StateGraph } from "@langchain/langgraph";
+import { loadExpressions } from "../src/expressions.js";
 import { executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError } from "../src/workflow-execution.js";
 
 const cases = JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-literal-execution.json", import.meta.url), "utf8")) as {
@@ -156,8 +157,7 @@ test("fork outside the literal profile rejects before constructing a native grap
 });
 
 test("the bundled jq is exactly the version core pins", async () => {
-  const { version } = await import("jq-wasm");
-  assert.equal(await version(), "jq-1.8.2");
+  assert.equal((await loadExpressions()).version, "jq-1.8.2");
 });
 
 test("expression admission mirrors core: errors are raised before any native graph is built", async () => {

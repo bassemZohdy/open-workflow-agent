@@ -170,9 +170,23 @@ workflow state (`$workflow`, `$runtime`, `$context`, `$event`, `$input`, `$outpu
 `catch` filters and transitions stay literal). `for`, `switch` and conditions are
 still unimplemented.
 
-Known limits: jq has no time or memory limit here, so a pathological expression such
-as unbounded recursion blocks the Node event loop; results are limited to the shared
-1 MiB value bound. The Node check of the bundled jq version guards dependency drift.
+Known limits:
+
+- jq has no time limit here, so an endless expression such as `def f: f; f` blocks the
+  Node event loop.
+- Each run has its own jq instance, with at most 256 MiB of memory. An expression that
+  needs more ends its run with an `expression_error` whose `reason` is
+  `evaluator_crashed`. `catch` does not handle it, and other runs are not affected.
+- One expression may be at most 512 KiB long. jq keeps the program text on a 1 MiB
+  stack and does not check for an overflow, so a longer text can hang the process.
+  Variables are passed as data and do not count.
+- Results are limited to the shared 1 MiB value bound.
+
+`engines/langgraph-js/test/jq-limits.test.ts` covers the memory and length limits. In
+earlier versions of this component all runs in a process shared one jq instance, and
+variables were part of the program text. A variable of about 1 MiB could crash jq, and
+expressions then failed in every later run. The Node check of the bundled jq version
+guards dependency drift.
 
 Local evidence: Node 105/105 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (367 passed); `npm audit --omit=dev` reports no
