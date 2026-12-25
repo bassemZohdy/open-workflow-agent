@@ -562,6 +562,7 @@ jobs:
               --ignore=tests/contract/test_javascript_http_call.py \
               --ignore=tests/contract/test_javascript_literal_execution.py \
               --ignore=tests/contract/test_javascript_model_call.py \
+              --ignore=tests/contract/test_javascript_run_workflow.py \
               --ignore=tests/contract/test_proposed_field_tests.py \
               --ignore=tests/contract/test_proposed_tests.py \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
@@ -718,6 +719,7 @@ jobs:
             --ignore=../../tests/contract/test_javascript_http_call.py \
             --ignore=../../tests/contract/test_javascript_literal_execution.py \
             --ignore=../../tests/contract/test_javascript_model_call.py \
+            --ignore=../../tests/contract/test_javascript_run_workflow.py \
             --ignore=../../tests/contract/test_proposed_field_tests.py \
             --ignore=../../tests/contract/test_proposed_tests.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
@@ -815,6 +817,7 @@ jobs:
               tests/contract/test_javascript_fork_failure.py
               tests/contract/test_javascript_literal_execution.py
               tests/contract/test_javascript_model_call.py
+              tests/contract/test_javascript_run_workflow.py
               tests/contract/test_proposed_field_tests.py
               tests/contract/test_proposed_tests.py
     steps:
@@ -877,6 +880,7 @@ jobs:
             ../../tests/contract/test_javascript_http_call.py \
             ../../tests/contract/test_javascript_literal_execution.py \
             ../../tests/contract/test_javascript_model_call.py \
+            ../../tests/contract/test_javascript_run_workflow.py \
             ../../tests/contract/test_proposed_field_tests.py \
             ../../tests/contract/test_proposed_tests.py -vv --durations=20
 

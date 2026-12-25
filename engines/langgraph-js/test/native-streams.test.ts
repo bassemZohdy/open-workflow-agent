@@ -13,7 +13,7 @@ import { actingHost, type ModelScript, readFixture, scriptedModel, scriptedTools
 
 type Event = [mode: string, scope: string, task: string | null, data: unknown];
 type Run = {
-  id: string; acting?: boolean; extensions: string[]; workflow?: object; tasks: unknown[]; input: unknown;
+  id: string; acting?: boolean; extensions: string[]; workflow?: object; workflows?: object[]; tasks: unknown[]; input: unknown;
   model?: ModelScript; tools?: ToolScript; events: Event[]; output?: unknown; error?: unknown;
 };
 type Declaration = { id: string; owa: unknown; error?: unknown; observed?: boolean };
@@ -62,8 +62,10 @@ async function settle(run: Promise<{ output: unknown }>): Promise<{ output?: unk
   }
 }
 
-const hostOf = (run: Run): WorkflowOptions =>
-  run.acting ? actingHost().options : { model: scriptedModel(run.model ?? {}), agentTools: scriptedTools(run.tools) };
+const hostOf = (run: Run): WorkflowOptions => ({
+  ...(run.acting ? actingHost().options : { model: scriptedModel(run.model ?? {}), agentTools: scriptedTools(run.tools) }),
+  workflows: run.workflows?.map((child) => JSON.stringify(child)),
+});
 
 for (const run of fixture.runs) {
   test(`native events match shared fixture: ${run.id}`, SOON, async () => {

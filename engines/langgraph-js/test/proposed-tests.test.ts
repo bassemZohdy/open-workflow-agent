@@ -12,8 +12,12 @@ import { type ModelScript, readFixture, scriptedModel } from "./scripted-host.js
 type Case = HttpCase & {
   test: string; id: string; workflow?: object; tasks: unknown[]; input: unknown; model?: ModelScript; prompts?: number;
   history: string[]; completes?: string[]; waits?: [least: number, most: number][]; output?: unknown; error?: unknown;
-  requests?: string[];
+  requests?: string[]; workflows?: object[]; within?: number;
 };
+
+const sources = (workflows: object[] = []) => workflows.map((workflow) => JSON.stringify(workflow));
+const withoutIds = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "@invocation"));
 
 const MARKS = { started: "+", completed: "-", faulted: "!", interrupted: "?" } as const;
 /** Milliseconds that a busy machine may add to a wait. */
@@ -43,7 +47,7 @@ function checkWaits(waits: [number, number][], events: { time: number; event: st
 }
 
 for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
-  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: 30_000 }, () => withServer(recorded, async (run, http, seen = []) => {
+  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: (recorded.within ?? 30) * 1000 }, () => withServer(recorded, async (run, http, seen = []) => {
     const outcome = async (observed: boolean) => {
       const prompts: unknown[] = [];
       const events: { time: number; event: string }[] = [];
@@ -51,12 +55,12 @@ for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
       const onObservation = (event: Observation) => {
         if (event.mode === "tasks") events.push({ time: performance.now(), event: `${MARKS[event.data.status]}${event.task_reference}` });
       };
-      const options = { http, model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
+      const options = { http, workflows: sources(run.workflows), model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
       const result = await executeLiteralWorkflow(source(run, observed), run.input as never, options).then(({ output }) => ({ output }), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError, String(error));
         return { error: error.asDict() };
       });
-      assert.deepEqual(result, run.error === undefined ? { output: run.output } : { error: run.error });
+      assert.deepEqual(withoutIds(result), run.error === undefined ? { output: run.output } : { error: run.error });
       assert.equal(prompts.length, run.prompts ?? 0);
       assert.deepEqual(seen.map(({ method, target }) => `${method} ${target}`), run.requests ?? []);
       return events;
@@ -81,7 +85,7 @@ type Change = { value?: unknown };
 type Expected = { output?: unknown; error?: unknown; refused?: string };
 /** `tests/contract/test_proposed_field_tests.py` explains the rows and runs them in Python. */
 type Field = HttpCase & {
-  id: string; at: string; workflow: Record<string, unknown>; input: unknown; model?: ModelScript;
+  id: string; at: string; workflow: Record<string, unknown>; workflows?: object[]; input: unknown; model?: ModelScript;
   expected: Expected; other: Change & { expected: Expected }; invalid: Change[];
 };
 
@@ -108,7 +112,7 @@ async function checkField(field: Field, workflow: object, expected: Expected, ht
     return;
   }
   assert.deepEqual(definition, JSON.parse(fieldSource(field, workflow)));
-  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { http, model: scriptedModel(field.model ?? {}) })
+  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { http, workflows: sources(field.workflows), model: scriptedModel(field.model ?? {}) })
     .then(({ output }): Expected => ({ output }), (error: unknown): Expected => {
       assert.ok(error instanceof WorkflowExecutionError, String(error));
       return expected.refused === undefined ? { error: error.asDict() } : { refused: error.code };

@@ -504,7 +504,7 @@ component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` ex
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 59 runs with 677 events, and 67
+`tests/fixtures/javascript-native-streams.json` holds 61 runs with 699 events, and 67
 declarations of which 55 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
@@ -517,8 +517,9 @@ workflows with 4,192 events, which are not committed, were compared once:
 
 At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51731669917)
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
-cases. All 59 shared runs pass in
+cases. The first 59 shared runs pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
+The last two, about child workflows, pass locally.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
@@ -894,3 +895,38 @@ The fields of the messages are written out in `src/a2a-types.ts`, so the package
 439 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an A2A implementation. This is
 local evidence; S4-03 remains open.
+
+## Child workflows
+
+`run: workflow` works for the workflows that the host passes in `options.workflows`: up to 256
+definitions as JSON or YAML text. Without them every address is unknown. All of them are checked
+before the run, so one that this component cannot run rejects the call, even if nothing starts it.
+
+As in core:
+
+- `namespace`, `name` and `version` find the workflow. `latest` is the highest version by the
+  rules of Semantic Versioning. If two versions are equally high, it is a runtime error. An unknown
+  address is a configuration error with status 422. The same address cannot be used twice with
+  different content.
+- The child gets `input`, whose expressions the parent evaluates, or else the task's input. It has
+  its own context, `$workflow` and ID, and the parent sees only its output.
+- An error in the child is a runtime error at the `run` task. It holds the child's error and ID, and
+  the parent can catch it. This includes a call whose outcome is unknown: outside the child, the
+  error can be caught and the child started again. That is a new run with a new ID, and its calls
+  are new operations.
+- `end` in the child ends only the child. If the parent stops, the child stops too. A time limit in
+  the parent that ends during a child cannot be caught, because the outcome is unknown.
+- One run can start 1,000 children, up to 32 levels deep. More is an error that can be caught.
+- The host sees one native task for the child, and no events from inside it.
+
+Different from core:
+
+- `await: false` is rejected before the run. Core starts such a child in the background, for which
+  this component has no durable service. `return` and the other kinds of `run` are rejected too.
+- Core also stores each child with its ID. This component stores nothing.
+- A result or error that comes close to the 64 levels that core can store may be refused at a
+  slightly different depth.
+
+103 shared workflow cases compare the result, the model's prompts and which HTTP requests are the
+same operation on Node, ADK and LangGraph Python, and two more compare the native events with
+LangGraph Python. This is local evidence; S4-03 remains open.

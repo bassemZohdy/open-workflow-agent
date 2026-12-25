@@ -7,9 +7,12 @@ belongs to. ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same c
 (``!``). Only the order inside each branch of a ``fork`` is fixed; ``completes`` names the tasks
 whose order across branches the case is about. ``waits`` holds the least and most seconds between
 a failure and the next attempt. ``server`` holds the answers of an HTTP server and ``requests`` what
-it is asked; see ``scripted_http_server.http_case``.
+it is asked; see ``scripted_http_server.http_case``. ``workflows`` holds the workflows that ``run``
+can start; ``history`` leaves out their tasks, and every ID in a result is ``@invocation``.
+``within`` holds the seconds after which a run that was not stopped fails the test.
 """
 
+import asyncio
 import json
 import os
 import re
@@ -31,7 +34,12 @@ CASES = json.loads(
     )
 )
 MARKS = {"started": "+", "completed": "-", "faulted": "!"}
+INVOCATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 LATE = 3.0  # Seconds that a busy machine may add to a wait.
+
+
+def without_ids(value):
+    return json.loads(INVOCATION.sub("@invocation", json.dumps(value)))
 
 
 def by_branch(history):
@@ -65,6 +73,8 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
         assert available, "the proposed tests must run on the engine's own SDK"
     await engine.initialize(services)
     try:
+        for workflow in case.get("workflows", []):
+            services.workflow_catalog.register(workflow)
         with http_case(case, services, tmp_path) as (case, requests):
             definition = {
                 "document": {
@@ -95,14 +105,16 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
                 workflow_version=plan.version,
                 workflow_fingerprint=plan.fingerprint,
             )
-            result = await engine.invoke(plan, handle, case["input"])
+            result = await asyncio.wait_for(
+                engine.invoke(plan, handle, case["input"]), timeout=case.get("within", 120)
+            )
             asked = [f"{request['method']} {request['target']}" for request in requests]
             assert asked == case.get("requests", [])
             if "error" in case:
-                assert result.status == "faulted" and result.error == case["error"]
+                assert result.status == "faulted" and without_ids(result.error) == case["error"]
             else:
                 assert result.status == "completed", result.error
-                assert result.output == case["output"]
+                assert without_ids(result.output) == case["output"]
             assert len(model.calls) == case.get("prompts", 0)
     finally:
         await engine.shutdown()

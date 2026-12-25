@@ -3,7 +3,7 @@
 Each row of ``tests/fixtures/proposed-field-tests.json`` holds a workflow with a value for one
 field and its outcome. With ``other`` instead, or without the field if ``other`` has no value, the
 outcome is a different one, so the field is not ignored. With an ``invalid`` value, or without a
-required field, the schema refuses the workflow.
+required field, the schema refuses the workflow. ``workflows`` holds what ``run`` can start.
 ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same rows.
 """
 
@@ -88,6 +88,8 @@ async def test_field_has_its_effect_and_wrong_values_are_refused(tmp_path, row, 
     await engine.initialize(services)
     try:
         assert row["expected"] != row["other"]["expected"]
+        for workflow in row.get("workflows", []):
+            services.workflow_catalog.register(workflow)
         with http_case(row, services, tmp_path) as (row, _):
             assert await run(row, row["workflow"], services, engine, name) == row["expected"]
             other = changed(row, row["other"])
@@ -102,7 +104,7 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 120
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 126
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None
