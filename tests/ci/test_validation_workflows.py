@@ -230,6 +230,24 @@ def test_contract_files_left_out_of_the_engine_job_run_whole_in_another_one():
     assert files == {word for word in others[1] if word.endswith(".py")}
 
 
+def test_files_left_out_of_the_root_job_run_whole_in_another_one():
+    jobs = _workflow("ci.yml")["jobs"]
+    ignored = re.findall(r"--ignore=(\S+)", _runs(jobs["root"]))
+    shared = jobs["root-javascript-shared"]
+    assert "needs" not in shared and shared["strategy"]["fail-fast"] == "false"
+    # Like the root job, it has no native engine and must not require one.
+    assert "OWA_TEST_REQUIRED_ENGINE" not in str(shared)
+    command = _runs(shared)
+    assert "pytest ${{ matrix.files }} -vv" in command
+    assert not {"-k", "-m"} & set(command.split())
+    run = [
+        path for part in shared["strategy"]["matrix"]["include"] for path in part["files"].split()
+    ]
+    assert ignored and sorted(run) == sorted(ignored)
+    native = re.findall(r"\.\./\.\./(tests/contract/\S+\.py)", _runs(jobs["javascript-shared"]))
+    assert sorted(native) == sorted(ignored)
+
+
 def test_native_suites_left_out_of_the_engine_job_run_whole_on_both_stores():
     main = _runs(_workflow("ci.yml")["jobs"]["engines"])
     ignored = re.findall(r"--ignore=(\.\./\.\./tests/langgraph/\S+\.py)", main)

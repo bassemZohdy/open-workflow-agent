@@ -557,10 +557,17 @@ jobs:
           # This suite reached 98% at the former 45-minute cap on a slower runner.
           timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked pytest tests -vv --durations=20 \
+              --ignore=tests/contract/test_javascript_data_schema.py \
+              --ignore=tests/contract/test_javascript_fork_failure.py \
+              --ignore=tests/contract/test_javascript_http_call.py \
+              --ignore=tests/contract/test_javascript_literal_execution.py \
+              --ignore=tests/contract/test_javascript_model_call.py \
+              --ignore=tests/contract/test_proposed_field_tests.py \
+              --ignore=tests/contract/test_proposed_tests.py \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
               --cov-fail-under=90 --cov-precision=2
-      # The full tests/ selection above includes all shared contract fixtures.
-      # Native adapters each run that same contract suite in their own locked env.
+      # The files left out above run in root-javascript-shared. Native adapters
+      # each run the contract suite in their own locked env.
       - name: Build root and standalone core artifacts
         run: |
           uv build
@@ -788,6 +795,46 @@ jobs:
           name: engine-benchmark-${{ matrix.engine }}
           path: ${{ runner.temp }}/engine-benchmark-${{ matrix.engine }}.json
           if-no-files-found: warn
+
+  root-javascript-shared:
+    if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    # On a slower runner these took 41 minutes of the root job, which stopped at 60 with 41% done.
+    name: Root cases shared with the JavaScript engine (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: calls to a server
+            files: >-
+              tests/contract/test_javascript_http_call.py
+          - part: other
+            files: >-
+              tests/contract/test_javascript_data_schema.py
+              tests/contract/test_javascript_fork_failure.py
+              tests/contract/test_javascript_literal_execution.py
+              tests/contract/test_javascript_model_call.py
+              tests/contract/test_proposed_field_tests.py
+              tests/contract/test_proposed_tests.py
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.26"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install "$PYTHON_VERSION"
+      - name: Sync locked root environment
+        run: uv sync --locked --extra knowledge
+      - name: Shared cases without a native engine
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 45m \
+            uv run --locked pytest ${{ matrix.files }} -vv --durations=20
 
   javascript-shared:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
