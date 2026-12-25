@@ -6,7 +6,8 @@ belongs to. ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same c
 ``history`` lists the tasks in the order in which they start (``+``), complete (``-``) and fault
 (``!``). Only the order inside each branch of a ``fork`` is fixed; ``completes`` names the tasks
 whose order across branches the case is about. ``waits`` holds the least and most seconds between
-a failure and the next attempt.
+a failure and the next attempt. ``server`` holds the answers of an HTTP server and ``requests`` what
+it is asked; see ``scripted_http_server.http_case``.
 """
 
 import json
@@ -22,6 +23,7 @@ from open_workflow_agent.config import RuntimeConfig
 from open_workflow_agent.errors import OwaError
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
+from scripted_http_server import http_case
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures/proposed-tests.json").read_text(
@@ -63,42 +65,45 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
         assert available, "the proposed tests must run on the engine's own SDK"
     await engine.initialize(services)
     try:
-        definition = {
-            "document": {
-                "dsl": "1.0.3",
-                "namespace": "tests",
-                "name": case["id"],
-                "version": "1.0.0",
-            },
-            "do": case["tasks"],
-            **case.get("workflow", {}),
-        }
-        if not case["history"]:
-            with pytest.raises(OwaError) as refused:
-                compile_workflow(definition)
-            error = refused.value
-            assert {
-                "code": error.code,
-                "message": error.message,
-                "details": error.details,
-            } == case["error"]
-            return
-        plan = compile_workflow(definition)
-        handle = services.invocations.create(
-            engine=name,
-            session_id=None,
-            user_id=None,
-            workflow_name=plan.name,
-            workflow_version=plan.version,
-            workflow_fingerprint=plan.fingerprint,
-        )
-        result = await engine.invoke(plan, handle, case["input"])
-        if "error" in case:
-            assert result.status == "faulted" and result.error == case["error"]
-        else:
-            assert result.status == "completed", result.error
-            assert result.output == case["output"]
-        assert len(model.calls) == case.get("prompts", 0)
+        with http_case(case, services, tmp_path) as (case, requests):
+            definition = {
+                "document": {
+                    "dsl": "1.0.3",
+                    "namespace": "tests",
+                    "name": case["id"],
+                    "version": "1.0.0",
+                },
+                "do": case["tasks"],
+                **case.get("workflow", {}),
+            }
+            if not case["history"]:
+                with pytest.raises(OwaError) as refused:
+                    compile_workflow(definition)
+                error = refused.value
+                assert {
+                    "code": error.code,
+                    "message": error.message,
+                    "details": error.details,
+                } == case["error"]
+                return
+            plan = compile_workflow(definition)
+            handle = services.invocations.create(
+                engine=name,
+                session_id=None,
+                user_id=None,
+                workflow_name=plan.name,
+                workflow_version=plan.version,
+                workflow_fingerprint=plan.fingerprint,
+            )
+            result = await engine.invoke(plan, handle, case["input"])
+            asked = [f"{request['method']} {request['target']}" for request in requests]
+            assert asked == case.get("requests", [])
+            if "error" in case:
+                assert result.status == "faulted" and result.error == case["error"]
+            else:
+                assert result.status == "completed", result.error
+                assert result.output == case["output"]
+            assert len(model.calls) == case.get("prompts", 0)
     finally:
         await engine.shutdown()
         services.close()

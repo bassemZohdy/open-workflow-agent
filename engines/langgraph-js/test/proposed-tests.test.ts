@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { HttpPolicy } from "../src/http-call.js";
 import type { Observation } from "../src/native-streams.js";
 import { loadWorkflowDefinition, WorkflowDefinitionError } from "../src/workflow-definition.js";
 import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-execution.js";
+import { type HttpCase, withServer } from "./http-server.js";
 import { type ModelScript, readFixture, scriptedModel } from "./scripted-host.js";
 
 /** `tests/contract/test_proposed_tests.py` explains the fields and runs the same cases in Python. */
-type Case = {
+type Case = HttpCase & {
   test: string; id: string; workflow?: object; tasks: unknown[]; input: unknown; model?: ModelScript; prompts?: number;
   history: string[]; completes?: string[]; waits?: [least: number, most: number][]; output?: unknown; error?: unknown;
+  requests?: string[];
 };
 
 const MARKS = { started: "+", completed: "-", faulted: "!", interrupted: "?" } as const;
@@ -39,21 +42,23 @@ function checkWaits(waits: [number, number][], events: { time: number; event: st
   }
 }
 
-for (const run of await readFixture<Case[]>("proposed-tests.json")) {
-  test(`proposed test ${run.test}: ${run.id}`, { timeout: 30_000 }, async () => {
+for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
+  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: 30_000 }, () => withServer(recorded, async (run, http, seen = []) => {
     const outcome = async (observed: boolean) => {
       const prompts: unknown[] = [];
       const events: { time: number; event: string }[] = [];
+      seen.length = 0;
       const onObservation = (event: Observation) => {
         if (event.mode === "tasks") events.push({ time: performance.now(), event: `${MARKS[event.data.status]}${event.task_reference}` });
       };
-      const options = { model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
+      const options = { http, model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
       const result = await executeLiteralWorkflow(source(run, observed), run.input as never, options).then(({ output }) => ({ output }), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError, String(error));
         return { error: error.asDict() };
       });
       assert.deepEqual(result, run.error === undefined ? { output: run.output } : { error: run.error });
       assert.equal(prompts.length, run.prompts ?? 0);
+      assert.deepEqual(seen.map(({ method, target }) => `${method} ${target}`), run.requests ?? []);
       return events;
     };
 
@@ -69,13 +74,13 @@ for (const run of await readFixture<Case[]>("proposed-tests.json")) {
     if (run.waits !== undefined) checkWaits(run.waits, events.filter(({ event }) => event.endsWith("/try/0/call")));
     // Reading the history needs a declaration that ADK does not accept. Without it the outcome is the same.
     if (run.waits === undefined) await outcome(false);
-  });
+  }));
 }
 
 type Change = { value?: unknown };
 type Expected = { output?: unknown; error?: unknown; refused?: string };
 /** `tests/contract/test_proposed_field_tests.py` explains the rows and runs them in Python. */
-type Field = {
+type Field = HttpCase & {
   id: string; at: string; workflow: Record<string, unknown>; input: unknown; model?: ModelScript;
   expected: Expected; other: Change & { expected: Expected }; invalid: Change[];
 };
@@ -93,7 +98,7 @@ function changed({ workflow, at }: Field, change: Change): Record<string, unknow
 const fieldSource = ({ id }: Field, workflow: object) =>
   JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: id.toLowerCase(), version: "1.0.0" }, ...workflow });
 
-async function checkField(field: Field, workflow: object, expected: Expected): Promise<void> {
+async function checkField(field: Field, workflow: object, expected: Expected, http?: HttpPolicy): Promise<void> {
   let definition: object;
   try {
     definition = await loadWorkflowDefinition(fieldSource(field, workflow));
@@ -103,7 +108,7 @@ async function checkField(field: Field, workflow: object, expected: Expected): P
     return;
   }
   assert.deepEqual(definition, JSON.parse(fieldSource(field, workflow)));
-  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { model: scriptedModel(field.model ?? {}) })
+  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { http, model: scriptedModel(field.model ?? {}) })
     .then(({ output }): Expected => ({ output }), (error: unknown): Expected => {
       assert.ok(error instanceof WorkflowExecutionError, String(error));
       return expected.refused === undefined ? { error: error.asDict() } : { refused: error.code };
@@ -111,13 +116,13 @@ async function checkField(field: Field, workflow: object, expected: Expected): P
   assert.deepEqual(actual, expected);
 }
 
-for (const field of await readFixture<Field[]>("proposed-field-tests.json")) {
-  test(`proposed test ${field.id}: ${field.at}`, { timeout: 30_000 }, async () => {
-    await checkField(field, field.workflow, field.expected);
-    await checkField(field, changed(field, field.other), field.other.expected);
+for (const recorded of await readFixture<Field[]>("proposed-field-tests.json")) {
+  test(`proposed test ${recorded.id}: ${recorded.at}`, { timeout: 30_000 }, () => withServer(recorded, async (field, http) => {
+    await checkField(field, field.workflow, field.expected, http);
+    await checkField(field, changed(field, field.other), field.other.expected, http);
     for (const change of field.invalid) {
       await assert.rejects(loadWorkflowDefinition(fieldSource(field, changed(field, change))),
         (error) => error instanceof WorkflowDefinitionError && error.message.startsWith("schema validation failed"));
     }
-  });
+  }));
 }

@@ -52,9 +52,9 @@ from silently disappearing during inventory updates; it does not validate the
 constraint against the runtime schema or count it as executed.
 
 The bridge integrity, selector-marker, and retained-guidance checks passed in
-the corrected consolidated local suite. 75 proposed-test rows are
+the corrected consolidated local suite. 91 proposed-test rows are
 [executed](../../docs/validation-history/s4-04-proposed-tests.md) on ADK, LangGraph Python
-and JavaScript, the other 368 are unmapped, and no row is verified; these local guard checks do not count as CTK,
+and JavaScript, the other 352 are unmapped, and no row is verified; these local guard checks do not count as CTK,
 schema, parity, or cross-engine coverage. Exact-source hosted qualification is
 still pending.
 

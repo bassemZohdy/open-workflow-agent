@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import dns from "node:dns/promises";
-import { createServer as createSecureServer } from "node:https";
 import { syncBuiltinESMExports } from "node:module";
-import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { admitHttp, isPublicAddress, type HttpPolicy } from "../src/http-call.js";
@@ -245,15 +243,8 @@ test("the environment's proxy is not used", async () => {
 
 test("the certificate of an HTTPS server is checked", async () => {
   const good = selfSigned("localhost");
-  const secure = async (identity: { key: string; cert: string }, ca: string | undefined) => {
-    const server = createSecureServer(identity, (_request, response) => response.end("1"));
-    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-    try {
-      return await run(`https://localhost:${(server.address() as AddressInfo).port}/`, { allowedHosts: ["localhost"], allowPrivateAddresses: true, ca });
-    } finally {
-      server.close();
-    }
-  };
+  const secure = (identity: { key: string; cert: string }, ca: string | undefined) => serving((_request, response) => response.end("1"),
+    (port) => run(`https://localhost:${port}/`, { allowedHosts: ["localhost"], allowPrivateAddresses: true, ca }), identity);
   assert.deepEqual(await secure(good, good.cert), { status: "completed", output: 1 });
   const other = selfSigned("other.test");
   const old = selfSigned("localhost", -3_600_000);

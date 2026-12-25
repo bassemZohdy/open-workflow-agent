@@ -2,17 +2,31 @@
 
 import base64
 import json
+import os
+import shutil
+import ssl
+import subprocess
 import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from open_workflow_agent.protocols import HttpClient, ProtocolServices
 
 RECORDED_HEADERS = ("accept", "authorization", "content-type", "x-one", "x-sent")
 
 
+def shown(request):
+    return {key: request[key] for key in ("method", "target", "headers", "body")}
+
+
 @contextmanager
-def scripted_http_server(answers):
-    """Yields the port and the recorded requests. The last answer is used again."""
+def scripted_http_server(answers, certificate=None):
+    """Yields the port and the recorded requests. The last answer is used again.
+
+    An answer with ``echo`` returns the request that it answers.
+    """
     requests = []
     lock = threading.Lock()
 
@@ -22,25 +36,26 @@ def scripted_http_server(answers):
             body = self.rfile.read(size).decode("utf-8")
             with lock:
                 answer = answers[min(len(requests), len(answers) - 1)]
-                requests.append(
-                    {
-                        "method": self.command,
-                        "target": self.path,
-                        "headers": {
-                            name: self.headers[name]
-                            for name in RECORDED_HEADERS
-                            if name in self.headers
-                        },
-                        "operation": self.headers.get("idempotency-key"),
-                        "sameOperation": self.headers.get("x-owa-operation-id")
-                        == self.headers.get("idempotency-key"),
-                        "body": json.loads(body) if body else None,
-                    }
-                )
+                request = {
+                    "method": self.command,
+                    "target": self.path,
+                    "headers": {
+                        name: self.headers[name]
+                        for name in RECORDED_HEADERS
+                        if name in self.headers
+                    },
+                    "operation": self.headers.get("idempotency-key"),
+                    "sameOperation": self.headers.get("x-owa-operation-id")
+                    == self.headers.get("idempotency-key"),
+                    "body": json.loads(body) if body else None,
+                }
+                requests.append(request)
             time.sleep(answer.get("delayMs", 0) / 1000)
             content = (
                 base64.b64decode(answer["base64"])
                 if "base64" in answer
+                else json.dumps(shown(request)).encode("utf-8")
+                if answer.get("echo")
                 else answer["body"].encode("utf-8")
             )
             status = answer.get("status", 200)
@@ -65,6 +80,10 @@ def scripted_http_server(answers):
             """A client may stop waiting for its answer."""
 
     server = Server(("127.0.0.1", 0), Handler)
+    if certificate is not None:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(*certificate)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     try:
@@ -73,3 +92,53 @@ def scripted_http_server(answers):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def self_signed(directory):
+    """The files of a new certificate for ``localhost`` and of its key."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        openssl = (
+            Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/usr/bin/openssl.exe"
+        )
+    certificate, key = Path(directory) / "localhost.pem", Path(directory) / "localhost.key"
+    subprocess.run(
+        [
+            *(str(openssl), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1"),
+            *("-keyout", str(key), "-out", str(certificate), "-subj", "/CN=localhost"),
+            *("-addext", "subjectAltName=DNS:localhost"),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=30,
+        check=True,
+    )
+    return str(certificate), str(key)
+
+
+@contextmanager
+def http_case(case, services, directory):
+    """Runs the ``server`` of a case, if it has one, and yields the case and the recorded requests.
+
+    Port 0 in the case stands for the port of the server. ``http`` holds the limits of the client,
+    and with ``trusted`` the server uses TLS and the client trusts its certificate or not.
+    """
+    if "server" not in case:
+        yield case, []
+        return
+    limits = case.get("http", {})
+    certificate = self_signed(directory) if "trusted" in limits else None
+    services.protocols = ProtocolServices(
+        HttpClient(
+            allowed_hosts={"127.0.0.1", "localhost"},
+            timeout=limits.get("timeoutMs", 30_000) / 1000,
+            max_response_bytes=limits.get("maxResponseBytes", 1_048_576),
+            ca_bundle=certificate[0] if limits.get("trusted") else None,
+        )
+    )
+    with scripted_http_server(case["server"], certificate) as (port, requests):
+        text = json.dumps(case)
+        for host in ("127.0.0.1", "localhost"):
+            text = text.replace(f"{host}:0/", f"{host}:{port}/")
+        yield json.loads(text), requests

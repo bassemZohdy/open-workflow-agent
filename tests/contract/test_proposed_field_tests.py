@@ -19,6 +19,7 @@ from open_workflow_agent.config import RuntimeConfig
 from open_workflow_agent.errors import OwaError, WorkflowSchemaError
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
+from scripted_http_server import http_case
 
 ROOT = Path(__file__).resolve().parents[2]
 ROWS = json.loads((ROOT / "tests/fixtures/proposed-field-tests.json").read_text(encoding="utf-8"))
@@ -87,9 +88,10 @@ async def test_field_has_its_effect_and_wrong_values_are_refused(tmp_path, row, 
     await engine.initialize(services)
     try:
         assert row["expected"] != row["other"]["expected"]
-        assert await run(row, row["workflow"], services, engine, name) == row["expected"]
-        other = changed(row, row["other"])
-        assert await run(row, other, services, engine, name) == row["other"]["expected"]
+        with http_case(row, services, tmp_path) as (row, _):
+            assert await run(row, row["workflow"], services, engine, name) == row["expected"]
+            other = changed(row, row["other"])
+            assert await run(row, other, services, engine, name) == row["other"]["expected"]
     finally:
         await engine.shutdown()
         services.close()
@@ -100,8 +102,10 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 63
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 78
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None
-        assert names[row["id"]].endswith(f"/properties/{key}")
+        # Some tests are about one of the values that the field can have.
+        name = names[row["id"]].removesuffix(f"/enum/{node[key]}")
+        assert name.endswith(f"/properties/{key}")
