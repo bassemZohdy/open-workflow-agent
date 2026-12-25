@@ -225,7 +225,8 @@ treated as a deferred task or as additional feature completion.
   statuses without native identifiers or payloads. Local SQLite/PostgreSQL,
   owner isolation, failure/suspension/resume and ADK rejection evidence is
   recorded in [stream acceptance](docs/s4-02-native-streams-acceptance.md);
-  hosted qualification and remaining T50 modes remain open.
+  hosted qualification and remaining T50 modes remain open. A test with all modes in one
+  workflow passes locally on both stores; the JavaScript `tools` mode is not supported.
   A separate checkpoint-stream source profile requires state read and the base
   stream profile, and emits only opaque root checkpoint references. References
   are observations rather than proof of retained state; inspection retains its

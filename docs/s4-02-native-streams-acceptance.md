@@ -1,5 +1,23 @@
 # S4-02 native stream observations
 
+## All modes together — 2026-12-25
+
+One workflow now declares every stream profile at once, with two nested model calls and
+a private channel. This is the input that T50 describes. Three tests, each on SQLite and
+PostgreSQL, check that:
+
+- all events appear in one exact order, a single mode gives the same events as its part of
+  `all`, and a reader can continue between two fragments of a message;
+- no event shows the channel, its content or an SDK identifier, although an authorized
+  state read does show the channel;
+- the lifecycle stream reports the same tasks in the same order, and never model text;
+- a reader that takes nothing does not hold up the workflow. It is told that it fell behind,
+  and can then continue without a gap;
+- after a wait, nothing that had finished is reported again and no model call is repeated.
+
+The `tools` mode, which only LangGraph JavaScript has, remains unsupported. T50 and S4-02
+stay open. This is local evidence.
+
 ## Model message text candidate — 2026-12-24
 
 `langgraph.streams.messages@1.0.0` reports model answer text while a completion

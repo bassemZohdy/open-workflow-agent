@@ -440,6 +440,217 @@ async def test_process_exit_loses_message_replay_but_not_native_resume(
     assert services.model.calls == []
 
 
+MODES = ("values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages")
+
+
+def every_mode_plan(*, waiting=False):
+    """All stream profiles, two nested model calls and a channel which no task reads."""
+    source = copy.deepcopy(
+        with_messages(
+            workflow(
+                task_stream=True, checkpoint_stream=True, debug_stream=True, custom_stream=True
+            )
+        ).source
+    )
+    owa = source["document"]["metadata"]["owa"]
+    owa["nativeExtensions"].extend(
+        [
+            {"name": "langgraph.streams.subgraphs", "version": "1.0.0"},
+            {"name": "langgraph.channels", "version": "1.0.0"},
+        ]
+    )
+    owa["nativeExtensionData"] = {
+        "langgraph.streams.custom@1.0.0": {
+            "events": [{"task": "/do/1", "name": "nested_done", "data": {"literal": "ready"}}]
+        },
+        "langgraph.channels@1.0.0": {
+            "channels": [
+                {
+                    "id": "hidden_items",
+                    "reducer": "append",
+                    "initial": ["private-seed"],
+                    "writes": [{"task": "/do/0"}],
+                }
+            ],
+            "reads": [],
+        },
+    }
+    pause = [{"pause": {"wait": {"seconds": 300}}}] if waiting else []
+    source["do"] = [
+        {"first": {"set": '${ ["first"] }'}},
+        {"outer": {"do": [{"child": {"call": LLM}}, {"inner": {"do": [{"deep": {"call": LLM}}]}}]}},
+        *pause,
+        {"last": {"set": {"done": True}}},
+    ]
+    return compile_workflow(source)
+
+
+def every_mode_order():
+    """The whole sequence of (mode, scope, task), as the SDK emits it."""
+    first, outer, last = "/do/0/first", "/do/1/outer", "/do/2/last"
+    child, inner = outer + "/do/0/child", outer + "/do/1/inner"
+    deep = inner + "/do/0/deep"
+    checkpoint = [("checkpoints", "/do", None), ("debug", "/do", None)]
+
+    def values(scope):
+        return [("values", scope, None)]
+
+    def started(scope, task):
+        return [("tasks", scope, task), ("debug", scope, task)]
+
+    def finished(scope, task):
+        return [("updates", scope, task), *started(scope, task)]
+
+    def model(scope, task):
+        text = [("messages", scope, task)] * 2
+        return [*started(scope, task), *text, *finished(scope, task), ("subgraphs", scope, task)]
+
+    return [
+        *checkpoint,
+        *values("/do"),
+        *checkpoint,
+        *started("/do", first),
+        *finished("/do", first),
+        *values("/do"),
+        *checkpoint,
+        *started("/do", outer),
+        *values(outer + "/do"),
+        *model(outer + "/do", child),
+        *values(outer + "/do"),
+        *started(outer + "/do", inner),
+        *values(inner + "/do"),
+        *model(inner + "/do", deep),
+        *values(inner + "/do"),
+        *finished(outer + "/do", inner),
+        ("subgraphs", outer + "/do", inner),
+        *values(outer + "/do"),
+        ("custom", "/do", outer),
+        *finished("/do", outer),
+        *values("/do"),
+        *checkpoint,
+        *started("/do", last),
+        *finished("/do", last),
+        *values("/do"),
+        *checkpoint,
+    ]
+
+
+ALL_MODES = pytest.mark.parametrize(
+    "stream_runtime",
+    [
+        (store, {"max_events": 256, "queue_size": 1, "state": True})
+        for store in ("sqlite", "postgresql")
+    ],
+    indirect=True,
+)
+
+
+@pytest.mark.asyncio
+@ALL_MODES
+async def test_every_mode_together_keeps_one_order_and_hides_private_state(
+    stream_runtime,  # noqa: F811
+):
+    services, _ = stream_runtime
+    services.model = model = FragmentModel()
+    services.config.execution_authorization.policy.rules[0].actions.append("events.read")
+    owner, _ = await invoke(stream_runtime, plan=every_mode_plan())
+    async with client_for(stream_runtime) as client:
+        response, events = await observed(client, owner, "all")
+        assert [(e["mode"], e["scope"], e["task_reference"]) for e in events] == every_mode_order()
+        assert {event["mode"] for event in events} == set(MODES)
+        assert [int(event["id"].rpartition(":")[2]) for event in events] == list(
+            range(1, len(events) + 1)
+        )
+        for mode in MODES:
+            _, only = await observed(client, owner, mode)
+            assert only == [event for event in events if event["mode"] == mode]
+        # A reader can continue after any event, between two fragments of a message too.
+        middle = next(i for i, event in enumerate(events) if event["mode"] == "messages")
+        _, rest = await observed(
+            client, owner, "all", headers={"Last-Event-ID": events[middle]["id"]}
+        )
+        assert rest == events[middle + 1 :]
+        state = (await client.get(f"/v1/invocations/{owner.invocation_id}/state")).json()
+        lifecycle = await client.get("/v1/events/lifecycle", params={"limit": 1000})
+    assert by_message([event for event in events if event["mode"] == "messages"]) == [
+        ("/do/1/outer/do", "/do/1/outer/do/0/child", "one two"),
+        ("/do/1/outer/do/1/inner/do", "/do/1/outer/do/1/inner/do/0/deep", "one two"),
+    ]
+    # The channel exists, but only the separately authorized state read shows it.
+    assert state["items"][0]["channels"] == {"hidden_items": ["private-seed", "first"]}
+    for private in ("private-seed", "hidden_items", "checkpoint_ns", "thread_id", "langgraph"):
+        assert private not in response.text
+    # Lifecycle events report the same tasks in the same order, and never model text.
+    assert lifecycle.status_code == 200, lifecycle.text
+    reported = [event["data"] for event in lifecycle.json()]
+    names = {"TaskStarted": "started", "TaskCompleted": "completed"}
+    assert [
+        (item["task_reference"], names[item["event_type"]])
+        for item in reported
+        if item["event_type"] in names
+    ] == [
+        (event["task_reference"], event["data"]["status"])
+        for event in events
+        if event["mode"] == "tasks"
+    ]
+    assert not any(text in lifecycle.text for text in ("one ", "two", "native-observation"))
+    assert len(model.calls) == 2
+
+
+@pytest.mark.asyncio
+@ALL_MODES
+async def test_every_mode_together_never_waits_for_a_reader(stream_runtime):  # noqa: F811
+    services, _ = stream_runtime
+    gate = asyncio.Event()
+    services.model = model = FragmentModel(gate=gate)
+    running = asyncio.create_task(invoke(stream_runtime, plan=every_mode_plan()))
+    registry = services.native_streams
+    try:
+        async with asyncio.timeout(30):
+            while not (registry._entries and model.calls):
+                await asyncio.sleep(0.01)
+            [entry] = registry._entries.values()
+            backlog, subscription = entry.log.subscribe()
+    finally:
+        gate.set()
+    # This reader takes nothing while the workflow runs, and its queue holds one event.
+    owner, _ = await running
+    assert services.invocations.get(owner.invocation_id).output == {"done": True}
+    assert len(model.calls) == 2
+    with pytest.raises(BufferError, match="overflow"):
+        while True:
+            await subscription.receive(timeout=30)
+    # The log is complete, so the reader continues from the last event that it has.
+    async with client_for(stream_runtime) as client:
+        _, rest = await observed(
+            client, owner, "all", headers={"Last-Event-ID": backlog[-1].event_id}
+        )
+    seen = [json.loads(frame.payload) for frame in backlog] + rest
+    assert [(e["mode"], e["scope"], e["task_reference"]) for e in seen] == every_mode_order()
+
+
+@pytest.mark.asyncio
+@ALL_MODES
+async def test_every_mode_together_continues_after_a_wait(stream_runtime):  # noqa: F811
+    services, engine = stream_runtime
+    services.model = model = FragmentModel()
+    owner, plan = await invoke(stream_runtime, plan=every_mode_plan(waiting=True))
+    async with client_for(stream_runtime) as client:
+        _, before = await observed(client, owner, "all")
+        with authority_scope(authority(services, "alice")):
+            resumed = await engine.resume(owner, {}, plan)
+        assert resumed.status == "completed", resumed.error
+        _, after = await observed(client, owner, "all", headers={"Last-Event-ID": before[-1]["id"]})
+        _, everything = await observed(client, owner, "all")
+    assert everything == before + after
+    assert {event["mode"] for event in before} == set(MODES)
+    # Nothing that finished before the wait is reported as done again.
+    done = [e["task_reference"] for e in after if e["mode"] in {"updates", "subgraphs", "custom"}]
+    assert done == ["/do/2/pause", "/do/3/last"]
+    assert not [event for event in after if event["mode"] == "messages"]
+    assert len(model.calls) == 2
+
+
 def test_message_projection_rejects_foreign_native_payloads():
     from langchain_core.messages import AIMessage, AIMessageChunk
     from open_workflow_agent_langgraph.native_messages import project_message

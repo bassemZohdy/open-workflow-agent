@@ -415,7 +415,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
     name: Windows common MCP transport and authentication controls
     runs-on: windows-latest
-    timeout-minutes: 15
+    # Five to six minutes normally. One runner with slow storage needed just over 15.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:

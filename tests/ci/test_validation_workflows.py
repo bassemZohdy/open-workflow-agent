@@ -268,7 +268,7 @@ def test_native_suites_left_out_of_the_engine_job_run_whole_on_both_stores():
 
 def test_windows_mcp_controls_include_real_transport_and_cleanup_boundaries():
     job = _workflow("ci.yml")["jobs"]["windows-mcp"]
-    assert job["runs-on"] == "windows-latest" and job["timeout-minutes"] == "15"
+    assert job["runs-on"] == "windows-latest" and job["timeout-minutes"] == "30"
     assert "needs" not in job
     command = _runs(job)
     for fixture in (
