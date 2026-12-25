@@ -19,7 +19,7 @@ invocation identity or a production-qualified engine adapter.
 It validates the complete official definition, derives a typed immutable private
 program, and builds actual LangGraph nodes for literal `set`, inline `raise`, nested `do` and
 `try`/`catch` (literal error filters, `when`, `exceptWhen` and
-`retry`), non-competing `fork` tasks and jq 1.8.2
+`retry`), `fork` tasks, also with `compete`, and jq 1.8.2
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
 Tasks support `if`, `input.from`, `output.as`, `export.as` and `timeout`. The workflow itself
 supports `input.from`, `output.as` and `timeout`. Errors, retry policies and timeouts can be
@@ -50,7 +50,7 @@ runs keeps its own saved state.
 With `options.onObservation`, a workflow that requires `langgraph.streams@1.0.0`, and
 optionally its `tasks` and `messages` extensions, reports the
 [native events](../../docs/s4-03-javascript-execution-acceptance.md#native-events) of its run
-to that function. They match LangGraph Python on 62 shared runs.
+to that function. They match LangGraph Python on 66 shared runs.
 
 The profile rejects expressions outside those slots, the variables `$event` and
 `$resume_input`, external data schemas, schema keywords listed in the
@@ -77,8 +77,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 2120 tests; each actual Python SDK passes all
-411 shared success/fault cases, 124 shared model-call cases, 15 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
+The current package suite passes 2168 tests; each actual Python SDK passes all
+411 shared success/fault cases, 124 shared model-call cases, 55 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

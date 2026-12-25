@@ -370,18 +370,18 @@ treated as a deferred task or as additional feature completion.
 
 - [ ] **S4-03** (L) — Implement and independently qualify JavaScript/TypeScript; keep Python-only and JS-only differences visible.
   The optional TypeScript package admits official OWS definitions and executes
-  literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), non-competing fork
+  literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, workflow `input.from` and `output.as`, inline data schemas, core's runtime variables and workflow and task `timeout` and errors, retry policies, timeouts and functions in `use` through actual native
   graphs. Four hundred eleven shared success/fault fixtures match across
   ADK, LangGraph Python and Node, the first 374 also hosted at `d9d7d3a`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
   host and match 124 more shared cases, also in hosted CI at `9146fd2`;
-  a fork branch that fails or ends the workflow stops the others as in 15 shared cases on both Python engines, also in hosted CI at `d9d7d3a`;
+  a fork branch that fails, ends the workflow or wins a race stops the others as in 55 shared cases on both Python engines, the first 15 also in hosted CI at `d9d7d3a`;
   `call: http` reaches only hosts that the host allows and matches 64 shared cases locally, the first 62 also in hosted CI at `d9d7d3a`; under the same limits `call: openapi` matches 224, `call: mcp` over HTTP 288 and `call: a2a` 439;
   `run: workflow` starts workflows that the host passes and matches 103 shared cases locally;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 62 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2120 tests. This remains a component, not
+  Python on 66 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2168 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
@@ -393,7 +393,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 141 are
+  cover the full proposed inventory. Of the 443 proposed tests, 142 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

@@ -8,7 +8,10 @@ from open_workflow_agent.model_text import publish_model_text
 
 
 class ActingModel:
-    """Follows the prompt's ``act``. A held call or tool ends only when it is cancelled."""
+    """Follows the prompt's ``act``. A held call or tool ends only when it is cancelled.
+
+    An answer or failure comes once ``after`` calls or tools are held.
+    """
 
     def __init__(self):
         self.calls = []
@@ -26,9 +29,10 @@ class ActingModel:
     async def complete(self, prompt, *, options=None):
         act = prompt["act"]
         self.calls.append(act)
-        if act == "fail":
-            while self.held < prompt["after"]:
+        if act in {"answer", "fail"}:
+            while self.held < prompt.get("after", 0):
                 await asyncio.sleep(0.001)
+        if act == "fail":
             raise ModelError("controlled failure")
         if act == "hold" or (act == "ask-then-hold" and "tool_results" in prompt):
             await self.hold()

@@ -1,7 +1,7 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
 Recorded 2026-12-25. This is a local development run and not a conformance result. The first 91
-of the 141 tests also pass in
+of the 142 tests also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
 
 <a id="proposed-tests-run"></a>
@@ -69,7 +69,7 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 126 of them, whose parents are T04, T06, T12, T17, T18, T36 and T40:
+covers 127 of them, whose parents are T04, T06, T12, T17, T18, T36 and T40:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields
@@ -91,12 +91,17 @@ These rows of the same parents are not covered:
 | `P-AS138`, `description` of an MCP client | The packaged schema has `version` instead. All three engines refuse a description. |
 | `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
 | `P-AS164` to `P-AS196` | Scripts, shell commands and containers, `await: false` and `return`, which it does not have either. |
-| `P-AS143`, `P-AS305`, `P-AS337` | Competing forks, extensions and external schemas, which it does not have either. |
+| `P-AS305`, `P-AS337` | Extensions and external schemas, which it does not have either. |
 
 ## Bridge status
 
-141 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+142 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
+
+T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
+tests to decide what a failing branch does, and neither says so. On all three engines the first
+outcome wins, also if it is a failure; 40 [shared cases](../s4-03-javascript-execution-acceptance.md#competing-branches)
+cover this.
 
 T13 stays unmapped. It requires that unsupported expressions are rejected before the run.
 A syntax error or an unknown function is, but `env` and `input` fail only when they are

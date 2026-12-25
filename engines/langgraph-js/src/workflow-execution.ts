@@ -68,6 +68,8 @@ type Task = Readonly<{
   children?: readonly Task[];
   attempt?: readonly Task[];
   branches?: readonly (readonly Task[])[];
+  /** The first branch with an outcome decides the fork. */
+  compete?: boolean;
   handler?: Readonly<{
     filter: Readonly<Record<string, Json>>;
     as: string;
@@ -599,7 +601,7 @@ function compileScope(
     const flow = compileDataFlow(budget.jq, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -685,8 +687,9 @@ function compileScope(
       const fork = body.fork;
       if (!object(fork) || !Array.isArray(fork.branches) || fork.branches.length === 0
         || Object.keys(fork).some((field) => field !== "branches" && field !== "compete")
-        || (fork.compete !== undefined && fork.compete !== false)) reject(at);
+        || (fork.compete !== undefined && typeof fork.compete !== "boolean")) reject(at);
       operation = {
+        ...(fork.compete === true ? { compete: true } : {}),
         branches: fork.branches.map((branch: unknown, slot: number) => compileScope([branch], `${at}/branches`, budget, depth + 1, slot, scope)),
       };
     } else if (Object.hasOwn(body, "try")) {
@@ -894,7 +897,7 @@ async function perform(
       if (result.ended) break;
     }
   } else if (task.branches !== undefined) {
-    result = await runFork(task.branches, data, state.context, budget, bindings);
+    result = await runFork(task.branches, task.compete === true, data, state.context, budget, bindings);
   } else if (task.children !== undefined) {
     result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, budget, bindings);
   } else if (task.child !== undefined) {
@@ -907,8 +910,11 @@ async function perform(
   return { result, vars, next, endsWorkflow };
 }
 
-/** Runs the branches at the same time. The first that fails, or ends the workflow, stops the others. */
-async function runFork(tasks: readonly (readonly Task[])[], data: Json, context: Json, budget: Run, bindings: Variables): Promise<Outcome> {
+/**
+ * Runs the branches at the same time. The first that fails, or ends the workflow, stops the others. If they
+ * compete, so does the first that completes, and only its output counts.
+ */
+async function runFork(tasks: readonly (readonly Task[])[], compete: boolean, data: Json, context: Json, budget: Run, bindings: Variables): Promise<Outcome> {
   const stops = tasks.map(() => new AbortController());
   const stopOthers = (kept?: number) => { for (const [index, stop] of stops.entries()) if (index !== kept) stop.abort(); };
   let ending: number | undefined;
@@ -922,6 +928,13 @@ async function runFork(tasks: readonly (readonly Task[])[], data: Json, context:
     return runScope(branch, data, context, { ...budget, signal, end }, bindings);
   });
   try {
+    if (compete) {
+      const winner = await Promise.race(branches.map((branch, index) => branch.then(() => index)));
+      if (ending === undefined) stopOthers();
+      await Promise.allSettled(branches);
+      if (ending === undefined) return { data: (await branches[winner]).data, context, ended: false };
+      return branches[ending];
+    }
     // Branch contexts are discarded; only the fork's own `export` can change the context.
     const outcomes = await Promise.all(branches);
     if (ending === undefined) return { data: outcomes.map((outcome) => outcome.data), context, ended: false };

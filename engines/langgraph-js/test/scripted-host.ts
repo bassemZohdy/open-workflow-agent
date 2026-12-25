@@ -51,9 +51,9 @@ export function scriptedTools(script: ToolScript = {}, calls: unknown[] = []): A
   }));
 }
 
-export type ActingPrompt = { act: string; after: number; tool_results?: unknown };
+export type ActingPrompt = { act: string; after?: number; tool_results?: unknown };
 
-/** A host that does what the prompt's `act` says. A held call or tool ends only some time after it is stopped. */
+/** A host that does what the prompt's `act` says. An answer or failure comes once `after` calls or tools are held. A held call or tool ends only some time after it is stopped. */
 export function actingHost() {
   const seen = { calls: [] as string[], toolCalls: 0, held: 0, cancelled: 0 };
   const hold = (signal: AbortSignal, Failure: typeof ModelCallError | typeof ToolCallError) => {
@@ -69,11 +69,9 @@ export function actingHost() {
     async complete(prompt, { signal }) {
       const { act, after, tool_results } = prompt as ActingPrompt;
       seen.calls.push(act);
+      if (act === "answer" || act === "fail") while (seen.held < (after ?? 0)) await pause(1);
       if (act === "answer") return "answered";
-      if (act === "fail") {
-        while (seen.held < after) await pause(1);
-        throw new ModelCallError("controlled failure");
-      }
+      if (act === "fail") throw new ModelCallError("controlled failure");
       if (act === "hold" || (act === "ask-then-hold" && tool_results !== undefined)) await hold(signal, ModelCallError);
       return { content: "asking", tool_call: { name: "act", arguments: { held: act === "ask-held-tool" } } };
     },

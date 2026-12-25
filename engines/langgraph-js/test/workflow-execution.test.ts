@@ -132,10 +132,9 @@ test("try/catch outside the literal profile rejects before constructing a native
 test("fork outside the literal profile rejects before constructing a native graph", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
   Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
-  const branch = { a: { set: { v: 1 } } };
   try {
     for (const fork of [
-      { compete: true, branches: [branch] },
+      { branches: [] },
       { branches: [{ a: { call: "agent:1.0.0@default" } }] },
       { branches: [{ a: { raise: { error: { status: 400, type: "${ .x }" } } } }] },
     ]) {

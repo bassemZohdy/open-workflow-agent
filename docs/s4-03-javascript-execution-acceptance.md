@@ -131,24 +131,23 @@ and LangGraph Python, which agreed on every case, and nine more shared fixtures
 Python engines.
 
 Supported: `fork.branches` where each branch is one named task (`set`, `do`,
-`raise`, `try` or a nested `fork`), optionally with an explicit `compete: false`.
+`raise`, `try` or a nested `fork`), optionally with `compete`. For `compete: true`, see [competing branches](#competing-branches).
 The output is the array of branch outputs in branch order; a `do` branch yields its
 last output. Each branch receives the fork task's input, runs as its own native
 graph, and a branch fault keeps the branch task's own instance
 (for example `/do/0/par/fork/branches/1/b`) and is catchable by an enclosing `try`.
 The shared step and task bounds apply across all branches.
 
-Rejected before any native graph is constructed: `compete: true` (the winner is
-timing-dependent), any other `fork` field, non-literal values and unsupported task types.
+Rejected before any native graph is constructed: any other `fork` field, non-literal values and unsupported task types.
 
 The first branch to fail ends the fork, as in both Python engines. The other branches
 take no further step, and the `signal` of a model or tool call that they are running is
 aborted. The fork fails with the first error once those calls have ended; it gives up on
 a call that ignores its signal at that call's own time limit. A `catch` inside another
 branch does not see the stop. When two branches fail at almost the same moment, which one
-is first can differ between engines. Node, ADK and LangGraph Python run the 15 cases in
+is first can differ between engines. Node, ADK and LangGraph Python run the 55 cases in
 `tests/fixtures/javascript-fork-failure.json`, which count the calls that were made and
-stopped. Earlier versions of this component let every branch finish and reported the
+stopped. In 40 of them the branches compete. Earlier versions of this component let every branch finish and reported the
 first failure in branch order.
 
 `then: end` in a branch, at any depth, [ends the workflow](#ending-the-workflow-from-a-fork).
@@ -156,6 +155,26 @@ first failure in branch order.
 Local evidence: Node 76/76 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (315 passed). This is not hosted qualification and
 promotes no proposed-test or schema-constraint row; S4-03 remains open.
+
+### Competing branches
+
+With `compete: true` the first branch with an outcome decides the fork, as in core:
+
+- If it completes, its output is the output of the fork. Its exported context is discarded.
+- If it fails, the fork fails with its error, which an enclosing `try` can catch. The language
+  does not say what a failure does in a race; this is what core does.
+- If it ends the workflow, the workflow ends with its data and context.
+
+The other branches are stopped like those beside a failed branch, and nothing they return counts.
+The fork waits until their calls have ended. If a call of the first branch has an unknown outcome,
+the whole workflow fails.
+
+If several branches are ready at almost the same moment, any of them can win, and engines can
+differ. Core also stores the winner, so that a resumed workflow keeps it. This component has nothing
+to resume.
+
+40 shared cases compare the outcome and the calls on Node, ADK and LangGraph Python, and four more
+compare the native events with LangGraph Python. This is local evidence.
 
 ## jq expressions in `set` values (local development result)
 
@@ -518,7 +537,7 @@ component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` ex
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 62 runs with 711 events, and 67
+`tests/fixtures/javascript-native-streams.json` holds 66 runs with 795 events, and 67
 declarations of which 55 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
@@ -533,7 +552,8 @@ At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/acti
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
 cases. The first 59 shared runs pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
-The last three, about child workflows and a `catch` without `do`, pass locally.
+The last seven, about child workflows, a `catch` without `do` and competing branches, pass
+locally.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
