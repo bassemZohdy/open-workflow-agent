@@ -1,5 +1,11 @@
 # S4-04 proposed-test mapping feasibility
 
+Updated 2026-12-25: this analysis is older than most of the JavaScript engine. That engine
+now runs expressions, `switch`, `for`, data flow, retries, timeouts, functions and the `llm`
+and `agent` calls, and reports task histories. Eleven rows are therefore
+[executed](validation-history/s4-04-proposed-tests.md) on all three engines, T04 and T06
+among them. The rest of this page is kept as recorded.
+
 Recorded 2026-11-01. This is analysis of the 443 proposed tests in
 [the feature tracker](../resources/compatibility/feature-tracker.json), not evidence.
 All 443 rows in [the coverage bridge](../resources/compatibility/coverage-bridge.json)
@@ -68,6 +74,6 @@ criteria below still apply.
 1. ~~A decision on the candidate OWS runtime~~ (made; see above).
 2. Calls and durable state in the Node engine; `set` expressions now exist (see the
    [S4-03 scope](s4-03-javascript-execution-acceptance.md)), but `for`, `switch` and
-   conditions do not.
+   conditions do not. (Since then they do, and two calls. Durable state is still missing.)
 3. Lifecycle-history and trace capture comparable across engines for the
-   history-based criteria (T04, T63 and similar).
+   history-based criteria (T04, T63 and similar). (Done for task histories.)

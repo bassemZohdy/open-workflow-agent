@@ -16,7 +16,7 @@ unchanged. A qualified subset is not a full-feature or conformance claim.
 
 [coverage-bridge.json](coverage-bridge.json) gives every proposed-test ID and
 every extracted schema-constraint row a stable inventory entry. Its current
-entries are explicitly unmapped and unexecuted: shared fixtures and the
+entries are unmapped unless they say otherwise: shared fixtures and the
 portable CTK can overlap with proposed criteria, but are not credited unless
 an exact runnable selector is mapped. The CI integrity check requires every
 inventory item to remain present and rejects an `executed` or `verified` claim
@@ -52,8 +52,9 @@ from silently disappearing during inventory updates; it does not validate the
 constraint against the runtime schema or count it as executed.
 
 The bridge integrity, selector-marker, and retained-guidance checks passed in
-the corrected consolidated local suite. All proposed-test rows remain
-unmapped, and no schema row is verified; these local guard checks do not count as CTK,
+the corrected consolidated local suite. Eleven proposed-test rows are
+[executed](../../docs/validation-history/s4-04-proposed-tests.md) on ADK, LangGraph Python
+and JavaScript, the other 432 are unmapped, and no row is verified; these local guard checks do not count as CTK,
 schema, parity, or cross-engine coverage. Exact-source hosted qualification is
 still pending.
 

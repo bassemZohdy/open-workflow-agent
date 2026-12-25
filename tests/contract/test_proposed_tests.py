@@ -1,0 +1,131 @@
+"""Proposed tests of the feature tracker that ADK, LangGraph Python and Node all run.
+
+``tests/fixtures/proposed-tests.json`` holds the cases, each under the ID of the proposed test it
+belongs to. ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same cases.
+
+``history`` lists the tasks in the order in which they start (``+``), complete (``-``) and fault
+(``!``). Only the order inside each branch of a ``fork`` is fixed; ``completes`` names the tasks
+whose order across branches the case is about. ``waits`` holds the least and most seconds between
+a failure and the next attempt.
+"""
+
+import json
+import os
+import re
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from engine_cases import engine_cases
+from open_workflow_agent.catalog import FakeModel
+from open_workflow_agent.config import RuntimeConfig
+from open_workflow_agent.errors import OwaError
+from open_workflow_agent.services import RuntimeServices
+from open_workflow_agent.workflow import compile_workflow
+
+CASES = json.loads(
+    (Path(__file__).resolve().parents[1] / "fixtures/proposed-tests.json").read_text(
+        encoding="utf-8"
+    )
+)
+MARKS = {"started": "+", "completed": "-", "faulted": "!"}
+LATE = 3.0  # Seconds that a busy machine may add to a wait.
+
+
+def by_branch(history):
+    """Group the events by the innermost fork branch they belong to."""
+    groups = {}
+    for event in history:
+        branch = re.match(r".(.*/fork/branches/\d+)?", event).group(1)
+        groups.setdefault(branch, []).append(event)
+    return groups
+
+
+def check_waits(waits, events):
+    failed = [time for time, event in events if event[0] == "!"]
+    retried = [time for time, event in events if event[0] == "+"][1:]
+    assert len(retried) == len(waits)
+    for (least, most), failure, retry in zip(waits, failed, retried, strict=False):
+        assert least <= retry - failure <= most + LATE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,engine_type", engine_cases())
+@pytest.mark.parametrize("case", CASES, ids=lambda case: f"{case['test']}-{case['id']}")
+async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, engine_type):
+    script = case.get("model", {})
+    model = FakeModel(script.get("responses"), failures=script.get("failures", 0))
+    services = RuntimeServices(RuntimeConfig(), model=model, database_root=tmp_path)
+    engine = engine_type()
+    if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
+        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+        assert available, "the proposed tests must run on the engine's own SDK"
+    await engine.initialize(services)
+    try:
+        definition = {
+            "document": {
+                "dsl": "1.0.3",
+                "namespace": "tests",
+                "name": case["id"],
+                "version": "1.0.0",
+            },
+            "do": case["tasks"],
+            **case.get("workflow", {}),
+        }
+        if not case["history"]:
+            with pytest.raises(OwaError) as refused:
+                compile_workflow(definition)
+            error = refused.value
+            assert {
+                "code": error.code,
+                "message": error.message,
+                "details": error.details,
+            } == case["error"]
+            return
+        plan = compile_workflow(definition)
+        handle = services.invocations.create(
+            engine=name,
+            session_id=None,
+            user_id=None,
+            workflow_name=plan.name,
+            workflow_version=plan.version,
+            workflow_fingerprint=plan.fingerprint,
+        )
+        result = await engine.invoke(plan, handle, case["input"])
+        if "error" in case:
+            assert result.status == "faulted" and result.error == case["error"]
+        else:
+            assert result.status == "completed", result.error
+            assert result.output == case["output"]
+        assert len(model.calls) == case.get("prompts", 0)
+    finally:
+        await engine.shutdown()
+        services.close()
+
+    lifecycle = [
+        (event["type"].removeprefix("com.openworkflow.agent.lifecycle.").split("."), event)
+        for event in (item.as_dict() for item in services.lifecycle_events.snapshot(1000))
+        if event["data"].get("invocation_id") == handle.invocation_id
+    ]
+    ending = "faulted" if "error" in case else "completed"
+    assert [kind[:2] for kind, _ in lifecycle if kind[0] == "workflow"] == [
+        ["workflow", "started"],
+        ["workflow", ending],
+    ]
+    assert lifecycle[0][0][0] == lifecycle[-1][0][0] == "workflow"
+    events = [
+        (
+            datetime.fromisoformat(event["time"]).timestamp(),
+            MARKS[kind[1]] + event["data"]["task_reference"],
+        )
+        for kind, event in lifecycle
+        if kind[0] == "task" and kind[1] in MARKS
+    ]
+    history = [event for _, event in events]
+    assert by_branch(history) == by_branch(case["history"])
+    if "completes" in case:
+        order = [f"-{reference}" for reference in case["completes"]]
+        assert [event for event in history if event in order] == order
+        assert history.index(order[-1]) < history.index("-" + order[-1].rpartition("/fork/")[0][1:])
+    if "waits" in case:
+        check_waits(case["waits"], [item for item in events if item[1].endswith("/try/0/call")])
