@@ -102,7 +102,7 @@ expressions. The official schema separately rejects a `try` without `catch` and
 malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
 `catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
 [runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries). For `timeout`, see [timeouts](#timeouts); for `use`, see
-[named definitions](#named-definitions).
+[named definitions](#named-definitions) and [functions](#functions).
 
 Local evidence: Node 66/66 passes; the shared-fixture contract selection passes on
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
@@ -405,7 +405,7 @@ call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: real providers, reusable and external catalog functions, and
+Not included: real providers, external catalog functions, and
 protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
 call the model and any tools again.
 
@@ -658,10 +658,34 @@ A workflow can define errors, retry policies and timeouts in `use` and name them
 - An entry is checked where it is used. Entries that nothing names are not checked beyond
   the official schema.
 - `$workflow.definition` and `$task.definition` show the name, not the entry behind it.
-- `functions`, `catalogs`, `authentications`, `extensions` and `secrets` in `use` must be
+- `catalogs`, `authentications`, `extensions` and `secrets` in `use` must be
   empty. Otherwise the workflow is rejected before the run.
 
 19 shared cases cover this on Node, ADK and LangGraph Python, and Node tests cover the
 rejections. Generated workflows with named definitions, which are not committed, were
 compared once: all 45 on ADK and all 62 on LangGraph gave the same result as Node. This is
 local evidence; S4-03 remains open.
+
+## Functions
+
+`call` can run a function that the workflow defines in `use.functions`, as in
+[core](reusable-definitions.md):
+
+- A function is one task, which may contain others and call other functions. It gets the
+  call's `with`, or else the input of the calling task. The caller continues with the
+  function's result and context.
+- `then: exit` in the function returns to the caller, and `then: end` ends the workflow.
+- The function does not see the loop variables or the caught error of its caller. Errors
+  name the task inside the function, such as `/use/functions/fetch/do/0/read`.
+- Functions that nothing calls are checked too. Recursive functions, and names that hide a
+  protocol or catalog call, are rejected before the run with core's error.
+- Every call counts the tasks of its function towards the limit of 256 tasks, and adds one
+  level to the limit of eight nested scopes. Core allows more.
+- A workflow that calls functions cannot require [native events](#native-events). LangGraph
+  Python runs such a workflow but stops reporting when a function starts, so there is
+  nothing to compare with.
+
+33 shared workflow cases and one model-call case cover this on Node, ADK and LangGraph
+Python, and Node tests cover the rejections. Generated workflows with functions, which are
+not committed, were compared once: all 53 on ADK and all 56 on LangGraph gave the same
+result as Node. This is local evidence; S4-03 remains open.

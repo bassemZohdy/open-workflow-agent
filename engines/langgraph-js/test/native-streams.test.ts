@@ -122,6 +122,12 @@ test("observing a run does not change its outcome", async () => {
   for (const { id, tasks, input = {}, workflow: fields, expected } of [...outputs, ...faults]) {
     const { events, onObservation } = recorder();
     const outcome = await settle(executeLiteralWorkflow(workflow(tasks, extensions(ALL), fields), input, { onObservation }));
+    if (JSON.stringify(tasks).includes('"call":')) {
+      // Workflows that call their own functions cannot be observed.
+      assert.equal((outcome.error as { details: { reference: string } }).details.reference, "/use/functions", id);
+      assert.deepEqual(events, [], id);
+      continue;
+    }
     assert.deepEqual(outcome.error ?? outcome.output, expected, id);
     // Every event has arrived when the run settles. Only the workflow's own schemas can fail after the last task.
     // As in LangGraph Python, a workflow whose time is over reports no end of the tasks it stopped.

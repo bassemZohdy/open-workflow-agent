@@ -23,7 +23,8 @@ program, and builds actual LangGraph nodes for literal `set`, inline `raise`, ne
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
 Tasks support `if`, `input.from`, `output.as`, `export.as` and `timeout`. The workflow itself
 supports `input.from`, `output.as` and `timeout`. Errors, retry policies and timeouts can be
-defined in `use` and named where they are needed. Expressions see core's
+defined in `use` and named where they are needed, and `call` can run the workflow's own
+[functions](../../docs/s4-03-javascript-execution-acceptance.md#functions). Expressions see core's
 [runtime variables](../../docs/s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
 where core provides them. Each `input`, `output` and `export` also accepts an inline
 JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
@@ -69,8 +70,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 613 tests; each actual Python SDK passes all
-319 shared success/fault cases, 123 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 650 tests; each actual Python SDK passes all
+352 shared success/fault cases, 124 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

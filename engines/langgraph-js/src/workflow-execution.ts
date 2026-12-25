@@ -17,7 +17,7 @@ import {
 import {
   admitNativeExtensions, NativeExtensionError, observeRun, STREAM_PROFILES, type Observer, type RunObservation,
 } from "./native-streams.js";
-import { Reusable, REUSABLE_SECTIONS, UnknownReusableError } from "./reusable.js";
+import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy } from "./retry.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
@@ -51,8 +51,10 @@ type Task = Readonly<{
   loop?: Readonly<{ each: string; at: string; source: Json; guard?: Json; children: readonly Task[] }>;
   fallback?: SwitchCase;
   problem?: Readonly<Record<string, Json>>;
-  /** A direct model call or an agent call; without `payload` the task input is used. */
-  completion?: Readonly<{ agent: boolean; payload?: Json }>;
+  /** A direct model call or an agent call. */
+  completion?: Readonly<{ agent: boolean }>;
+  /** `with` of a call. Without it the call gets the task input. */
+  payload?: Json;
   children?: readonly Task[];
   attempt?: readonly Task[];
   branches?: readonly (readonly Task[])[];
@@ -259,9 +261,15 @@ function evaluateSlot(jq: Jq, task: Pick<Task, "reference">, data: Json, value: 
 const MODEL_CALL = "llm:1.0.0@default";
 const AGENT_CALL = "agent:1.0.0@default";
 
+/** What a call passes on: its `with`, or else the task input. */
+function callInput(jq: Jq, task: Task, data: Json, variables: Variables): Json {
+  const { payload } = task;
+  return payload === undefined ? data : hasExpression(payload) ? evaluateSlot(jq, task, data, payload, variables) : payload;
+}
+
 async function callModel(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
-  const { agent, payload } = task.completion!;
-  const value = payload === undefined ? data : hasExpression(payload) ? evaluateSlot(run.jq, task, data, payload, variables) : payload;
+  const { agent } = task.completion!;
+  const value = callInput(run.jq, task, data, variables);
   try {
     const say = run.observation?.say?.bind(undefined, task);
     return sortKeys(await (agent ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say)));
@@ -386,18 +394,19 @@ function compileTimeout(value: unknown, reference: string): number | undefined {
 }
 
 /** What the workflow defines in `use`, with every name it uses known. Entries that nothing names are not checked, as in core. */
-function admitReusable(definition: Record<string, Json>): Reusable {
+function admitReusable(definition: Record<string, Json>, source: Record<string, Json>): Reusable {
   const use = definition.use;
   if (object(use)) {
     for (const [section, entries] of Object.entries(use)) {
-      if (!(REUSABLE_SECTIONS as readonly string[]).includes(section) && Object.keys(entries as object).length > 0) reject(`/use/${pointer(section)}`);
+      if (section !== "functions" && !(REUSABLE_SECTIONS as readonly string[]).includes(section) && Object.keys(entries as object).length > 0) reject(`/use/${pointer(section)}`);
     }
   }
-  const reusable = new Reusable(use);
+  const functions = object(source.use) ? source.use.functions : undefined;
+  const reusable = new Reusable(use, object(functions) ? Object.keys(functions) : []);
   try {
     reusable.check(definition);
   } catch (error) {
-    if (!(error instanceof UnknownReusableError)) throw error;
+    if (!(error instanceof ReusableError)) throw error;
     throw new WorkflowExecutionError("workflow_semantic_error", error.message, error.reference);
   }
   return reusable;
@@ -444,8 +453,14 @@ const RUNTIME = {
 const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES, branch: false };
 
+/** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
+type Admission = { tasks: number; readonly modelCalls: boolean; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
+/** The body of a function is the only task of its scope, so its reference has no index. */
+const FUNCTION = Symbol("function");
+
+/** `branch` is set for the single task of a `fork` branch or function. */
 function compileScope(
-  value: unknown, reference: string, budget: { tasks: number; readonly modelCalls: boolean; readonly jq: Jq; readonly reusable: Reusable }, depth = 0, branch?: number, scope: Scope = ROOT_SCOPE,
+  value: unknown, reference: string, budget: Admission, depth = 0, branch?: number | typeof FUNCTION, scope: Scope = ROOT_SCOPE,
 ): readonly Task[] {
   if (!Array.isArray(value) || value.length === 0 || depth > MAX_SCOPE_DEPTH) reject(reference);
   const entries: { name: string; body: Record<string, unknown>; reference: string; key: string }[] = [];
@@ -453,8 +468,9 @@ function compileScope(
   for (const [index, entry] of value.entries()) {
     if (!object(entry) || Object.keys(entry).length !== 1) reject(reference);
     const [name, body] = Object.entries(entry)[0];
-    if (name.length === 0 || Buffer.byteLength(name, "utf8") > 256) reject(`${reference}/${branch ?? index}`);
-    const taskReference = `${reference}/${branch ?? index}/${pointer(name)}`;
+    const place = branch === FUNCTION ? reference : `${reference}/${branch ?? index}`;
+    if (name.length === 0 || Buffer.byteLength(name, "utf8") > 256) reject(place);
+    const taskReference = `${place}/${pointer(name)}`;
     if (names.has(name)) {
       throw new WorkflowExecutionError("workflow_semantic_error", "duplicate task name in scope", taskReference);
     }
@@ -473,7 +489,7 @@ function compileScope(
     if (Object.hasOwn(body, "while") && !isLoop) reject(taskReference);
     if (Object.hasOwn(body, "with") && !Object.hasOwn(body, "call")) reject(taskReference);
     if (Object.hasOwn(body, "catch") !== Object.hasOwn(body, "try")) reject(taskReference);
-    const resolve = (transition: unknown, at: string, withTarget = false): { next: string; ends: boolean } => {
+    const resolve = (transition: unknown, at: string): { next: string; ends: boolean } => {
       if (typeof transition !== "string") reject(at);
       // Which branch ends the workflow first is timing-dependent, like `compete`.
       if (transition === "end" && scope.branch) reject(at);
@@ -483,7 +499,7 @@ function compileScope(
       if (target === undefined) {
         throw new WorkflowExecutionError(
           "workflow_semantic_error", "transition target must belong to the current scope", at,
-          undefined, undefined, withTarget ? { target: transition } : undefined,
+          undefined, undefined, { target: transition },
         );
       }
       return { next: target, ends: false };
@@ -493,7 +509,7 @@ function compileScope(
     const flow = compileDataFlow(budget.jq, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop" | "completion">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "cases" | "fallback" | "loop" | "completion" | "payload">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -524,12 +540,17 @@ function compileScope(
     }
     else if (Object.hasOwn(body, "do")) operation = { children: compileScope(body.do, `${taskReference}/do`, budget, depth + 1, undefined, scope) };
     else if (Object.hasOwn(body, "call")) {
-      // Only the two built-in model calls, and only when the host supplied a model to run them.
-      if ((body.call !== MODEL_CALL && body.call !== AGENT_CALL) || !budget.modelCalls) reject(taskReference);
+      const called = budget.reusable.functions.get(body.call as string);
+      // Besides the workflow's functions, only the two built-in model calls, if the host supplied a model to run them.
+      if (called === undefined && ((body.call !== MODEL_CALL && body.call !== AGENT_CALL) || !budget.modelCalls)) reject(taskReference);
       const at = `${taskReference}/with`;
       const payload = body.with === undefined ? undefined : bounded(body.with, at);
       if (payload !== undefined && hasExpression(payload)) admitSlotExpressions(budget.jq, payload, at, visible);
-      operation = { completion: { agent: body.call === AGENT_CALL, ...(payload === undefined ? {} : { payload }) } };
+      operation = {
+        ...(payload === undefined ? {} : { payload }),
+        // Every call gets its own copy of the function, which cannot see the caller's loop and error variables.
+        ...(called === undefined ? { completion: { agent: body.call === AGENT_CALL } } : { children: compileFunction(body.call as string, budget, depth + 1, scope.branch) }),
+      };
     }
     else if (Object.hasOwn(body, "switch")) {
       const at = `${taskReference}/switch`;
@@ -548,7 +569,7 @@ function compileScope(
           || (caseBody.when !== undefined && typeof caseBody.when !== "string")) reject(caseReference);
         const when = caseBody.when === undefined ? undefined : bounded(caseBody.when, `${caseReference}/when`);
         if (when !== undefined && hasExpression(when)) admitSlotExpressions(budget.jq, when, `${caseReference}/when`, visible);
-        const target = resolve(caseBody.then, `${caseReference}/then`, true);
+        const target = resolve(caseBody.then, `${caseReference}/then`);
         const item: SwitchCase = { name: caseName, ...(when === undefined ? {} : { when }), next: target.next, endsWorkflow: target.ends };
         if (when === undefined) {
           if (fallback !== undefined) throw new WorkflowExecutionError("workflow_semantic_error", "switch must have at most one default case", at);
@@ -603,11 +624,16 @@ function compileScope(
     }
     return {
       // Each fork branch is a scope of its own.
-      scope: branch === undefined ? reference : `${reference}/${branch}`,
+      scope: branch === undefined || branch === FUNCTION ? reference : `${reference}/${branch}`,
       name, key, reference: taskReference, definition: body as Json, next, endsWorkflow: ends, flow, ...(timeout === undefined ? {} : { timeout }),
       ...operation,
     };
   }));
+}
+
+function compileFunction(name: string, budget: Admission, depth: number, branch: boolean): readonly Task[] {
+  budget.used.add(name);
+  return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, FUNCTION, { ...ROOT_SCOPE, branch });
 }
 
 type Outcome = { data: Json; context: Json; ended: boolean };
@@ -764,7 +790,7 @@ async function perform(
       throw error;
     }
   } else if (task.children !== undefined) {
-    result = await runScope(task.children, data, state.context, budget, bindings);
+    result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, budget, bindings);
   } else if (task.completion !== undefined) {
     result = { data: await callModel(task, data, vars, budget), context: state.context, ended: false };
   } else {
@@ -833,7 +859,7 @@ export function literalExecutionCapabilities() {
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
-    timeouts: ["workflow", "task"], reusable: REUSABLE_SECTIONS, calls: [MODEL_CALL, AGENT_CALL], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES,
   } as const;
@@ -874,10 +900,11 @@ export async function executeLiteralWorkflow(
   // Aborting the graph that called this component also stops the run.
   const signal: AbortSignal | undefined = getConfig()?.signal;
   const jq = await loadExpressions();
-  const definition = sortKeys(await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Json) as Record<string, Json>;
+  const loaded = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Record<string, Json>;
+  const definition = sortKeys(loaded) as Record<string, Json>;
   // Admission of the complete definition precedes graph construction and execution.
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use"].includes(field))) reject("/");
-  const reusable = admitReusable(definition);
+  const reusable = admitReusable(definition, loaded);
   const required = admitExtensions((definition.document as Record<string, unknown>).metadata, report !== undefined);
   jsonValue(definition, "/");
   const from = compileDataSlot(jq, definition, "input", "from", "", RUN_VARIABLES);
@@ -885,7 +912,12 @@ export async function executeLiteralWorkflow(
   const timeout = compileTimeout(reusable.resolve(definition.timeout, "timeouts", "/timeout"), "/timeout");
   const inputSchema = compileDataSchema(definition, "input", "");
   const outputSchema = compileDataSchema(definition, "output", "");
-  const tasks = compileScope(definition.do, "/do", { tasks: 0, modelCalls: host !== undefined, jq, reusable });
+  const admission: Admission = { tasks: 0, modelCalls: host !== undefined, jq, reusable, used: new Set() };
+  const tasks = compileScope(definition.do, "/do", admission);
+  // LangGraph Python stops reporting events when a function runs, so there is nothing to match here.
+  if (required.size > 0 && admission.used.size > 0) reject("/use/functions");
+  // As in core, functions that nothing calls must be valid too.
+  for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, admission, 0, false);
   const selectedInput = sortKeys(bounded(input, "/input"));
   const started = performance.now();
   try {

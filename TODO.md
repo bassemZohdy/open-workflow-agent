@@ -372,14 +372,14 @@ treated as a deferred task or as additional feature completion.
   The optional TypeScript package admits official OWS definitions and executes
   literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), non-competing fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
-  `export.as`, workflow `input.from` and `output.as`, inline data schemas, core's runtime variables and workflow and task `timeout` and named errors, retry policies and timeouts in `use` through actual native
-  graphs. Three hundred nineteen shared success/fault fixtures match across
+  `export.as`, workflow `input.from` and `output.as`, inline data schemas, core's runtime variables and workflow and task `timeout` and errors, retry policies, timeouts and functions in `use` through actual native
+  graphs. Three hundred fifty-two shared success/fault fixtures match across
   ADK, LangGraph Python and Node locally, and the first 198 also hosted at `601381b`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
-  host and match 123 more shared cases, the first 111 also in hosted CI at `cc781d8`;
+  host and match 124 more shared cases, the first 111 also in hosted CI at `cc781d8`;
   a failed fork branch stops the others as in 11 shared cases on both Python engines;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 613 tests. This remains a component, not
+  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 650 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
