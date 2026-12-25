@@ -65,7 +65,9 @@ class SelectedModel:
 async def runtime(tmp_path, monkeypatch):
     for actor in ("ALICE", "BOB"):
         monkeypatch.setenv("OWA_NATIVE_STREAM_TEST_" + actor, "controlled-stream-" + actor)
-    config = configuration(max_events=256, max_bytes=4_194_304)
+    config = configuration(
+        max_events=256, max_bytes=4_194_304, max_event_bytes=262_144, queue_size=8
+    )
     config.execution_authorization.policy.rules[0].actions.extend(["event.emit", "workflow.run"])
     config.model.bounds = ProviderBoundsConfig()
     model = SelectedModel()
@@ -146,6 +148,10 @@ async def test_same_native_events_match_python(runtime, case):
             for name in case["extensions"]
         ]
     }
+    if "declared" in case:
+        owa["nativeExtensionData"] = {
+            "langgraph.streams.custom@1.0.0": {"events": case["declared"]}
+        }
     result, events = await observe(runtime, compile_workflow(source(case, owa)), case["input"])
     if "error" in case:
         assert result.status == "faulted" and result.error == case["error"]

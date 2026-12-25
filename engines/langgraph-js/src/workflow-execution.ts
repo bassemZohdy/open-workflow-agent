@@ -20,7 +20,7 @@ import {
   RunStopped, ToolCallError, type HostOptions, type ModelHost,
 } from "./model-call.js";
 import {
-  admitNativeExtensions, NativeExtensionError, observeRun, STREAM_PROFILES, type Observer, type RunObservation,
+  admitNativeExtensions, NativeExtensionError, observeRun, STREAM_CUSTOM, STREAM_PROFILES, type NativeExtensions, type Observer, type RunObservation,
 } from "./native-streams.js";
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy } from "./retry.js";
@@ -1032,6 +1032,7 @@ async function runScope(
     };
     builder.addNode(task.key, async (state) => {
       const update = await unlessStopped(task, budget, () => step(state));
+      budget.observation?.completed(task, update.data);
       if (update.ended) endWorkflow(budget);
       return update;
     });
@@ -1047,7 +1048,7 @@ async function runScope(
 
 /** A workflow whose complete definition has been admitted. */
 type AdmittedWorkflow = Readonly<{
-  jq: Jq; definition: Json; tasks: readonly Task[]; required: ReadonlySet<string>;
+  jq: Jq; definition: Json; tasks: readonly Task[]; extensions: NativeExtensions;
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
@@ -1061,7 +1062,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: 
   if (language !== "jq") reject("/evaluate/language");
   jq = { ...jq, loose: mode === "loose" };
   const reusable = admitReusable(definition, loaded);
-  const required = admitExtensions((definition.document as Record<string, unknown>).metadata, observed);
+  const extensions = admitExtensions(definition, observed);
   jsonValue(definition, "/");
   const from = compileDataSlot(jq, definition, "input", "from", "", RUN_VARIABLES);
   const as = compileDataSlot(jq, definition, "output", "as", "", [...RUN_VARIABLES, "context"]);
@@ -1072,7 +1073,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events }: 
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
-  return { jq, definition, tasks, required, from, as, inputSchema, outputSchema, timeout };
+  return { jq, definition, tasks, extensions, from, as, inputSchema, outputSchema, timeout };
 }
 
 /** The workflows of the host. One that cannot run here is refused even if nothing starts it. */
@@ -1201,17 +1202,20 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
   onObservation?: Observer;
 }>;
 
-/** The extensions a workflow requires. Nothing else in `metadata.owa` may select native behavior. */
-function admitExtensions(metadata: unknown, observed: boolean): ReadonlySet<string> {
+/** The native extensions of a workflow, from `document.metadata.owa`. */
+function admitExtensions({ document, do: tasks }: Record<string, Json>, observed: boolean): NativeExtensions {
+  const { metadata } = document as Record<string, Json>;
   const owa = object(metadata) ? metadata.owa : undefined;
-  if (object(owa) && owa.nativeExtensionData !== undefined) reject("/document/metadata/owa");
+  let extensions: NativeExtensions;
   try {
-    return admitNativeExtensions(owa, observed ? STREAM_PROFILES : []);
+    extensions = admitNativeExtensions(owa, observed ? STREAM_PROFILES : [], tasks as Json[]);
   } catch (error) {
     if (!(error instanceof NativeExtensionError)) throw error;
     const { reference = "", ...details } = error.details;
     throw new WorkflowExecutionError(error.code, error.message, reference, undefined, undefined, details);
   }
+  if (Object.keys((owa as { nativeExtensionData?: object } | undefined)?.nativeExtensionData ?? {}).some((key) => key !== STREAM_CUSTOM)) reject("/document/metadata/owa");
+  return extensions;
 }
 
 /** Experimental literal-only execution component; no public plan or durable handle. */
@@ -1243,7 +1247,7 @@ export async function executeLiteralWorkflow(
   };
   try {
     const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput), shared,
-      (start) => outsideCallingGraph(() => report === undefined || workflow.required.size === 0 ? start() : observeRun(workflow.required, report, start)));
+      (start) => outsideCallingGraph(() => report === undefined || workflow.extensions.required.size === 0 ? start() : observeRun(workflow.extensions, report, start)));
     return { status: "completed", output };
   } catch (error) {
     if (error instanceof WorkflowExecutionError) throw error;

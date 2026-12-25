@@ -540,6 +540,11 @@ The first reports the data of each scope (`values`) and the result of each task
   answer or a string `content` is reported once the model has answered. Text is split into
   parts of at most 4096 characters, and the parts of one answer share a random ID. Text
   that comes after the call has ended or was given up is not reported.
+- A workflow can declare 1 to 64 events of its own (`custom`) with
+  `langgraph.streams.custom@1.0.0` and its bindings in `nativeExtensionData`, as in the
+  [guide](native-streams.md). Each is reported just before the `updates` event of its
+  root task, with a literal value or the task's result. A task that was skipped reports its
+  events too; one that failed does not. They are not published as workflow events.
 - Without `onObservation`, a workflow that requires these extensions is rejected with the
   error of an engine that does not have them. An optional declaration then changes
   nothing and, as in Python, reports nothing.
@@ -551,12 +556,12 @@ The first reports the data of each scope (`values`) and the result of each task
 
 Differences from Python: an event has no `schema`, `id` or `invocation_id`; events are not
 stored, replayed or limited in size; and text is not filtered for credentials, because this
-component is given none. The `custom`, `debug`, `checkpoints` and `subgraphs` extensions,
+component is given none. The `debug`, `checkpoints` and `subgraphs` extensions, other data in
 `nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 67 runs with 802 events, and 67
-declarations of which 55 are refused. Node and LangGraph Python match on all of them;
+`tests/fixtures/javascript-native-streams.json` holds 92 runs with 1,043 events, and 162
+declarations of which 138 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
 workflows with 4,192 events, which are not committed, were compared once:
 
@@ -570,8 +575,8 @@ At `dac57fd` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/acti
 passes all 23 jobs, with 449 Node tests, the first 49 shared runs and the 11 failing-fork
 cases. The first 59 shared runs pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
-The last eight, about child workflows, a `catch` without `do`, competing branches and
-`emit`, pass locally.
+The last 33, about child workflows, a `catch` without `do`, competing branches, `emit` and
+declared events, pass locally.
 The comparison of generated workflows is local. S4-03 remains open.
 
 ## Separation from the host's own graphs
