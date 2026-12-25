@@ -737,9 +737,14 @@ async function runTimed<T>(run: Run, limit: number | undefined, timeout: () => W
   const over = () => elapsed(started) >= limit;
   // An expression blocks the timer, so tasks also look at the clock.
   const deadline: Deadline = { signal: stop.signal, check: () => { if (over()) stop.abort(); } };
-  // Node may fire a timer slightly early, which would leave time for one more retry.
-  const wait = Math.ceil(limit * 1000) + 1;
-  const timer = wait > MAX_TIMER_MS ? undefined : setTimeout(() => stop.abort(), wait);
+  let timer: NodeJS.Timeout | undefined;
+  // Node's timers use a coarser clock and may fire a few milliseconds early, so this waits for the rest.
+  const watch = () => {
+    deadline.check();
+    const left = Math.ceil((limit - elapsed(started)) * 1000);
+    if (!stop.signal.aborted && left <= MAX_TIMER_MS) timer = setTimeout(watch, Math.max(left, 1));
+  };
+  watch();
   try {
     const result = await action({
       ...run, deadlines: [...(run.deadlines ?? []), deadline],

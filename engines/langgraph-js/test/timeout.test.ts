@@ -113,3 +113,10 @@ test("a very long limit is not a timer that fires at once", SOON, async () => {
   const { output } = await run([{ a: { ...guard([{ r: fail }], { retry: { delay: { milliseconds: 20 }, limit: { attempt: { count: 1 } } } }), timeout: { after: { days: 90 } } } }], undefined, { timeout: { after: "P90D" } });
   assert.deepEqual(output, { caught: "T" });
 });
+
+test("a timer that fires early does not end the time limit early", SOON, async (context) => {
+  const start = globalThis.setTimeout;
+  context.mock.method(globalThis, "setTimeout", ((ring: () => void, wait: number) => start(ring, Math.max(wait - 5, 0))) as typeof setTimeout);
+  const { output } = await run([{ g: guard([{ d: { ...waiting, timeout: after(30) } }]) }]);
+  assert.deepEqual(output, { caught: "task d timed out" });
+});
