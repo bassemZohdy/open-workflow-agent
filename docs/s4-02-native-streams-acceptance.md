@@ -85,7 +85,7 @@ and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673
 
 Tool-call and provider metadata chunks and the remaining T50 criteria stay open. No full
 S4-02 or release acceptance is claimed. The JavaScript component now reports the base,
-task and message events of this profile to its host, with 67 shared runs and 67 shared
+task, message and custom events of this profile to its host, with 92 shared runs and 162 shared
 declarations; its [own record](s4-03-javascript-execution-acceptance.md#native-events)
 lists the differences.
 

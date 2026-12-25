@@ -1,7 +1,7 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
 Recorded 2026-12-25. This is a local development run and not a conformance result. The first 91
-of the 142 tests also pass in
+of the 144 tests also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
 
 <a id="proposed-tests-run"></a>
@@ -16,8 +16,8 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 93 cases for 16 of the
-443 proposed tests. All 93 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 138 cases for 18 of the
+443 proposed tests. All 138 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
@@ -38,6 +38,7 @@ make at least one case fail.
 | T04 | 4 | `exit` and `end` in a nested scope give different histories. Jumps into or out of a scope are refused before the run. |
 | T05 | 5 | Named and default loop variables, `while` stopping at index 2, an empty list, object and scalar results. |
 | T06 | 1 | The outputs are in declaration order although the second branch ends first. The next task starts after both. |
+| T08 | 4 | A `for` over 0, 1 and 100 items calls the same function for each, one after the other, and collects the results in order. ADK and Node refuse a workflow that requires the parallel `langgraph.send` extension. LangGraph Python has it, and `for` stays serial there. |
 | T09 | 3 | A child gets its own input, context and ID, and its context does not reach the parent. Its error is caught in the parent with the child's ID and the full cause. A child that waits for a minute stops when another branch ends the workflow. |
 | T10 | 3 | A workflow that runs itself for 3, 2, 1 and 0 has four different IDs and the right result, although a newer version with another result is registered. Without an end it stops at 32 levels. |
 | T12 | 6 | The order input schema, `input.from`, task, `output.as`, output schema, `export.as`, export schema. The new context replaces the old one. |
@@ -45,6 +46,7 @@ make at least one case fail.
 | T17 | 12 | Attempts and waits for constant, linear and exponential backoff and for jitter, limits by count and duration, and `when` and `exceptWhen`, including ones that fail. |
 | T18 | 16 | Filters by type, status and instance, `when` and `exceptWhen`, propagation, and an outer `try` that catches what an inner one or its handler lets through. |
 | T36 | 16 | Method, query, headers and body reach the server. The three outputs, with binary bytes as Base64. 2xx, 3xx and 4xx statuses with and without `redirect`, which is never followed. Limits of size and time, and a certificate that is trusted or not. |
+| T46 | 41 | The largest safe integers pass as input, literal and result; the next ones are refused, before the run or as a fault that can be caught. Fractions, null against a missing value, Unicode text and key order agree. Every attempt of a request has the same key, and each step of a loop its own. |
 | T63 | 3 | `exit` in a nested scope of a branch leaves only that scope. `end` there ends the workflow, two forks up as well: active siblings never complete, and neither their output nor their exported context is kept. |
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
 | T13 | 13 | Partly; see below. |
@@ -60,6 +62,9 @@ Notes on the evidence:
   the same scripted answers, and the cases also state which requests it gets.
 - T09 names a "digest-pinned catalog". The language addresses a workflow by namespace, name and
   version, and an address cannot be registered twice with different content. A digest is not part of it.
+- T46 also names all shared fixtures. Those of the JavaScript engine run on all three engines in their own
+  test files; the cases here add what they do not state in one place. Numbers are compared by value, so
+  `1` and `1.0` are equal.
 - The branch delays in T06, T63 and T64 come from retries, because Node does not support `wait`.
 
 <a id="proposed-field-run"></a>
@@ -95,7 +100,7 @@ These rows of the same parents are not covered:
 
 ## Bridge status
 
-142 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+144 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance

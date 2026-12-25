@@ -12,7 +12,8 @@ import { type ModelScript, readFixture, scriptedModel } from "./scripted-host.js
 type Case = HttpCase & {
   test: string; id: string; workflow?: object; tasks: unknown[]; input: unknown; model?: ModelScript; prompts?: number;
   history: string[]; completes?: string[]; waits?: [least: number, most: number][]; output?: unknown; error?: unknown;
-  requests?: string[]; workflows?: object[]; within?: number;
+  requests?: string[]; operations?: number[]; workflows?: object[]; within?: number;
+  extensions?: string[]; unsupported?: { engines: string[]; error: unknown };
 };
 
 const sources = (workflows: object[] = []) => workflows.map((workflow) => JSON.stringify(workflow));
@@ -23,9 +24,10 @@ const MARKS = { started: "+", completed: "-", faulted: "!", interrupted: "?" } a
 /** Milliseconds that a busy machine may add to a wait. */
 const LATE = 3_000;
 
-function source({ id, tasks, workflow }: Case, observed: boolean): string {
-  const nativeExtensions = ["langgraph.streams", "langgraph.streams.tasks"].map((name) => ({ name, version: "1.0.0", required: true }));
-  const document = { dsl: "1.0.3", namespace: "tests", name: id, version: "1.0.0", ...(observed ? { metadata: { owa: { nativeExtensions } } } : {}) };
+function source({ id, tasks, workflow, extensions = [] }: Case, observed: boolean): string {
+  const nativeExtensions = [...(observed ? ["langgraph.streams", "langgraph.streams.tasks"] : []), ...extensions]
+    .map((name) => ({ name, version: "1.0.0", required: true }));
+  const document = { dsl: "1.0.3", namespace: "tests", name: id, version: "1.0.0", ...(nativeExtensions.length > 0 ? { metadata: { owa: { nativeExtensions } } } : {}) };
   return JSON.stringify({ document, do: tasks, ...workflow });
 }
 
@@ -47,7 +49,8 @@ function checkWaits(waits: [number, number][], events: { time: number; event: st
 }
 
 for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
-  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: (recorded.within ?? 30) * 1000 }, () => withServer(recorded, async (run, http, seen = []) => {
+  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: (recorded.within ?? 30) * 1000 }, () => withServer(recorded, async (given, http, seen = []) => {
+    const run = given.unsupported?.engines.includes("javascript") ? { ...given, history: [], error: given.unsupported.error } : given;
     const outcome = async (observed: boolean) => {
       const prompts: unknown[] = [];
       const events: { time: number; event: string }[] = [];
@@ -63,6 +66,10 @@ for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
       assert.deepEqual(withoutIds(result), run.error === undefined ? { output: run.output } : { error: run.error });
       assert.equal(prompts.length, run.prompts ?? 0);
       assert.deepEqual(seen.map(({ method, target }) => `${method} ${target}`), run.requests ?? []);
+      if (run.operations !== undefined) {
+        const keys = seen.map(({ operation }) => operation);
+        assert.deepEqual(keys.map((key) => [...new Set(keys)].indexOf(key)), run.operations);
+      }
       return events;
     };
 

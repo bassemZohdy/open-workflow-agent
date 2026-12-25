@@ -385,7 +385,7 @@ treated as a deferred task or as additional feature completion.
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases locally;
   a workflow can declare custom stream events of its own, with 25 shared runs locally;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 67 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2466 tests. This remains a component, not
+  Python on 92 shared runs, the first 59 also in hosted CI at `d9d7d3a`; the Node package has 2511 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
@@ -397,7 +397,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 142 are
+  cover the full proposed inventory. Of the 443 proposed tests, 144 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the
