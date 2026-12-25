@@ -138,8 +138,6 @@ test("fork outside the literal profile rejects before constructing a native grap
   try {
     for (const fork of [
       { compete: true, branches: [branch] },
-      { branches: [{ a: { set: { v: 1 }, then: "end" } }] },
-      { branches: [{ a: { set: { v: 1 }, then: "continue" } }] },
       { branches: [{ a: { call: "agent:1.0.0@default" } }] },
       { branches: [{ a: { raise: { error: { status: 400, type: "${ .x }" } } } }] },
     ]) {
@@ -253,18 +251,6 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
           return true;
         });
       }
-    }
-    // Which branch ends the workflow is timing-dependent, at any depth inside the branch.
-    for (const branch of [
-      { do: [{ stop: { set: { n: 1 }, then: "end" } }] },
-      { do: [{ route: { switch: [{ any: { then: "end" } }] } }] },
-      { try: body, catch: { do: [{ h: { set: { n: 1 }, then: "end" } }] } },
-    ]) {
-      await assert.rejects(executeLiteralWorkflow(workflow([{ f: { fork: { branches: [{ x: branch }] } } }]), {}), (error: unknown) => {
-        assert.ok(error instanceof WorkflowExecutionError);
-        assert.equal(error.code, "unsupported_workflow_feature");
-        return true;
-      });
     }
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);

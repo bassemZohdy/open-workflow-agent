@@ -125,18 +125,19 @@ graph, and a branch fault keeps the branch task's own instance
 The shared step and task bounds apply across all branches.
 
 Rejected before any native graph is constructed: `compete: true` (the winner is
-timing-dependent), any other `fork` field, a `then` on a branch task (branch-local
-transitions are not proven), non-literal values and unsupported task types.
+timing-dependent), any other `fork` field, non-literal values and unsupported task types.
 
 The first branch to fail ends the fork, as in both Python engines. The other branches
 take no further step, and the `signal` of a model or tool call that they are running is
 aborted. The fork fails with the first error once those calls have ended; it gives up on
 a call that ignores its signal at that call's own time limit. A `catch` inside another
 branch does not see the stop. When two branches fail at almost the same moment, which one
-is first can differ between engines. Node, ADK and LangGraph Python run the 11 cases in
+is first can differ between engines. Node, ADK and LangGraph Python run the 15 cases in
 `tests/fixtures/javascript-fork-failure.json`, which count the calls that were made and
 stopped. Earlier versions of this component let every branch finish and reported the
 first failure in branch order.
+
+`then: end` in a branch, at any depth, [ends the workflow](#ending-the-workflow-from-a-fork).
 
 Local evidence: Node 76/76 passes; the shared-fixture contract and CI selection
 passes on ADK and LangGraph (315 passed). This is not hosted qualification and
@@ -309,9 +310,8 @@ bindings, `output.as` adds `$input`, and `export.as` adds `$output`.
 else is an `expression_error` at that slot. Loop and `catch.as` names that core reserves are now
 rejected with core's error.
 
-One profile limit is deliberate. `then: end`
-anywhere inside a `fork` branch is rejected, because which branch ends the workflow
-first depends on timing; both Python engines accept it.
+`then: end` inside a `fork` branch was rejected at first and is now
+[supported](#ending-the-workflow-from-a-fork).
 
 ### Generated-workflow comparison
 
@@ -582,7 +582,8 @@ inside text. All 2,058 on ADK gave the same result as Node. On LangGraph, 4 of 1
 differed. Three show the key sorting described under [key order](#key-order). In the other,
 two branches of a `fork` fail without waiting for anything: both Python engines always
 report one of them and Node always reports the other. The specification sets no order
-there. This is local evidence; S4-03 remains open.
+there. The shared cases also pass in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`; the
+comparison is local. S4-03 remains open.
 
 ## Retries
 
@@ -616,8 +617,9 @@ compared once, including the key order inside text: 156 on ADK and 162 on LangGr
 All but one gave the same result as Node; that one shows the key sorting of
 LangGraph Python described under [key order](#key-order). The native events of 52
 generated workflows with retries were compared with LangGraph Python; one differed, by
-which of two failing `fork` branches is reported. This is local evidence; S4-03 remains
-open.
+which of two failing `fork` branches is reported. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`; the
+comparison is local. S4-03 remains open.
 
 ## Timeouts
 
@@ -646,8 +648,9 @@ workflow, as they already did without `model.bounds`.
 stopped calls. Generated workflows with timeouts, which are not committed, were compared
 once: all 119 on ADK gave the same result as Node, and 136 of 137 on LangGraph; the other
 differed by which of two failing `fork` branches is reported. The native events of 52
-generated workflows with timeouts match LangGraph Python. This is local evidence; S4-03
-remains open.
+generated workflows with timeouts match LangGraph Python. The shared cases also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`; the
+comparisons are local. S4-03 remains open.
 
 ## Named definitions
 
@@ -664,8 +667,9 @@ A workflow can define errors, retry policies and timeouts in `use` and name them
 
 19 shared cases cover this on Node, ADK and LangGraph Python, and Node tests cover the
 rejections. Generated workflows with named definitions, which are not committed, were
-compared once: all 45 on ADK and all 62 on LangGraph gave the same result as Node. This is
-local evidence; S4-03 remains open.
+compared once: all 45 on ADK and all 62 on LangGraph gave the same result as Node. The
+shared cases also pass in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798)
+at `9146fd2`; the comparison is local. S4-03 remains open.
 
 ## Functions
 
@@ -695,4 +699,31 @@ not committed, were compared once: all 53 on ADK and all 56 on LangGraph gave th
 result as Node. Ten shared runs cover the events. Of 73 generated workflows whose events
 were compared with LangGraph Python, 71 match. One differs by the [key order](#key-order)
 of LangGraph Python, and one is stopped by a 40 ms limit at a point that varies between
-runs. This is local evidence; S4-03 remains open.
+runs. The 33 workflow cases and the model-call case also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`; the
+events and the comparisons are local. S4-03 remains open.
+
+## Ending the workflow from a fork
+
+`then: end` works in a branch of a `fork` at any depth: on the branch task, in nested tasks,
+loops and forks, in a `switch` case, in `catch.then` and in a function. As in core:
+
+- The first task that ends the workflow stops the other branches of every enclosing `fork`.
+  They take no further step, and the `signal` of a model or tool call that they are running
+  is aborted. A `catch` in such a branch does not see the stop.
+- The fork's result is the data of the branch that ended, not an array, and its context is
+  kept. The transforms of the enclosing tasks and of the workflow still apply.
+- A failure of an enclosing task after the end, such as in its `output.as`, still fails the
+  workflow. An outer `catch` may catch it, but its tasks do not run. Before, this component ran
+  them, also without a fork.
+- A `switch` case and `catch.then` end the workflow when they are chosen, so the same holds
+  if that task then fails. A `then` on the task itself applies only once the task completed.
+- If one branch ends the workflow while another fails, the first of the two decides. When
+  both happen at almost the same moment, engines can differ.
+
+22 shared workflow cases and four with calls that are stopped cover this on Node, ADK and
+LangGraph Python. Generated workflows that end in many places, most of them in a fork, are
+not committed and were compared once: 232 of 247 on ADK and 245 of 255 on LangGraph gave the
+same result as Node. In the other 25, a branch fails or reaches a short time limit at almost
+the same moment as another branch fails or ends the workflow. Starting one branch later gives
+Python's result in 23 of them. This is local evidence; S4-03 remains open.

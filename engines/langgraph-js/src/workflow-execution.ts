@@ -23,10 +23,10 @@ import { loadWorkflowDefinition } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
 /**
- * Variables a scope sees besides its data, and whether it runs inside a concurrent branch. In a
- * function, `call` is the reference of the call and `body` that of the function.
+ * Variables a scope sees besides its data. In a function, `call` is the reference of the call and
+ * `body` that of the function.
  */
-type Scope = Readonly<{ bindings: readonly string[]; branch: boolean; call?: string; body?: string }>;
+type Scope = Readonly<{ bindings: readonly string[]; call?: string; body?: string }>;
 /** Task-level data flow. `$context` changes only through `exported`. */
 type DataFlow = Readonly<{
   condition?: Json; from?: Json; as?: Json; exported?: Json;
@@ -121,10 +121,11 @@ type Deadline = { readonly signal: AbortSignal; readonly check: () => void; unre
 
 /**
  * What the scopes of one workflow run share. The branches of a fork, and a retry with a time limit,
- * also have a `signal` that stops only them.
+ * also have a `signal` that stops only them. Once a task has ended the workflow, `ended` is set and
+ * no other task runs, not even the handler of a later error. `end` tells the enclosing forks.
  */
 type Run = Readonly<{
-  jq: Jq; count: { steps: number }; host?: ModelHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
+  jq: Jq; count: { steps: number; ended: boolean }; end?: () => void; host?: ModelHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
 }>;
 
 /**
@@ -454,7 +455,7 @@ const RUNTIME = {
   metadata: { engine: "langgraph-js" },
 };
 const RUN_VARIABLES = ["workflow", "runtime"];
-const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES, branch: false };
+const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
 type Admission = { tasks: number; readonly modelCalls: boolean; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string> };
@@ -496,8 +497,6 @@ function compileScope(
     if (Object.hasOwn(body, "catch") !== Object.hasOwn(body, "try")) reject(taskReference);
     const resolve = (transition: unknown, at: string): { next: string; ends: boolean } => {
       if (typeof transition !== "string") reject(at);
-      // Which branch ends the workflow first is timing-dependent, like `compete`.
-      if (transition === "end" && scope.branch) reject(at);
       if (transition === "exit" || transition === "end") return { next: END, ends: transition === "end" };
       if (transition === "continue") return { next: entries[index + 1]?.key ?? END, ends: false };
       const target = names.get(transition);
@@ -554,7 +553,7 @@ function compileScope(
       operation = {
         ...(payload === undefined ? {} : { payload }),
         // Every call gets its own copy of the function, which cannot see the caller's loop and error variables.
-        ...(called === undefined ? { completion: { agent: body.call === AGENT_CALL } } : { children: compileFunction(body.call as string, `${observedScope(taskReference, scope)}/call`, budget, depth + 1, scope.branch) }),
+        ...(called === undefined ? { completion: { agent: body.call === AGENT_CALL } } : { children: compileFunction(body.call as string, `${observedScope(taskReference, scope)}/call`, budget, depth + 1) }),
       };
     }
     else if (Object.hasOwn(body, "switch")) {
@@ -589,11 +588,7 @@ function compileScope(
         || Object.keys(fork).some((field) => field !== "branches" && field !== "compete")
         || (fork.compete !== undefined && fork.compete !== false)) reject(at);
       operation = {
-        branches: fork.branches.map((branch: unknown, slot: number) => {
-          // A branch is one named task; its transitions would be outside the proven profile.
-          if (object(branch) && Object.values(branch).some((task) => object(task) && Object.hasOwn(task, "then"))) reject(`${at}/branches/${slot}`);
-          return compileScope([branch], `${at}/branches`, budget, depth + 1, slot, { ...scope, branch: true });
-        }),
+        branches: fork.branches.map((branch: unknown, slot: number) => compileScope([branch], `${at}/branches`, budget, depth + 1, slot, scope)),
       };
     } else if (Object.hasOwn(body, "try")) {
       const handlerBody = body.catch;
@@ -636,10 +631,10 @@ function compileScope(
   }));
 }
 
-function compileFunction(name: string, call: string, budget: Admission, depth: number, branch: boolean): readonly Task[] {
+function compileFunction(name: string, call: string, budget: Admission, depth: number): readonly Task[] {
   budget.used.add(name);
   const body = `/use/functions/${pointer(name)}`;
-  return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, "function", { ...ROOT_SCOPE, branch, call, body });
+  return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, "function", { ...ROOT_SCOPE, call, body });
 }
 
 type Outcome = { data: Json; context: Json; ended: boolean };
@@ -700,6 +695,14 @@ function timedOut(message: string, reference: string, details: Record<string, Js
   return new WorkflowExecutionError("workflow_execution_error", message, reference, { ...details, type: TIMEOUT_ERROR_TYPE, status: 408 });
 }
 
+/** The run ends once. A part that has been stopped, such as by another branch, cannot end it. */
+function endWorkflow({ count, end, signal }: Run): void {
+  assertRunning(signal);
+  if (count.ended) return;
+  count.ended = true;
+  end?.();
+}
+
 /** What a task does before `output.as` and `export`, or nothing if its `if` does not hold. */
 async function perform(
   task: Task, state: Readonly<{ data: Json; context: Json }>, budget: Run, bindings: Variables, outer: Variables,
@@ -755,6 +758,7 @@ async function perform(
         if (handler.next !== undefined) {
           next = handler.next;
           endsWorkflow = handler.endsWorkflow === true;
+          if (endsWorkflow) endWorkflow(budget);
         }
         break;
       }
@@ -764,6 +768,8 @@ async function perform(
     if (chosen !== undefined) {
       next = chosen.next;
       endsWorkflow = chosen.endsWorkflow;
+      // As in core, the workflow has ended even if this task still fails in `output.as` or `export`.
+      if (endsWorkflow) endWorkflow(budget);
     }
     result = { data, context: state.context, ended: false };
   } else if (task.loop !== undefined) {
@@ -783,18 +789,7 @@ async function perform(
       if (result.ended) break;
     }
   } else if (task.branches !== undefined) {
-    const stop = new AbortController();
-    const signal = budget.signal === undefined ? stop.signal : AbortSignal.any([budget.signal, stop.signal]);
-    const branches = task.branches.map((branch) => runScope(branch, data, state.context, { ...budget, signal }, bindings));
-    try {
-      // Branch contexts are discarded; only the fork's own `export` can change the context.
-      result = { data: (await Promise.all(branches)).map((outcome) => outcome.data), context: state.context, ended: false };
-    } catch (error) {
-      // The first branch to fail stops the others, and the fork fails once they have ended.
-      stop.abort();
-      await Promise.allSettled(branches);
-      throw error;
-    }
+    result = await runFork(task.branches, data, state.context, budget, bindings);
   } else if (task.children !== undefined) {
     result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, budget, bindings);
   } else if (task.completion !== undefined) {
@@ -803,6 +798,34 @@ async function perform(
     result = { data: task.dynamic ? evaluateSlot(budget.jq, task, data, task.value!, vars) : structuredClone(task.value!), context: state.context, ended: false };
   }
   return { result, vars, next, endsWorkflow };
+}
+
+/** Runs the branches at the same time. The first that fails, or ends the workflow, stops the others. */
+async function runFork(tasks: readonly (readonly Task[])[], data: Json, context: Json, budget: Run, bindings: Variables): Promise<Outcome> {
+  const stops = tasks.map(() => new AbortController());
+  const stopOthers = (kept?: number) => { for (const [index, stop] of stops.entries()) if (index !== kept) stop.abort(); };
+  let ending: number | undefined;
+  const branches = tasks.map((branch, index) => {
+    const signal = budget.signal === undefined ? stops[index].signal : AbortSignal.any([budget.signal, stops[index].signal]);
+    const end = () => {
+      ending = index;
+      stopOthers(index);
+      budget.end?.();
+    };
+    return runScope(branch, data, context, { ...budget, signal, end }, bindings);
+  });
+  try {
+    // Branch contexts are discarded; only the fork's own `export` can change the context.
+    const outcomes = await Promise.all(branches);
+    if (ending === undefined) return { data: outcomes.map((outcome) => outcome.data), context, ended: false };
+  } catch (error) {
+    if (ending === undefined) stopOthers();
+    // The fork settles once every branch has stopped.
+    await Promise.allSettled(branches);
+    if (ending === undefined) throw error;
+  }
+  // The workflow ends with the data and context of the branch that ended it.
+  return branches[ending];
 }
 
 /**
@@ -817,6 +840,7 @@ async function runScope(
   for (const task of tasks) {
     budget.observation?.nodes.set(task.key, task);
     const step = async (state: typeof State.State) => {
+      if (budget.count.ended) return { data: state.data, context: state.context, ended: true, next: END };
       if (++budget.count.steps > MAX_STEPS) {
         throw new WorkflowExecutionError("workflow_execution_error", "workflow step limit exceeded", task.reference);
       }
@@ -843,7 +867,11 @@ async function runScope(
       enforceSchema(task.flow.exportSchema, context, "task export", task.reference);
       return settle({ data: output, context, ended: result.ended }, next, endsWorkflow);
     };
-    builder.addNode(task.key, (state) => unlessStopped(task, budget, () => step(state)));
+    builder.addNode(task.key, async (state) => {
+      const update = await unlessStopped(task, budget, () => step(state));
+      if (update.ended) endWorkflow(budget);
+      return update;
+    });
     builder.addConditionalEdges(task.key, (state) => state.next,
       Object.fromEntries([...tasks.map((item) => item.key), END].map((key) => [key, key])));
   }
@@ -921,7 +949,7 @@ export async function executeLiteralWorkflow(
   const admission: Admission = { tasks: 0, modelCalls: host !== undefined, jq, reusable, used: new Set() };
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
-  for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0, false);
+  for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
   const selectedInput = sortKeys(bounded(input, "/input"));
   const started = performance.now();
   try {
@@ -930,7 +958,7 @@ export async function executeLiteralWorkflow(
     const variables = runVariables(definition, selectedInput);
     const start = from === undefined ? selectedInput : evaluateSlot(jq, { reference: "" }, selectedInput, from, variables);
     const run = (observation?: RunObservation) => runTimed(
-      { jq, count: { steps: 0 }, host, signal, observation },
+      { jq, count: { steps: 0, ended: false }, host, signal, observation },
       timeout === undefined ? undefined : timeout - elapsed(started), () => timedOut("workflow timed out", "/do", { timeout_seconds: timeout! }),
       (timed) => runScope(tasks, start, start, timed, variables));
     const result = await outsideCallingGraph(() => report === undefined || required.size === 0 ? run() : observeRun(required, report, run));

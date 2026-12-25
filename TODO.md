@@ -373,13 +373,13 @@ treated as a deferred task or as additional feature completion.
   literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), non-competing fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
   `export.as`, workflow `input.from` and `output.as`, inline data schemas, core's runtime variables and workflow and task `timeout` and errors, retry policies, timeouts and functions in `use` through actual native
-  graphs. Three hundred fifty-two shared success/fault fixtures match across
-  ADK, LangGraph Python and Node locally, and the first 198 also hosted at `601381b`; the
+  graphs. Three hundred seventy-four shared success/fault fixtures match across
+  ADK, LangGraph Python and Node locally, and the first 352 also hosted at `9146fd2`; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
-  host and match 124 more shared cases, the first 111 also in hosted CI at `cc781d8`;
-  a failed fork branch stops the others as in 11 shared cases on both Python engines;
+  host and match 124 more shared cases, also in hosted CI at `9146fd2`;
+  a fork branch that fails or ends the workflow stops the others as in 15 shared cases on both Python engines;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 59 shared runs, the first 49 also in hosted CI at `dac57fd`, as do the failed-fork cases; the Node package has 792 tests. This remains a component, not
+  Python on 59 shared runs, the first 49 also in hosted CI at `dac57fd`, as do the 11 failed-fork cases; the Node package has 822 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
@@ -391,7 +391,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 74 are
+  cover the full proposed inventory. Of the 443 proposed tests, 75 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

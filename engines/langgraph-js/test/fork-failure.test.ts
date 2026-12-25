@@ -104,3 +104,28 @@ test("a stopped branch takes no more steps from the limit that all branches shar
   assert.deepEqual(await executeLiteralWorkflow(caught, {}, options), { status: "completed", output: { done: true } });
   await assert.rejects(executeLiteralWorkflow(workflow(fork(steps(300), steps(300))), {}, options), { message: "workflow step limit exceeded" });
 });
+
+test("a branch that fails while another ends the workflow gives one of the two outcomes", SOON, async () => {
+  const ends = { try: [{ r: { call: LLM, with: { act: "refuse" } } }], catch: { do: [{ h: { call: LLM, with: { act: "handle" } } }], then: "end" } };
+  const seen = new Set<string>();
+  // The failure follows the end of the handler by a growing number of turns.
+  for (let turns = 0; turns < 60; turns++) {
+    let handled = () => {};
+    const handling = new Promise<void>((resolve) => { handled = resolve; });
+    seen.add(await executeLiteralWorkflow(workflow(fork(ends, { call: LLM, with: { act: "fail" } })), {}, {
+      model: { async complete(prompt) {
+        const { act } = prompt as ActingPrompt;
+        if (act === "handle") {
+          handled();
+          return "ended";
+        }
+        if (act === "fail") {
+          await handling;
+          for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+        }
+        throw new ModelCallError(act);
+      } },
+    }).then(({ output }) => String(output), (error: Error) => error.message));
+  }
+  assert.deepEqual([...seen].sort(), ["ended", "fail"]);
+});

@@ -107,7 +107,6 @@ test("functions that core refuses are rejected before the run", async () => {
     [[{ a: { call: "g" } }], { f: set }, outside("/do/0/a")],
     [[{ a: { call: "constructor" } }], { f: set }, outside("/do/0/a")],
     [start, { f: { call: "llm:1.0.0@default" } }, outside("/use/functions/f")],
-    [[{ k: { fork: { branches: [{ a: { call: "f" } }, { b: set }] } } }], { f: { ...set, then: "end" } }, outside("/use/functions/f/then")],
     [[{ a: { call: "f000" } }], chain(9), outside("/use/functions")],
   ];
   for (const [tasks, functions, expected] of rows) assert.deepEqual(await failure(run(tasks, { functions })), expected);

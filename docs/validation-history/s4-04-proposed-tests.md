@@ -15,8 +15,8 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 68 cases for 12 of the
-443 proposed tests. All 68 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 71 cases for 13 of the
+443 proposed tests. All 71 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
@@ -41,6 +41,7 @@ make at least one case fail.
 | T14 | 1 | Two branches export the same key. Each sees only its own, and the context after the fork is the one before it. |
 | T17 | 12 | Attempts and waits for constant, linear and exponential backoff and for jitter, limits by count and duration, and `when` and `exceptWhen`, including ones that fail. |
 | T18 | 16 | Filters by type, status and instance, `when` and `exceptWhen`, propagation, and an outer `try` that catches what an inner one or its handler lets through. |
+| T63 | 3 | `exit` in a nested scope of a branch leaves only that scope. `end` there ends the workflow, two forks up as well: active siblings never complete, and neither their output nor their exported context is kept. |
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
 | T13 | 13 | Partly; see below. |
 
@@ -51,7 +52,7 @@ Notes on the evidence:
   machine, so a wrong delay is mostly caught by the lower bound. The
   [Python retry tests](../../tests/contract/test_retry_timing.py) check exact delays with a
   controlled clock.
-- The branch delays in T06 and T64 come from retries, because Node does not support `wait`.
+- The branch delays in T06, T63 and T64 come from retries, because Node does not support `wait`.
 
 <a id="proposed-field-run"></a>
 
@@ -78,7 +79,7 @@ These rows of the same parents are not covered:
 
 ## Bridge status
 
-74 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+75 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T13 stays unmapped. It requires that unsupported expressions are rejected before the run.

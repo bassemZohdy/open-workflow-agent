@@ -116,4 +116,11 @@ add 30,
 `use`, and calls of functions in `use`, whose tasks it checks like all others. The Python
 reports must match the recorded text exactly; the Node report may write a whole number such
 as `0.0` only as `0`, which is the same number in JSON.
-This set has only run locally so far. No bridge row is promoted.
+The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798)
+passes for this set at `9146fd2`. No bridge row is promoted.
+
+## Case set grown to 374 (2026-12-25)
+
+[Ending the workflow from a fork](s4-03-javascript-execution-acceptance.md#ending-the-workflow-from-a-fork)
+adds 22 cases, for 300 success and 74 fault cases. The CI aggregate test now expects 374
+outcomes. This set has only run locally so far. No bridge row is promoted.

@@ -31,7 +31,7 @@ JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@d
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
 [model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
-Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are supported. Whole-definition admission precedes native graph construction.
+Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
 
@@ -47,7 +47,7 @@ to that function. They match LangGraph Python on 59 shared runs.
 
 The profile rejects expressions outside those slots, the variables `$event` and
 `$resume_input`, external data schemas, schema keywords listed in the
-[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
+[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), every other call, other task types,
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
@@ -70,8 +70,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 792 tests; each actual Python SDK passes all
-352 shared success/fault cases, 124 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 822 tests; each actual Python SDK passes all
+374 shared success/fault cases, 124 shared model-call cases and 15 shared fork cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format
