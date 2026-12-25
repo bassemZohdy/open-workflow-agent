@@ -13,7 +13,7 @@ can start; ``history`` leaves out their tasks, and every ID in a result is ``@in
 ``history`` means that the workflow is refused before any task starts. ``operations`` numbers the
 idempotency keys of the requests in the order in which they first appear. ``extensions`` holds the
 native extensions that the workflow requires, and ``unsupported`` the error of the engines without
-them.
+them. An engine whose SDK is not installed has none of them.
 """
 
 import asyncio
@@ -72,8 +72,8 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
     model = FakeModel(list(script.get("responses", ())), failures=script.get("failures", 0))
     services = RuntimeServices(RuntimeConfig(), model=model, database_root=tmp_path)
     engine = engine_type()
+    available = engine.native.available if name == "adk" else engine.native.task_nodes_available
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
-        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
         assert available, "the proposed tests must run on the engine's own SDK"
     await engine.initialize(services)
     try:
@@ -111,7 +111,7 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
                 )
 
             unsupported = case.get("unsupported", {})
-            if name in unsupported.get("engines", []):
+            if unsupported and (name in unsupported["engines"] or not available):
                 case = {**case, "history": [], "error": unsupported["error"]}
             if not case["history"]:
                 with pytest.raises(OwaError) as refused:
