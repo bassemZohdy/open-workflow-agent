@@ -379,7 +379,7 @@ treated as a deferred task or as additional feature completion.
   host and match 124 more shared cases, the first 111 also in hosted CI at `cc781d8`;
   a failed fork branch stops the others as in 11 shared cases on both Python engines;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 651 tests. This remains a component, not
+  Python on 49 shared runs; both also pass in hosted CI at `dac57fd`; the Node package has 652 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, external and regular-expression schemas, built-in agent tools, protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
@@ -393,7 +393,7 @@ treated as a deferred task or as additional feature completion.
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
   cover the full proposed inventory. All 443 proposed tests remain unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the
-  same verdicts on the JavaScript engine's validator
+  same verdicts on the JavaScript engine's validator; 730 are also shown in whole workflows
   ([required](docs/validation-history/s4-04-schema-required-constraints.md),
   [value](docs/validation-history/s4-04-schema-value-constraints.md),
   [masked](docs/validation-history/s4-04-schema-masked-constraints.md) and

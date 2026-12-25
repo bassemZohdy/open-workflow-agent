@@ -5,7 +5,8 @@ conformance claim. The table below describes the original extraction of 774 rows
 [the coverage bridge](../resources/compatibility/coverage-bridge.json). Since it was
 written, 741 rows are executed with Python, and the same checks also pass on the JavaScript
 engine's validator
-([run record](validation-history/s4-04-schema-javascript-constraints.md)): 82 `required` rows
+([run record](validation-history/s4-04-schema-javascript-constraints.md)). 730 of them are also
+shown in whole workflows, in both languages. The 741 rows are 82 `required` rows
 ([run record](validation-history/s4-04-schema-required-constraints.md)), 572 value,
 composition and `$ref` rows
 ([run record](validation-history/s4-04-schema-value-constraints.md)) and 87 rows that a
