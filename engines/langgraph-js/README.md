@@ -18,7 +18,8 @@ invocation identity or a production-qualified engine adapter.
 `executeLiteralWorkflow(source, input, options)` is an experimental execution component.
 It validates the complete official definition, derives a typed immutable private
 program, and builds actual LangGraph nodes for literal `set`, inline `raise`, nested `do` and
-`try`/`catch` (literal error filters, `when` and `exceptWhen`), non-competing `fork` tasks and jq 1.8.2
+`try`/`catch` (literal error filters, `when`, `exceptWhen` and
+`retry`), non-competing `fork` tasks and jq 1.8.2
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
 Tasks support `if`, `input.from`, `output.as` and `export.as`. The workflow itself supports
 `input.from` and `output.as`. Expressions see core's
@@ -43,7 +44,7 @@ optionally its `tasks` and `messages` extensions, reports the
 to that function. They match LangGraph Python on 49 shared runs.
 
 The profile rejects expressions outside those slots, the variables `$event` and
-`$resume_input`, `catch.retry`, external data schemas, schema keywords listed in the
+`$resume_input`, external data schemas, schema keywords listed in the
 [execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
@@ -67,8 +68,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 496 tests; each actual Python SDK passes all
-234 shared success/fault cases, 115 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 548 tests; each actual Python SDK passes all
+270 shared success/fault cases, 119 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

@@ -95,13 +95,13 @@ and `detail` (all must match by equality; `title` falls back to the error code a
 (`continue`, `exit`, `end` or a scope-local name), nested `try` and a handler
 fault propagating with its own instance. Unmatched errors propagate unchanged.
 
-Rejected before any native graph is constructed: `catch.retry`, a `catch` without `do` (the partially updated data it would expose
+Rejected before any native graph is constructed: a `catch` without `do` (the partially updated data it would expose
 is not matched), an empty `catch`, `catch.then` together with a task-level `then`
 (precedence not proven), unknown filter keys or wrongly typed filter values, and
 expressions. The official schema separately rejects a `try` without `catch` and
 malformed `as`/`with` values. The step-limit bound is deliberately not catchable.
-`catch.when`, `catch.exceptWhen` and the caught error were added later; see
-[runtime variables](#runtime-variables-and-catch-conditions).
+`catch.when`, `catch.exceptWhen`, the caught error and `catch.retry` were added later; see
+[runtime variables](#runtime-variables-and-catch-conditions) and [retries](#retries).
 
 Local evidence: Node 66/66 passes; the shared-fixture contract selection passes on
 ADK and LangGraph with the literal-parity checks (297 passed in the combined CI
@@ -404,7 +404,7 @@ call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: real providers, retries, reusable and external catalog functions, and
+Not included: real providers, reusable and external catalog functions, and
 protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
 call the model and any tools again.
 
@@ -581,3 +581,38 @@ differed. Three show the key sorting described under [key order](#key-order). In
 two branches of a `fork` fail without waiting for anything: both Python engines always
 report one of them and Node always reports the other. The specification sets no order
 there. This is local evidence; S4-03 remains open.
+
+## Retries
+
+`catch.retry` runs `try` again, with core's `limit`, `delay`, `backoff`, `jitter`, `when`
+and `exceptWhen`:
+
+- A retry is considered only for an error that `catch` handles. When no retry is left or
+  allowed, the handler runs with the last error.
+- Each retry starts from the data and context that the last attempt reached, not from the
+  start of `try`. Core works this way too, so a task that appends to its input appends
+  again.
+- `limit.attempt.count` is the number of retries after the first attempt. Without it there
+  is no limit except this component's limit of 512 steps, which no `catch` handles.
+- `limit.attempt.duration` limits each retry but not the first attempt. `limit.duration`
+  counts from the first failure, limits a running retry, and prevents a delay that would
+  not end in time.
+- A retry whose time is over is stopped, and fails with status 408 and the message `retry
+  attempt timed out`. Another retry or the handler may follow. If a model or tool call was
+  still running, the call is stopped and the whole workflow fails: the call may have
+  acted, so nothing may catch or repeat it.
+- Durations are given in days or smaller units. As in core, years, months, weeks and
+  expressions are rejected before the run. So are named policies, which need `use`.
+
+One difference exists between the Python engines. After a retry times out, core and ADK
+continue from the state it had reached, and Node does the same. LangGraph Python loses
+that state and continues from the state before that retry.
+
+40 shared cases cover retries on Node, ADK and LangGraph Python, and Node tests cover
+timing and stopping. Generated workflows with retries, which are not committed, were
+compared once, including the key order inside text: 156 on ADK and 162 on LangGraph.
+All but one gave the same result as Node; that one shows the key sorting of
+LangGraph Python described under [key order](#key-order). The native events of 52
+generated workflows with retries were compared with LangGraph Python; one differed, by
+which of two failing `fork` branches is reported. This is local evidence; S4-03 remains
+open.

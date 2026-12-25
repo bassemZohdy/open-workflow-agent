@@ -110,7 +110,7 @@ test("try/catch outside the literal profile rejects before constructing a native
     for (const body of [
       { try: [raise], catch: {} },
       { try: [raise], catch: { errors: { with: { status: 400 } } } },
-      { try: [raise], catch: { do: handler, retry: { limit: { attempt: { count: 2 } } } } },
+      { try: [raise], catch: { retry: { limit: { attempt: { count: 2 } } } } },
       { try: [raise], catch: { do: handler, then: "end" }, then: "end" },
       { try: [raise], catch: { errors: { with: { code: "x" } }, do: handler } },
       { try: [raise], catch: { errors: { with: { type: "${ .x }" } }, do: handler } },

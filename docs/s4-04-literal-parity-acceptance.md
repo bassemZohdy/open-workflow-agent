@@ -101,10 +101,12 @@ The CI aggregate test now expects 198 outcomes. The capture still rejects extern
 schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
 passes for this set at `601381b`. No bridge row is promoted.
 
-## Case set grown to 234 (2026-12-25)
+## Case set grown to 270 (2026-12-25)
 
 [Key order and jq's command-line functions](s4-03-javascript-execution-acceptance.md#key-order)
-add 6 cases, and
+add 6 cases,
 [runtime variables and `catch` conditions](s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
-add 30, for 180 success and 54 fault cases. The CI aggregate test now expects 234 outcomes.
+add 30 and
+[retries](s4-03-javascript-execution-acceptance.md#retries) add 36, for 213 success and
+57 fault cases. The CI aggregate test now expects 270 outcomes.
 This set has only run locally so far. No bridge row is promoted.

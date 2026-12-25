@@ -12,11 +12,12 @@ import {
 } from "./expressions.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
-  ToolCallError, type HostOptions, type ModelHost,
+  RunStopped, ToolCallError, type HostOptions, type ModelHost,
 } from "./model-call.js";
 import {
   admitNativeExtensions, NativeExtensionError, observeRun, STREAM_PROFILES, type Observer, type RunObservation,
 } from "./native-streams.js";
+import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, sleep, type RetryPolicy } from "./retry.js";
 import { loadWorkflowDefinition } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
@@ -57,6 +58,7 @@ type Task = Readonly<{
     as: string;
     when?: Json;
     exceptWhen?: Json;
+    retry?: RetryPolicy & Readonly<{ when?: Json; exceptWhen?: Json }>;
     children: readonly Task[];
     next?: string;
     endsWorkflow?: boolean;
@@ -103,8 +105,16 @@ export class WorkflowExecutionError extends Error {
 /** `catch` never handles this: an action may have happened without a known result, or jq no longer works. */
 class UncatchableError extends WorkflowExecutionError {}
 
-/** What the scopes of one workflow run share. The branches of a fork also have a `signal` that stops only them. */
-type Run = Readonly<{ jq: Jq; count: { steps: number }; host?: ModelHost; signal?: AbortSignal; observation?: RunObservation }>;
+/** A time limit that is running. `unresolved` is the task whose call was still running when it passed. */
+type Deadline = { readonly signal: AbortSignal; unresolved?: string };
+
+/**
+ * What the scopes of one workflow run share. The branches of a fork, and a retry with a time limit,
+ * also have a `signal` that stops only them.
+ */
+type Run = Readonly<{
+  jq: Jq; count: { steps: number }; host?: ModelHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
+}>;
 
 /**
  * A node of the host's own graph may call this component. Without this, the SDK would make the run a
@@ -217,6 +227,7 @@ function admitSlotExpressions(jq: Jq, value: Json, reference: string, names: rea
   }
 }
 
+const TIMEOUT_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/timeout";
 const COMMUNICATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/communication";
 const VALIDATION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/validation";
 const EXPRESSION_ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/expression";
@@ -256,6 +267,8 @@ async function callModel(task: Task, data: Json, variables: Variables, run: Run)
     const code = error instanceof ToolCallError ? "tool_error" : "model_error";
     throw new WorkflowExecutionError(code, error.message, task.reference,
       error instanceof PromptProfileError ? { reason: error.reason } : {}, { status: 500, type: COMMUNICATION_ERROR_TYPE });
+  } finally {
+    for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
   }
 }
 
@@ -339,6 +352,17 @@ function enforceSchema(schema: Json | undefined, value: Json, label: string, ref
     "workflow_semantic_error", message, reference, { ...violation, type: VALIDATION_ERROR_TYPE, status: 400 },
     { status: 400, type: VALIDATION_ERROR_TYPE },
   );
+}
+
+function compileRetryPolicy(value: unknown, reference: string): RetryPolicy {
+  // Named policies live in `use`, which this profile does not have.
+  if (!object(value)) throw new WorkflowExecutionError("workflow_semantic_error", "unknown reusable retries reference", reference);
+  try {
+    return compileRetry(value as Record<string, Json>);
+  } catch (error) {
+    if (!(error instanceof RetryPolicyError)) throw error;
+    throw new WorkflowExecutionError("workflow_semantic_error", error.message, "");
+  }
 }
 
 /** The variables of a whole run. This component keeps no invocations, so the ID names this run only. */
@@ -510,24 +534,23 @@ function compileScope(
       const handlerBody = body.catch;
       const at = `${taskReference}/catch`;
       if (!object(handlerBody) || !Object.hasOwn(handlerBody, "do")
-        || Object.keys(handlerBody).some((field) => !["errors", "as", "when", "exceptWhen", "do", "then"].includes(field))
+        || Object.keys(handlerBody).some((field) => !["errors", "as", "when", "exceptWhen", "retry", "do", "then"].includes(field))
         || ["as", "when", "exceptWhen"].some((field) => handlerBody[field] !== undefined && typeof handlerBody[field] !== "string")
         || (handlerBody.then !== undefined && body.then !== undefined)) reject(at);
       const as = admitBinding((handlerBody.as ?? "error") as string, `${at}/as`);
-      const condition = (field: string): Json | undefined => {
-        if (handlerBody[field] === undefined) return undefined;
-        const value = bounded(handlerBody[field], `${at}/${field}`);
-        if (hasExpression(value)) admitSlotExpressions(budget.jq, value, `${at}/${field}`, [...visible, as]);
-        return value;
-      };
-      const when = condition("when");
-      const exceptWhen = condition("exceptWhen");
+      const conditions = (body: Record<string, unknown>, from: string): Readonly<{ when?: Json; exceptWhen?: Json }> =>
+        Object.fromEntries(["when", "exceptWhen"].filter((field) => body[field] !== undefined).map((field) => {
+          const value = bounded(body[field], `${from}/${field}`);
+          if (hasExpression(value)) admitSlotExpressions(budget.jq, value, `${from}/${field}`, [...visible, as]);
+          return [field, value];
+        }));
       const after = handlerBody.then === undefined ? undefined : resolve(handlerBody.then, `${at}/then`);
       operation = {
         attempt: compileScope(body.try, `${taskReference}/try`, budget, depth + 1, undefined, scope),
         handler: {
           filter: compileFilter(handlerBody, at), as,
-          ...(when === undefined ? {} : { when }), ...(exceptWhen === undefined ? {} : { exceptWhen }),
+          ...conditions(handlerBody, at),
+          ...(handlerBody.retry === undefined ? {} : { retry: { ...compileRetryPolicy(handlerBody.retry, `${at}/retry`), ...conditions(handlerBody.retry as Record<string, unknown>, `${at}/retry`) } }),
           children: compileScope(handlerBody.do, `${at}/do`, budget, depth + 1, undefined, { ...scope, bindings: [...scope.bindings, as] }),
           ...(after === undefined ? {} : { next: after.next, endsWorkflow: after.ends }),
         },
@@ -556,6 +579,41 @@ async function unlessStopped<T>(task: Task, run: Run, step: () => Promise<T>): P
     if (run.signal?.aborted) run.observation?.stopped(task.key);
     assertRunning(run.signal);
   }
+}
+
+/** Seconds since `start`, a value of `performance.now()`. */
+const elapsed = (start: number) => (performance.now() - start) / 1000;
+
+/** Runs one retry. When its time is over its tasks are stopped, and it fails once they have ended. */
+async function runRetry(task: Task, run: Run, retry: number, limit: number | undefined, attempt: (run: Run) => Promise<Outcome>): Promise<Outcome> {
+  if (limit === undefined) return attempt(run);
+  const timeout = () => new WorkflowExecutionError("workflow_execution_error", "retry attempt timed out", task.reference, {
+    instance: task.reference, retry_attempt: retry, timeout_seconds: limit, type: TIMEOUT_ERROR_TYPE, status: 408,
+  });
+  if (limit <= 0) throw timeout();
+  const stop = new AbortController();
+  const deadline: Deadline = { signal: stop.signal };
+  const started = performance.now();
+  // Node may fire a timer slightly early, which would leave time for one more retry.
+  const wait = Math.ceil(limit * 1000) + 1;
+  const timer = wait > MAX_TIMER_MS ? undefined : setTimeout(() => stop.abort(), wait);
+  try {
+    const outcome = await attempt({
+      ...run, deadlines: [...(run.deadlines ?? []), deadline],
+      signal: run.signal === undefined ? stop.signal : AbortSignal.any([run.signal, stop.signal]),
+    });
+    // An expression blocks the timer, so it may not have fired yet.
+    if (elapsed(started) < limit) return outcome;
+  } catch (error) {
+    if (!stop.signal.aborted || !(error instanceof RunStopped)) throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  assertRunning(run.signal);
+  if (deadline.unresolved !== undefined) {
+    throw new UncatchableError("workflow_execution_error", "workflow action exceeded a deadline with an unresolved execution intent", deadline.unresolved, {});
+  }
+  throw timeout();
 }
 
 /**
@@ -599,22 +657,46 @@ async function runScope(
       let endsWorkflow = task.endsWorkflow;
       let result: Outcome;
       if (task.attempt !== undefined) {
+        const attempt = task.attempt;
+        const handler = task.handler!;
+        const { retry } = handler;
+        // Retries, the handler and its conditions continue from the last task that completed directly in `try`.
         const reached: Progress = { data, context: state.context };
-        try {
-          result = await runScope(task.attempt, data, state.context, budget, bindings, reached);
-        } catch (error) {
-          const handler = task.handler!;
-          if (!(error instanceof WorkflowExecutionError) || error instanceof UncatchableError || (error.problem === undefined && error.catchView === undefined)) throw error;
-          // The handler and its conditions continue from the last task that completed directly in `try`.
-          const caught = caughtError(error);
-          const seen: Variables = { ...vars, context: reached.context, [handler.as]: caught };
-          if (Object.entries(handler.filter).some(([key, expected]) => caught[key] !== expected)
-            || (handler.when !== undefined && !holds(budget.jq, task, reached.data, handler.when, seen))
-            || (handler.exceptWhen !== undefined && holds(budget.jq, task, reached.data, handler.exceptWhen, seen))) throw error;
-          result = await runScope(handler.children, reached.data, reached.context, budget, { ...bindings, [handler.as]: caught });
-          if (handler.next !== undefined) {
-            next = handler.next;
-            endsWorkflow = handler.endsWorkflow === true;
+        let visible = bindings;
+        let firstFailure: number | undefined;
+        for (let retries = 0; ; retries++) {
+          try {
+            const left = firstFailure === undefined || retry?.duration === undefined ? Infinity : retry.duration - elapsed(firstFailure);
+            const limit = retries === 0 ? Infinity : Math.min(left, retry?.attemptDuration ?? Infinity);
+            result = await runRetry(task, budget, retries, limit === Infinity ? undefined : limit,
+              (run) => runScope(attempt, reached.data, reached.context, run, visible, reached));
+            break;
+          } catch (error) {
+            if (!(error instanceof WorkflowExecutionError) || error instanceof UncatchableError || (error.problem === undefined && error.catchView === undefined)) throw error;
+            const caught = caughtError(error);
+            const seen: Variables = { ...vars, context: reached.context, [handler.as]: caught };
+            const allowed = (rule: Readonly<{ when?: Json; exceptWhen?: Json }>) =>
+              (rule.when === undefined || holds(budget.jq, task, reached.data, rule.when, seen))
+              && (rule.exceptWhen === undefined || !holds(budget.jq, task, reached.data, rule.exceptWhen, seen));
+            if (Object.entries(handler.filter).some(([key, expected]) => caught[key] !== expected) || !allowed(handler)) throw error;
+            // As in core, a retry also sees the error under the handler's name if an outer scope defines that name.
+            visible = { ...bindings, [handler.as]: caught };
+            if (retry !== undefined && retries < (retry.count ?? Infinity) && allowed(retry)) {
+              firstFailure ??= performance.now();
+              const total = retry.duration ?? Infinity;
+              const delay = retryDelay(retry, retries);
+              // A delay that would use up the remaining time is not started.
+              if (delay < total - elapsed(firstFailure)) {
+                await sleep(delay, budget.signal);
+                if (elapsed(firstFailure) < total) continue;
+              }
+            }
+            result = await runScope(handler.children, reached.data, reached.context, budget, visible);
+            if (handler.next !== undefined) {
+              next = handler.next;
+              endsWorkflow = handler.endsWorkflow === true;
+            }
+            break;
           }
         }
       } else if (task.cases !== undefined || task.fallback !== undefined) {
@@ -687,7 +769,7 @@ export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen"],
+    expressions: true, expressionScope: ["set", "with", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", dataSchemas: "inline-2020-12-subset", catalogCalls: false,
     calls: [MODEL_CALL, AGENT_CALL], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,
