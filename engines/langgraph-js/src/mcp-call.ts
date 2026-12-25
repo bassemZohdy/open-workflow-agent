@@ -9,7 +9,7 @@ import { validateExpressionData, type Json } from "./expressions.js";
 import {
   ask, HttpCallError, HttpDeadlineError, isObject, mediaType, requestHeaders, target, withinLimit, type Answer, type HttpHost, type JsonObject,
 } from "./http-call.js";
-import { parseJson } from "./json-text.js";
+import { eventData, parseJson } from "./json-text.js";
 import { OutcomeUnknown } from "./model-call.js";
 
 export const MCP_VERSION = "2026-07-28";
@@ -18,8 +18,6 @@ const META = "io.modelcontextprotocol/";
 const RESERVED_META = ["protocolVersion", "clientInfo", "clientCapabilities"].map((name) => META + name);
 const ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/runtime";
 const MAX_MESSAGE_BYTES = 1_048_576;
-const MAX_EVENTS = 64;
-const MAX_EVENT_ID = 256;
 const TIMEOUT_UNITS = { days: 86_400_000, hours: 3_600_000, minutes: 60_000, seconds: 1000, milliseconds: 1 };
 const TIMEOUT_SUFFIXES: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
 
@@ -176,25 +174,9 @@ function parametersOf(value: Json | undefined, shape: Shape): JsonObject {
 
 /** The one message of a finite event stream. A second message, or an event of another kind, is refused. */
 function messageOf(stream: string): string {
-  const frames = stream.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n\n");
-  check(frames.length <= MAX_EVENTS + 1 && frames.pop()!.trim() === "");
-  const messages: string[] = [];
-  for (const frame of frames) {
-    const data: string[] = [];
-    let event = "message";
-    for (const line of frame.split("\n")) {
-      if (line === "" || line.startsWith(":")) continue;
-      const [, field, value] = /^([^:]*): ?(.*)$/s.exec(line) ?? [];
-      if (field === "event") event = value;
-      else if (field === "data") data.push(value);
-      else check(field === "id" && value.length <= MAX_EVENT_ID);
-    }
-    if (data.length === 0) continue;
-    check(event === "message");
-    messages.push(data.join("\n"));
-  }
-  check(messages.length === 1);
-  return messages[0];
+  const [message, ...others] = eventData(stream);
+  check(message !== undefined && others.length === 0);
+  return message;
 }
 
 function bodyOf(answer: Answer): Json {

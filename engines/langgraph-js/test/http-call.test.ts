@@ -32,7 +32,7 @@ async function failure(promise: Promise<unknown>): Promise<ReturnType<WorkflowEx
   return error.asDict();
 }
 
-for (const name of ["javascript-http-call.json", "javascript-openapi-call.json", "javascript-mcp-call.json"]) for (const recorded of await readFixture<Case[]>(name)) {
+for (const name of ["javascript-http-call.json", "javascript-openapi-call.json", "javascript-mcp-call.json", "javascript-a2a-call.json"]) for (const recorded of await readFixture<Case[]>(name)) {
   test(`HTTP fixture: ${recorded.id}`, SOON, () => withServer(recorded, async (fixture, http, seen = []) => {
     const running = executeLiteralWorkflow(workflow(fixture.tasks, fixture.workflow), fixture.input, { http });
     if (fixture.error === undefined) assert.deepEqual(await running, { status: "completed", output: fixture.output });

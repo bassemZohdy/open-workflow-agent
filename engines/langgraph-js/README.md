@@ -31,10 +31,11 @@ JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@d
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
 [model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
-`call: http`, `call: openapi` and `call: mcp` run when the host names the allowed hosts in `options.http`; see
+`call: http`, `call: openapi`, `call: mcp` and `call: a2a` run when the host names the allowed hosts in `options.http`; see
 [HTTP calls](../../docs/s4-03-javascript-execution-acceptance.md#http-calls),
-[OpenAPI calls](../../docs/s4-03-javascript-execution-acceptance.md#openapi-calls) and
-[MCP calls](../../docs/s4-03-javascript-execution-acceptance.md#mcp-calls).
+[OpenAPI calls](../../docs/s4-03-javascript-execution-acceptance.md#openapi-calls),
+[MCP calls](../../docs/s4-03-javascript-execution-acceptance.md#mcp-calls) and
+[A2A calls](../../docs/s4-03-javascript-execution-acceptance.md#a2a-calls).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
@@ -74,8 +75,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 1491 tests; each actual Python SDK passes all
-374 shared success/fault cases, 124 shared model-call cases, 15 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases and 288 shared MCP cases. This finite comparison does not establish full
+The current package suite passes 1951 tests; each actual Python SDK passes all
+374 shared success/fault cases, 124 shared model-call cases, 15 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases and 439 shared A2A cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

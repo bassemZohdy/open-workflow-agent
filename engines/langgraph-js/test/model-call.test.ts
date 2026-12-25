@@ -173,7 +173,7 @@ test("a tool keeps its own state and the host's tool list is fixed when the run 
 
 test("capabilities state that only the host supplies agent tools", () => {
   const { agentTools, maxAgentRounds, calls } = literalExecutionCapabilities();
-  assert.deepEqual({ agentTools, maxAgentRounds, calls }, { agentTools: "host_supplied", maxAgentRounds: 8, calls: [LLM, AGENT, "http", "openapi", "mcp"] });
+  assert.deepEqual({ agentTools, maxAgentRounds, calls }, { agentTools: "host_supplied", maxAgentRounds: 8, calls: [LLM, AGENT, "http", "openapi", "mcp", "a2a"] });
 });
 
 test("a response that is not bounded JSON is an unresolved outcome", async () => {

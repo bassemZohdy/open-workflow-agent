@@ -854,3 +854,43 @@ and keeps unknown fields.
 288 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an MCP implementation. This is
 local evidence; S4-03 remains open.
+
+## A2A calls
+
+`call: a2a` works under the same `options.http`. A call is one JSON-RPC request of A2A 1.0 to an
+agent, as in core. If the workflow names an `agentCard`, the card is read first with a `GET`
+request, and its first JSON-RPC interface of version 1.0 without a tenant says where the agent is.
+Both addresses must be on an allowed host, and the time limit covers both requests.
+
+As in core:
+
+- Seven methods of the workflow language: `message/send`, `message/stream`, `tasks/get`,
+  `tasks/list`, `tasks/cancel`, `tasks/resubscribe` and `agent/getAuthenticatedExtendedCard`. The
+  four methods for push notifications are a `tool_error`.
+- A message without a `messageId` gets one that is the same for every attempt to send it. Its
+  `role` is the user's, and `skillId` goes into its `metadata`.
+- A stream is read to its end and returned as a list. It holds one message, or a task and its
+  updates until the task ends or waits for someone.
+- Results have the form that the official Python SDK gives them: names in camel case, dates in UTC,
+  and no fields that have their default value. Unknown fields are refused. So are results about
+  another task or conversation than the one in the request.
+- The agent's own error is a `tool_error` with its `code`, but without its text. So is every
+  failure before the request is sent, such as a card that cannot be read or used. After that the
+  outcome is unknown for any other answer, an error status or a timeout: the workflow fails, and
+  nothing catches or repeats the call.
+- `agentCard.endpoint` is text or an expression. Core does not accept an object here, although the
+  schema allows it. This component rejects one before the run.
+
+Different from core:
+
+- `authentication` and endpoint templates are always rejected before the run. Braces in the address
+  that a card names are a `tool_error`.
+- The Python client converts some values of the wrong type, such as `totalSize: "5"`, and accepts a
+  field that is given under both of its names. This component refuses them.
+- The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
+
+The fields of the messages are written out in `src/a2a-types.ts`, so the package needs no A2A SDK.
+
+439 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+compare both requests and the result. The server is a script, not an A2A implementation. This is
+local evidence; S4-03 remains open.

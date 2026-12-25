@@ -1,4 +1,4 @@
-"""HTTP, OpenAPI and MCP calls to a local server: cases the JavaScript component must match."""
+"""HTTP, OpenAPI, MCP and A2A calls to a local server: cases the JavaScript component must match."""
 
 import asyncio
 import json
@@ -16,7 +16,12 @@ from scripted_http_server import http_case
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 CASES = [
     case
-    for name in ("javascript-http-call", "javascript-openapi-call", "javascript-mcp-call")
+    for name in (
+        "javascript-http-call",
+        "javascript-openapi-call",
+        "javascript-mcp-call",
+        "javascript-a2a-call",
+    )
     for case in json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
 ]
 

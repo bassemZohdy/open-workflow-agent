@@ -17,8 +17,12 @@ from open_workflow_agent.protocols import HttpClient, ProtocolServices
 
 RECORDED_HEADERS = (
     *("accept", "authorization", "content-type", "cookie", "x-one", "x-sent"),
-    *("mcp-protocol-version", "mcp-method", "mcp-name"),
+    *("mcp-protocol-version", "mcp-method", "mcp-name", "a2a-version"),
 )
+
+
+# The ``messageId`` that an A2A call makes from the key of the operation.
+MADE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
 def shown(request):
@@ -36,7 +40,7 @@ def scripted_http_server(answers, certificate=None):
     An answer with ``echo`` returns the request that it answers, and one with ``json`` that value.
     Port 0 in ``json`` stands for the port of the server. In ``json`` and ``body``, "@id" stands for
     the ``id`` of the request and "@request" for the request as recorded. The record has "@id" where
-    the ``id`` is the key of the operation.
+    the ``id`` is the key of the operation, and "@messageId" where a call has made one from it.
     """
     requests = []
     lock = threading.Lock()
@@ -65,6 +69,9 @@ def scripted_http_server(answers, certificate=None):
                     identity = request["body"]["id"]
                     if identity == request["operation"]:
                         request["body"]["id"] = "@id"
+                    message = (request["body"].get("params") or {}).get("message") or {}
+                    if MADE_ID.fullmatch(str(message.get("messageId"))):
+                        message["messageId"] = "@messageId"
                 requests.append(request)
 
             def filled(text):
