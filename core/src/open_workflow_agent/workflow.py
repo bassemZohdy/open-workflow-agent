@@ -103,6 +103,7 @@ from .protocols import MCP_PROTOCOL_VERSION
 from .resources import SchemaResource, materialize_schema_resources, with_absolute_references
 from .resources import schema_registry as build_schema_registry
 from .retry import RetryPolicy
+from .specification_events import Occurrence
 from .timers import TimerSuspension
 from .timing import DeadlineAnchor, RetrySchedule, clock_started_at, root_clock_identity
 from .workflow_profile import SCHEMA_SHA256, WORKFLOW_DSL
@@ -1681,6 +1682,7 @@ class WorkflowExecutor:
         }
         started = time.perf_counter()
         self._emit("WorkflowStarted", {**event_context, "status": "running"})
+        self._specify("workflow.started", metadata)
         state = ExecutionState(
             data=copy.deepcopy(input_data),
             metadata=metadata,
@@ -1792,6 +1794,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("workflow.cancelled", metadata)
             raise
         except _NativeMemoryRecoveryRequired:
             self._set_invocation_status(state, "waiting")
@@ -1815,6 +1818,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("workflow.faulted", metadata, error=exc)
             raise
         self._emit(
             "WorkflowCompleted",
@@ -1824,6 +1828,7 @@ class WorkflowExecutor:
                 "status": "completed",
             },
         )
+        self._specify("workflow.completed", metadata)
         return result
 
     async def _run_tasks(
@@ -1961,7 +1966,10 @@ class WorkflowExecutor:
             }
         )
         task_started = time.perf_counter()
+        occurrence = Occurrence(reference, local.execution_path)
+        self._specify("task.created", local.metadata, occurrence)
         self._emit("TaskStarted", {**self._task_event(reference, name, local), "status": "running"})
+        self._specify("task.started", local.metadata, occurrence)
         try:
             result = await self._run_with_policy(str(name), definition, local, reference)
             skipped = isinstance(result, _SkippedTask)
@@ -1992,6 +2000,7 @@ class WorkflowExecutor:
                         "reason": "workflow_end",
                     },
                 )
+                self._specify("task.cancelled", local.metadata, occurrence)
             raise
         except InvocationCancelled as exc:
             interruption = getattr(self._control(local), "interruption_reason", None)
@@ -2016,6 +2025,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("task.cancelled", local.metadata, occurrence)
             raise
         except _NativeMemoryRecoveryRequired:
             self._emit(
@@ -2041,6 +2051,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("task.faulted", local.metadata, occurrence, error=exc)
             if isinstance(exc, OwaError):
                 raise
             failure = WorkflowExecutionError(f"task {name} failed", details={"task": str(name)})
@@ -2068,6 +2079,7 @@ class WorkflowExecutor:
                 "status": "completed",
             },
         )
+        self._specify("task.completed", local.metadata, occurrence)
         if not state.transition_selected and not state.stop:
             self._apply_transition(definition.get("then"), state)
 
@@ -2132,6 +2144,11 @@ class WorkflowExecutor:
                             "attempt": attempt + 1,
                             "error": _error_details(exc),
                         },
+                    )
+                    self._specify(
+                        "task.retried",
+                        state.metadata,
+                        Occurrence(reference, state.execution_path, attempt + 1),
                     )
         assert last_error is not None
         raise last_error
@@ -2252,9 +2269,7 @@ class WorkflowExecutor:
                     ):
                         raise
                     error = _error_details(exc)
-                    catch_error = _catch_error_value(
-                        error, status_code=exc.status_code if isinstance(exc, OwaError) else 500
-                    )
+                    catch_error = _caught_error(exc)
                     as_name = catch.get("as", "error")
                     if isinstance(as_name, str):
                         state.variables[as_name] = catch_error
@@ -2340,6 +2355,11 @@ class WorkflowExecutor:
                                     "attempt": attempt + 1,
                                     "error": _error_details(exc),
                                 },
+                            )
+                            self._specify(
+                                "task.retried",
+                                state.metadata,
+                                Occurrence(failed_reference, state.execution_path, attempt + 1),
                             )
                             attempt += 1
                             continue
@@ -3871,6 +3891,15 @@ class WorkflowExecutor:
     async def _run_listen(
         self, definition: Any, state: ExecutionState, iterator: Any = None
     ) -> Any:
+        result = await self._correlate(definition, state, iterator)
+        self._specify("workflow.correlation-completed", state.metadata, self._listening(state))
+        return result
+
+    @staticmethod
+    def _listening(state: ExecutionState) -> Occurrence:
+        return Occurrence(path=state.execution_path)
+
+    async def _correlate(self, definition: Any, state: ExecutionState, iterator: Any) -> Any:
         if self.services is None or not hasattr(self.services, "event_bus"):
             raise WorkflowExecutionError("event service unavailable for listen task")
         if not isinstance(definition, Mapping):
@@ -3896,6 +3925,7 @@ class WorkflowExecutor:
         # Synchronous buses register before any waiting observation. Custom
         # process-local transports retain their public receive contract.
         pending = bus.receive(strategy)
+        self._specify("workflow.correlation-started", state.metadata, self._listening(state))
         await self._listener_waiting(state)
         envelope = await self._await_with_cancellation(pending, state)
         self._token(state).checkpoint()
@@ -3956,6 +3986,7 @@ class WorkflowExecutor:
         if registered is None or registered.status != "completed":
             raise _EffectRecoveryRequired("durable event registration evidence is missing")
         await self._notify_receipt(state, registration.receipt_identity, registered)
+        self._specify("workflow.correlation-started", state.metadata, self._listening(state))
         progress: EventProgress = bus.listener_state(registration)
         if self._listener_complete_without_events(strategy) and not progress.completed:
             progress = bus.complete_workflow_listener(
@@ -4198,6 +4229,28 @@ class WorkflowExecutor:
 
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         self.event_sink.emit(WorkflowEvent(event_type=event_type, **payload))
+
+    def _specify(
+        self,
+        kind: str,
+        metadata: Mapping[str, Any],
+        occurrence: Occurrence | None = None,
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        """Report the same change in the form of the specification, if that is selected."""
+
+        events = getattr(self.services, "specification_events", None)
+        handle = metadata.get("_invocation_handle")
+        if events is None or not isinstance(handle, ExecutionHandle):
+            return
+        events.report(
+            kind,
+            handle,
+            namespace=str(metadata["_workflow_source"]["document"]["namespace"]),
+            occurrence=occurrence,
+            error=None if error is None else _caught_error(error),
+        )
 
     def _control(self, state: ExecutionState) -> LifecycleControl | None:
         control = state.metadata.get("_lifecycle")
@@ -4580,6 +4633,12 @@ def _catch_error_value(
         value.setdefault("title", error.get("code", "workflow_execution_error"))
         value.setdefault("detail", error.get("message", "workflow execution failed"))
     return value
+
+
+def _caught_error(error: Exception) -> dict[str, Any]:
+    return _catch_error_value(
+        _error_details(error), status_code=error.status_code if isinstance(error, OwaError) else 500
+    )
 
 
 def _duration_seconds(value: Any) -> float | None:

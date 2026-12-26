@@ -23,13 +23,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   call then continues the run after a crash or restart and never repeats a call to the outside.
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
   The host receives the identity of each run and its children; the workflow fingerprint is the one that the Python engines give.
-  It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form.
+  It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form, and those of the specification.
   Runs, schedules and events can have an owner, so that events of one customer never reach the runs of another one.
   Storage files of earlier development versions are refused.
   A workflow with a `schedule` can be followed with such a file: `every`, `after`, `cron` and `on` start its runs.
   A stored run can start another workflow with `await: false`, which goes on as a run of its own.
   `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,
   and `protocolTools` the MCP, A2A and OpenAPI tools that the host configures.
+
+- The lifecycle events that Open Workflow 1.0.3 defines (`io.serverlessworkflow.…`), as a second form of
+  `/v1/events/lifecycle` and its stream with `form=specification`. They are off by default
+  (`observability.specification_events`), hold no outputs, and leave the common events as they are.
 
 ### Changed
 

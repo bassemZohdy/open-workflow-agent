@@ -1304,6 +1304,19 @@ Different from core:
 Python, also in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
 
+### In the form of the specification
+
+`options.onSpecificationEvent` receives the same changes as the events that Open Workflow 1.0.3 defines, such as
+`io.serverlessworkflow.task.completed.v1`. Without it nothing changes. The [API guide](api.md#lifecycle-events-of-the-specification)
+says what they hold and which ones never come. That is the same here, with two differences:
+
+- The events are not kept: the host gets each one once in a process. After a restart it can get one again, with the same ID.
+- `workflow.started`, `task.created` and `task.started` that are repeated also keep their time.
+
+32 [shared cases](../tests/fixtures/invocation-identity.json) compare the events, their order and their errors on Node, ADK
+and LangGraph Python, with local evidence. Seven of them wait, run out of time, retry or listen in ways that give different
+common events. S4-03 remains open.
+
 ## Stored runs
 
 By default a run exists only in memory. With `options.storage` it is kept in a file, and the same

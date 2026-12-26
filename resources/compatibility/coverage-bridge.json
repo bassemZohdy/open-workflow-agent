@@ -5,7 +5,7 @@
     "test_inventory": {
       "mapped_count": 214,
       "unmapped_count": 229,
-      "blocker": "214 rows, 186 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, approvals, lifecycle events in the specification's own form, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
+      "blocker": "214 rows, 186 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, approvals, runs that can be suspended, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
     },
     "schema_constraint_inventory": {
       "mapped_count": 741,

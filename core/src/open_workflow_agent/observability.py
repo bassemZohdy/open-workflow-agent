@@ -113,7 +113,7 @@ class CloudEvent:
     subject: str | None
     time: str
     datacontenttype: str
-    dataschema: str
+    dataschema: str | None
     data: dict[str, Any]
     traceparent: str | None = None
 
@@ -125,9 +125,10 @@ class CloudEvent:
             "type": self.type,
             "time": self.time,
             "datacontenttype": self.datacontenttype,
-            "dataschema": self.dataschema,
             "data": self.data,
         }
+        if self.dataschema is not None:
+            value["dataschema"] = self.dataschema
         if self.subject is not None:
             value["subject"] = self.subject
         if self.traceparent is not None:
@@ -188,18 +189,16 @@ class LifecycleSubscription:
         self._close_callback()
 
 
-class LifecycleCloudEventSink:
-    """Forward common events and retain a bounded CloudEvents snapshot."""
+class CloudEventLog:
+    """Retain a bounded CloudEvents snapshot and pass new events to subscribers."""
 
     def __init__(
         self,
-        downstream: EventSink,
         *,
         max_events: int = 1000,
         max_subscribers: int = 32,
         history: LifecycleHistory | None = None,
     ) -> None:
-        self.downstream = downstream
         self.max_events = max_events
         self.max_subscribers = max_subscribers
         self.events: list[CloudEvent] = []
@@ -208,22 +207,7 @@ class LifecycleCloudEventSink:
         self.history = history
         self._history_subscribers: set[int] = set()
 
-    def emit(self, event: WorkflowEvent) -> None:
-        if (
-            event.event_type == "SandboxExecutionFailed"
-            and isinstance(event.error, dict)
-            and event.error.get("code") == "invocation_cancelled"
-        ):
-            event = replace(
-                event,
-                event_type="SandboxExecutionCancelled",
-                status="cancelled",
-                reason="cancelled",
-            )
-        cloud_event = event.to_cloud_event()
-        if self.history is not None:
-            self.history.append(cloud_event)
-        self.downstream.emit(event)
+    def publish(self, cloud_event: CloudEvent) -> None:
         self.events.append(cloud_event)
         if len(self.events) > self.max_events:
             del self.events[: len(self.events) - self.max_events]
@@ -294,3 +278,36 @@ class LifecycleCloudEventSink:
             self._subscribers.pop(subscriber_id, None)
 
         return backlog, LifecycleSubscription(queue, close)
+
+
+class LifecycleCloudEventSink(CloudEventLog):
+    """Forward common events and retain a bounded CloudEvents snapshot."""
+
+    def __init__(
+        self,
+        downstream: EventSink,
+        *,
+        max_events: int = 1000,
+        max_subscribers: int = 32,
+        history: LifecycleHistory | None = None,
+    ) -> None:
+        super().__init__(max_events=max_events, max_subscribers=max_subscribers, history=history)
+        self.downstream = downstream
+
+    def emit(self, event: WorkflowEvent) -> None:
+        if (
+            event.event_type == "SandboxExecutionFailed"
+            and isinstance(event.error, dict)
+            and event.error.get("code") == "invocation_cancelled"
+        ):
+            event = replace(
+                event,
+                event_type="SandboxExecutionCancelled",
+                status="cancelled",
+                reason="cancelled",
+            )
+        cloud_event = event.to_cloud_event()
+        if self.history is not None:
+            self.history.append(cloud_event)
+        self.downstream.emit(event)
+        self.publish(cloud_event)

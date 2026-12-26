@@ -69,6 +69,7 @@ from .sandbox.job_dispatcher import SandboxJobDispatcher
 from .sandbox.jobs import SandboxJobStore
 from .scheduling import ScheduleClaim, ScheduleRecord, ScheduleStore
 from .security import BearerSecurityProfile, ProfileAuthentication, static_principal
+from .specification_events import SpecificationEvents
 from .storage import (
     StorageConnection,
     ensure_storage_namespace,
@@ -268,6 +269,11 @@ class RuntimeServices:
         self.lifecycle_events = LifecycleCloudEventSink(
             MetricsEventSink(self.events, self.metrics),
             history=self.lifecycle_history,
+        )
+        self.specification_events = (
+            SpecificationEvents(self.invocations)
+            if config.observability.specification_events
+            else None
         )
         from .native_stream_registry import NativeStreamRegistry
 

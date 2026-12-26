@@ -521,6 +521,16 @@ business audit or execution/recovery authority. Metrics remain process-local.
 The candidate and remaining qualification are recorded in
 [S4-05](s4-05-observability-acceptance.md#durable-diagnostic-history-candidate--2026-10-25).
 
+The lifecycle events that the specification defines are a second, optional form beside the common ones. See
+[the API](api.md#lifecycle-events-of-the-specification) for what they hold.
+
+```yaml
+observability:
+  specification_events: true
+```
+
+This adds the table `invocation_origins` to the common database. It has the namespace and the first start of each run.
+
 Optional common execution tracing is independent of history retention:
 
 ```yaml
