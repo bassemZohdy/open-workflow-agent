@@ -45,6 +45,8 @@ run when the host passes `options.model`. The agent can use only the tools in
 [emitted events](../../docs/s4-03-javascript-execution-acceptance.md#emitted-events).
 `wait` pauses within the running process; see
 [waiting](../../docs/s4-03-javascript-execution-acceptance.md#waiting).
+`listen` takes the events that the host gives to the store of the run; see
+[listening](../../docs/s4-03-javascript-execution-acceptance.md#listening).
 With `options.storage` a run is kept in a SQLite file, and the same call continues it after a crash or restart
 without repeating a call; see [stored runs](../../docs/s4-03-javascript-execution-acceptance.md#stored-runs).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.

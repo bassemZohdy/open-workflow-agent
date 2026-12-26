@@ -4,7 +4,10 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementSy
 
 import { BaseCheckpointSaver, copyCheckpoint } from "@langchain/langgraph";
 
-import type { Json } from "./expressions.js";
+import type { ListenerProgress } from "./event-listener.js";
+import { EventRejectedError, eventOf, type WorkflowEvent } from "./event-publication.js";
+import { ExpressionFailure, type Json, validateExpressionData } from "./expressions.js";
+import { canonicalJson, sortKeys } from "./json-text.js";
 
 type Tuple = NonNullable<Awaited<ReturnType<BaseCheckpointSaver["getTuple"]>>>;
 type Config = Tuple["config"];
@@ -12,8 +15,15 @@ type Row = Record<string, SQLOutputValue>;
 
 /** `PRAGMA application_id` of these files ("OWAJ"), and the version of what is in them. */
 const APPLICATION = 0x4f57414a;
-const VERSION = 1;
+const VERSION = 2;
 const MAX_RUN_NAME_BYTES = 256;
+/** Core's default limits for the events it keeps, and how many a listener reads at once. */
+const MAX_EVENTS = 10_000;
+const MAX_EVENTS_BYTES = 67_108_864;
+const EVENT_BATCH = 128;
+const DEFAULT_EVENT_SOURCE = "urn:open-workflow-agent:api";
+/** Core accepts this event only from its approval service, which this package does not have. */
+const APPROVAL_DECISION = "io.openworkflow.agent.approval.decided";
 
 /**
  * Why a stored run did not start or did not end. `in_use`: another process has the file, or the run is
@@ -44,6 +54,8 @@ const SCHEMA = `
   CREATE TABLE records (run TEXT, place TEXT, kind TEXT, workflow TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (run, place, kind)) STRICT, WITHOUT ROWID;
   CREATE TABLE checkpoints (thread TEXT, ns TEXT, id TEXT NOT NULL, parent TEXT, checkpoint TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (thread, ns)) STRICT;
   CREATE TABLE writes (thread TEXT, ns TEXT, checkpoint TEXT, task TEXT, idx INTEGER, path TEXT NOT NULL, channel TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (thread, ns, checkpoint, task, idx)) STRICT;
+  CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, id TEXT NOT NULL, event TEXT NOT NULL, bytes INTEGER NOT NULL, received INTEGER NOT NULL, UNIQUE (source, id)) STRICT;
+  CREATE TABLE listeners (run TEXT, place TEXT, cursor INTEGER NOT NULL, PRIMARY KEY (run, place)) STRICT, WITHOUT ROWID;
   PRAGMA application_id = ${APPLICATION};
   PRAGMA user_version = ${VERSION};
 `;
@@ -190,20 +202,91 @@ export class Checkpoints extends BaseCheckpointSaver {
   }
 }
 
+/** The events that were received, in the order of their arrival, for all runs of the file. */
+class Inbox {
+  private readonly waiting = new Set<() => void>();
+  private newest: number;
+
+  constructor(private readonly db: Database) {
+    this.newest = (db.all("SELECT max(sequence) AS newest FROM events")[0].newest ?? 0) as number;
+  }
+
+  receive(properties: Json): WorkflowEvent {
+    if (typeof properties !== "object" || properties === null || Array.isArray(properties)) throw new EventRejectedError("event envelope is invalid or exceeds configured bounds");
+    try {
+      // A record adds one level to the event.
+      validateExpressionData(properties, 1);
+    } catch (error) {
+      if (!(error instanceof ExpressionFailure)) throw error;
+      throw new EventRejectedError("event envelope is invalid or exceeds configured bounds");
+    }
+    const event = sortKeys(eventOf(properties, DEFAULT_EVENT_SOURCE) as Json) as WorkflowEvent;
+    if (event.type === APPROVAL_DECISION) throw new EventRejectedError("approval decisions must be submitted through the approval API");
+    const [known] = this.db.all("SELECT event FROM events WHERE source = ? AND id = ?", event.source, event.id);
+    if (known !== undefined) {
+      const saved = this.db.use(() => decode(known.event)) as WorkflowEvent;
+      // A generated time does not make it another event.
+      const same = (properties as Record<string, Json>).time === undefined ? { ...event, time: saved.time } : event;
+      if (canonicalJson(same as Json) !== canonicalJson(saved as Json)) throw new EventRejectedError("event identity is already bound to different content");
+      return saved;
+    }
+    const text = encode(event);
+    const bytes = Buffer.byteLength(text, "utf8");
+    const [kept] = this.db.all("SELECT count(*) AS events, coalesce(sum(bytes), 0) AS bytes FROM events");
+    if (kept.events as number >= MAX_EVENTS || kept.bytes as number + bytes > MAX_EVENTS_BYTES) throw new EventRejectedError("durable event storage capacity is exhausted");
+    this.newest = this.db.all("INSERT INTO events (source, id, event, bytes, received) VALUES (?, ?, ?, ?, ?) RETURNING sequence", event.source, event.id, text, bytes, Date.now())[0].sequence as number;
+    for (const wake of this.waiting) wake();
+    return event;
+  }
+
+  after(cursor: number): { sequence: number; event: WorkflowEvent }[] {
+    return this.db.all("SELECT sequence, event FROM events WHERE sequence > ? ORDER BY sequence LIMIT ?", cursor, EVENT_BATCH)
+      .map(({ sequence, event }) => ({ sequence: sequence as number, event: this.db.use(() => decode(event)) as WorkflowEvent }));
+  }
+
+  /** Waits for an event after `cursor`, or until one of the signals stops this. */
+  async arrival(cursor: number, signals: readonly AbortSignal[]): Promise<void> {
+    const stop = AbortSignal.any([...signals]);
+    if (stop.aborted || this.newest > cursor) return;
+    await new Promise<void>((wake) => {
+      const done = () => {
+        this.waiting.delete(done);
+        stop.removeEventListener("abort", done);
+        wake();
+      };
+      this.waiting.add(done);
+      stop.addEventListener("abort", done);
+    });
+  }
+
+  /** An event that a listener has not looked at yet stays. */
+  forget(before: number): void {
+    this.db.run("DELETE FROM events WHERE received < ? AND NOT EXISTS (SELECT 1 FROM listeners WHERE cursor < events.sequence)", before);
+  }
+}
+
+/** Whether two places are in different branches of the same fork. */
+function apart(left: string, right: string): boolean {
+  const other = right.split("\n");
+  const parts = left.split("\n");
+  const index = parts.findIndex((part, index) => part !== other[index]);
+  return index >= 0 && parts[index].startsWith("branch ") && (other[index] ?? "").startsWith("branch ");
+}
+
 /**
  * What one run has to remember besides LangGraph's checkpoints. Every record belongs to a place, such
  * as the second visit of a task in the third item of a loop, and is never changed.
  */
 export class Journal {
   constructor(
-    private readonly db: Database, readonly checkpoints: Checkpoints, private readonly run: string, private readonly workflow: string,
+    private readonly db: Database, readonly checkpoints: Checkpoints, private readonly inbox: Inbox, private readonly run: string, private readonly workflow: string,
     /** Aborts when the store closes: running calls end normally, but nothing new starts. */
     readonly closing: AbortSignal,
   ) {}
 
   /** The records of a workflow that this run started. */
   of(workflow: string): Journal {
-    return new Journal(this.db, this.checkpoints, this.run, workflow, this.closing);
+    return new Journal(this.db, this.checkpoints, this.inbox, this.run, workflow, this.closing);
   }
 
   thread(place: string): string {
@@ -251,8 +334,56 @@ export class Journal {
       this.add(place, "fork", decision);
       for (const branch of dropped) {
         this.db.run(`INSERT OR IGNORE INTO records SELECT run, place, 'answer', workflow, '{"dropped":true}' FROM records WHERE run = ? AND kind = 'sent' AND ${BELOW}`, this.run, branch, branch);
+        this.stopListening(branch);
       }
     });
+  }
+
+  /** How an attempt failed. Nothing goes on listening in it. */
+  fail(place: string, failure: Json): void {
+    this.db.together(() => {
+      this.add(place, "failure", failure);
+      this.stopListening(place);
+    });
+  }
+
+  private stopListening(place: string): void {
+    this.db.run(`DELETE FROM listeners WHERE run = ? AND ${BELOW}`, this.run, place, place);
+  }
+
+  /**
+   * How far the listener at `place` has read. A new one begins after the last event that this workflow has
+   * taken, so no event is taken twice in a row. The branches of a fork do not take events from each other.
+   */
+  listen(place: string): number {
+    const [known] = this.db.all("SELECT cursor FROM listeners WHERE run = ? AND place = ?", this.run, place);
+    if (known !== undefined) return known.cursor as number;
+    const taken = this.db.all("SELECT place, value ->> 'sequence' AS sequence FROM records WHERE run = ? AND kind = 'event' AND workflow = ?", this.run, this.workflow);
+    const cursor = Math.max(0, ...taken.filter((event) => !apart(place, event.place as string)).map(({ sequence }) => sequence as number));
+    this.db.run("INSERT INTO listeners VALUES (?, ?, ?)", this.run, place, cursor);
+    return cursor;
+  }
+
+  events(cursor: number): { sequence: number; event: WorkflowEvent }[] {
+    return this.inbox.after(cursor);
+  }
+
+  /** The listener at `place` needs none of the events up to `cursor`. */
+  skip(place: string, cursor: number): void {
+    this.db.run("UPDATE listeners SET cursor = ? WHERE run = ? AND place = ?", cursor, this.run, place);
+  }
+
+  /** What the listener at `place` made of the event `progress.sequence`, as its record number `ordinal`. */
+  take(place: string, ordinal: number, progress: ListenerProgress): void {
+    this.db.together(() => {
+      this.add(`${place}\nevent ${ordinal}`, "event", progress as Json);
+      if (progress.done) this.db.run("DELETE FROM listeners WHERE run = ? AND place = ?", this.run, place);
+      else this.skip(place, progress.sequence);
+    });
+  }
+
+  arrival(cursor: number, signal: AbortSignal | undefined): Promise<void> {
+    return this.inbox.arrival(cursor, signal === undefined ? [this.closing] : [signal, this.closing]);
   }
 
   /** Whether the scope at `place` has a checkpoint. Its tasks cannot have records without one. */
@@ -274,6 +405,7 @@ export class WorkflowStore {
   private readonly db: Database;
   /** @internal */
   readonly checkpoints: Checkpoints;
+  private readonly inbox: Inbox;
   private readonly active = new Set<string>();
   private readonly closing = new AbortController();
   private idle?: () => void;
@@ -282,6 +414,27 @@ export class WorkflowStore {
     if (typeof path !== "string" || path === "" || path.includes("\0")) throw new TypeError("a workflow store needs the path of a file");
     this.db = new Database(resolve(path));
     this.checkpoints = new Checkpoints(this.db);
+    this.inbox = new Inbox(this.db);
+  }
+
+  /**
+   * Keeps an event for the `listen` tasks of all runs in this file, also those that start later. It is stored
+   * when this returns. An event with a known `source` and `id` is the same one: it is not kept again, and
+   * refused with an `EventRejectedError` if its content differs. A missing `id`, `source` or `time` is filled in.
+   */
+  receive(event: Readonly<Partial<WorkflowEvent> & { type: string }>): WorkflowEvent {
+    this.assertOpen();
+    return this.inbox.receive(event as Json);
+  }
+
+  /** Removes the events that were received before a time, except those that a listener still has to read. */
+  forgetEvents(before: Date): void {
+    this.assertOpen();
+    this.inbox.forget(before.getTime());
+  }
+
+  private assertOpen(): void {
+    if (this.closing.signal.aborted) throw new RunStoreError("stopped", "workflow storage is closed");
   }
 
   /** The runs that have not ended, in the order of their names, with what a call needs to continue them. */
@@ -308,7 +461,7 @@ export class WorkflowStore {
     if (typeof run !== "string" || run === "" || Buffer.byteLength(run, "utf8") > MAX_RUN_NAME_BYTES || /[\p{Cc}\p{Cs}]/u.test(run)) {
       throw new TypeError(`the name of a run needs 1 to ${MAX_RUN_NAME_BYTES} bytes and no control characters`);
     }
-    if (this.closing.signal.aborted) throw new RunStoreError("stopped", "workflow storage is closed");
+    this.assertOpen();
     if (this.active.has(run)) throw new RunStoreError("in_use", "the run is already active");
     const text = encode(input);
     let [row] = this.db.all("SELECT * FROM runs WHERE run = ?", run);
@@ -326,11 +479,11 @@ export class WorkflowStore {
     };
     this.active.add(run);
     return {
-      identity, release, journal: new Journal(this.db, this.checkpoints, run, identity.id, this.closing.signal),
+      identity, release, journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, this.closing.signal),
       // The outcome replaces everything that only continuing needed.
       end: (outcome) => this.db.together(() => {
         this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
-        this.db.run("DELETE FROM records WHERE run = ?", run);
+        for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run = ?`, run);
         for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
       }),
     };

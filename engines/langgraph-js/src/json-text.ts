@@ -1,4 +1,19 @@
+import { byCodePoint } from "./data-schema.js";
 import type { Json } from "./expressions.js";
+
+/** Core sorts the keys of what it stores, which expressions such as `to_entries` show. */
+export function sortKeys(value: Json): Json {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort(byCodePoint).map((key) => [key, sortKeys(value[key])]));
+}
+
+/** Compact JSON with sorted keys. Equal values have the same text; objects alone cannot keep the order of keys such as "10". */
+export function canonicalJson(value: Json): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  return `{${Object.keys(value).sort(byCodePoint).map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+}
 
 /** `JSON.parse` keeps the last of two equal keys without a word. Here they are an error. */
 export function parseJson(text: string): Json {

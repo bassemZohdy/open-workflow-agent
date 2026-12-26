@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { setImmediate } from "node:timers/promises";
 
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { Annotation, END, getConfig, START, StateGraph } from "@langchain/langgraph";
@@ -14,6 +15,8 @@ import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type Ht
 import { callOpenApi } from "./openapi-call.js";
 import { callMcp, MCP_VERSION } from "./mcp-call.js";
 import { callA2a } from "./a2a-call.js";
+import { sortKeys } from "./json-text.js";
+import { considerEvent, eventStrategy, type ListenerProgress, needsNoEvent, NOTHING_FOUND, readEvent, type ReadMode } from "./event-listener.js";
 import { admitEvents, type EventHost, type EventOptions, EventRejectedError, publishEvent } from "./event-publication.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
@@ -69,6 +72,8 @@ type Task = Readonly<{
   event?: Json;
   /** The duration of a `wait` task. */
   wait?: Json;
+  /** Which events a `listen` task takes, and what it does with each one. */
+  listener?: Readonly<{ to: Json; read: ReadMode; item: string; at: string; children: readonly Task[]; flow: DataFlow }>;
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -213,13 +218,6 @@ function bounded(value: unknown, reference: string, literal = false): Json {
   jsonValue(value, reference, 0, literal);
   if (Buffer.byteLength(JSON.stringify(value), "utf8") > MAX_VALUE_BYTES) reject(reference);
   return structuredClone(value);
-}
-
-/** Core sorts the keys of a workflow, its input and model results, which expressions such as `to_entries` show. */
-function sortKeys(value: Json): Json {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.keys(value).sort(byCodePoint).map((key) => [key, sortKeys(value[key])]));
 }
 
 function freeze<T>(value: T): T {
@@ -674,7 +672,7 @@ const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls. */
-type Admission = { tasks: number; readonly events: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string>; readonly schemas: SchemaDocuments };
+type Admission = { tasks: number; readonly namesEvent: boolean; readonly events: boolean; readonly listens: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string>; readonly schemas: SchemaDocuments };
 /** Where events place a scope: inside a function, below its call, as in core. */
 function observedScope(reference: string, { call, body }: Scope): string {
   return call === undefined || body === undefined ? reference : `${call}/${body.slice(body.lastIndexOf("/") + 1)}${reference.slice(body.length)}`;
@@ -703,9 +701,9 @@ function compileScope(
   }
   return freeze(entries.map((entry, index): Task => {
     const { name, body, reference: taskReference, key } = entry;
-    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "emit", "wait", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
+    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "emit", "listen", "foreach", "wait", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
     const isLoop = Object.hasOwn(body, "for");
-    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run", "emit", "wait"].filter((kind) => Object.hasOwn(body, kind));
+    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run", "emit", "listen", "wait"].filter((kind) => Object.hasOwn(body, kind));
     // A loop is `for` with its `do` body; `while` is only meaningful on a loop.
     if (isLoop ? kinds.length !== 1 || kinds[0] !== "do" : kinds.length !== 1) reject(taskReference);
     if (Object.hasOwn(body, "while") && !isLoop) reject(taskReference);
@@ -729,7 +727,7 @@ function compileScope(
     const flow = compileDataFlow(budget, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event" | "wait">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event" | "listener" | "wait">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -794,6 +792,27 @@ function compileScope(
       const declared = bounded(event, at) as Record<string, Json>;
       admitSlotExpressions(budget.jq, declared, at, visible);
       operation = { event: declared.with };
+    }
+    else if (Object.hasOwn(body, "listen")) {
+      // Core sets `$event` when it takes an event. Loose mode would keep the name as text here.
+      if (!budget.listens || (budget.jq.loose && budget.namesEvent)) reject(taskReference);
+      const at = `${taskReference}/listen`;
+      const { to, read = "data" } = body.listen as { to: unknown; read?: ReadMode };
+      const each = `${taskReference}/foreach`;
+      const iterator = (body.foreach ?? {}) as Record<string, unknown>;
+      const item = admitBinding((iterator.item ?? "item") as string, `${each}/item`);
+      const position = admitBinding((iterator.at ?? "index") as string, `${each}/at`);
+      if (item === position) throw new WorkflowExecutionError("workflow_semantic_error", "subscription item and index bindings must differ", taskReference);
+      const strategy = bounded(to, `${at}/to`);
+      admitSlotExpressions(budget.jq, strategy, `${at}/to`, visible);
+      const inner = [...scope.bindings, item, position];
+      const { do: steps } = iterator;
+      operation = {
+        listener: {
+          to: strategy, read, item, at: position, flow: compileDataFlow(budget, { output: iterator.output, export: iterator.export }, each, [...inner, "context", "task"]),
+          children: Array.isArray(steps) && steps.length > 0 ? compileScope(steps, `${each}/do`, budget, depth + 1, undefined, { ...scope, bindings: inner }) : [],
+        },
+      };
     }
     else if (Object.hasOwn(body, "wait")) {
       const wait = bounded(body.wait, `${taskReference}/wait`);
@@ -886,16 +905,24 @@ function compileFunction(name: string, call: string, budget: Admission, depth: n
 
 type Outcome = { data: Json; context: Json; ended: boolean };
 
+function checkTime({ deadlines }: Run): void {
+  for (const deadline of deadlines ?? []) deadline.check();
+}
+
+/** Fails if this part of the run was stopped, or if its store closes. */
+function assertActive(run: Run): void {
+  checkTime(run);
+  assertRunning(run.signal);
+  assertRunning(run.journal?.closing);
+}
+
 /** A task in a stopped part of the run has no outcome, however it ended. */
 async function unlessStopped<T>(task: Task, run: Run, step: () => Promise<T>): Promise<T> {
-  const checkTime = () => { for (const deadline of run.deadlines ?? []) deadline.check(); };
   try {
-    checkTime();
-    assertRunning(run.signal);
-    assertRunning(run.journal?.closing);
+    assertActive(run);
     return await step();
   } finally {
-    checkTime();
+    checkTime(run);
     if (run.signal?.aborted) run.observation?.stopped(task.key);
     assertRunning(run.signal);
   }
@@ -1025,7 +1052,7 @@ async function perform(
           && (rule.exceptWhen === undefined || !holds(budget.jq, task, reached.data, rule.exceptWhen, seen));
         if (Object.entries(handler.filter).some(([key, expected]) => caught[key] !== expected) || !allowed(handler)) throw error;
         const failedAt = known?.at ?? Date.now();
-        if (known === undefined) journal?.add(run.place, "failure", { at: failedAt, error: storedError(error), data: reached.data, context: reached.context, ended: budget.count.ended });
+        if (known === undefined) journal?.fail(run.place, { at: failedAt, error: storedError(error), data: reached.data, context: reached.context, ended: budget.count.ended });
         // As in core, a retry also sees the error under the handler's name if an outer scope defines that name.
         visible = { ...bindings, [handler.as]: caught };
         if (retry !== undefined && retries < (retry.count ?? Infinity) && allowed(retry)) {
@@ -1089,6 +1116,8 @@ async function perform(
       return null;
     });
     result = { data, context: state.context, ended: false };
+  } else if (task.listener !== undefined) {
+    result = await listen(task, task.listener, data, state.context, vars, budget, bindings);
   } else if (task.wait !== undefined) {
     await pause(task, data, vars, budget);
     result = { data, context: state.context, ended: false };
@@ -1098,6 +1127,68 @@ async function perform(
     result = { data: task.dynamic ? evaluateSlot(budget.jq, task, data, task.value!, vars) : structuredClone(task.value!), context: state.context, ended: false };
   }
   return { result, vars, next, endsWorkflow };
+}
+
+/** `output.as` and `export` of a task or of an event, with their schemas. `vars` holds everything but the results. */
+function project({ as, outputSchema, exported, exportSchema }: DataFlow, jq: Jq, task: Task, result: Pick<Outcome, "data" | "context">, vars: Variables): { data: Json; context: Json } {
+  const after: Variables = { ...vars, context: result.context, task: { ...vars.task as object, output: result.data } };
+  const data = as === undefined ? result.data : evaluateSlot(jq, task, result.data, as, after);
+  enforceSchema(outputSchema, data, "task output", task.reference);
+  const context = exported === undefined ? result.context : evaluateSlot(jq, task, data, exported, { ...after, output: data });
+  enforceSchema(exportSchema, context, "task export", task.reference);
+  return { data, context };
+}
+
+/**
+ * Takes events from the inbox of the store until the strategy has enough, and does the tasks of `foreach` for
+ * each one before it looks for the next. After a restart the events that were taken come from the records.
+ */
+async function listen(
+  task: Task, { to, read, item, at, children, flow }: NonNullable<Task["listener"]>, data: Json, context: Json, vars: Variables, run: Run, bindings: Variables,
+): Promise<Outcome> {
+  const { jq, place } = run;
+  // A workflow that listens is only admitted with a store.
+  const journal = run.journal!;
+  const strategy = eventStrategy(to, (value) => evaluateSlot(jq, task, data, value, vars));
+  const expressions = {
+    matches: (text: string, eventPattern: string) => holds(jq, task, text, "${ test($eventPattern) }", { ...vars, eventPattern }),
+    holds: (condition: string, value: Json) => holds(jq, task, value, condition, vars),
+    evaluate: (expression: string, event: Json) => evaluateSlot(jq, task, event, expression, vars),
+  };
+  const next = async (ordinal: number, found: typeof NOTHING_FOUND): Promise<ListenerProgress> => {
+    for (let cursor = journal.listen(place); ; await journal.arrival(cursor, run.signal)) {
+      const events = journal.events(cursor);
+      for (const { sequence, event } of events) {
+        // With many events to read, everything else in this process still gets its turn.
+        await setImmediate();
+        assertActive(run);
+        const { taken, ...state } = considerEvent(strategy, event, found, read, expressions) ?? {};
+        cursor = sequence;
+        if (taken === undefined) continue;
+        const progress = { ...state, sequence, ...(taken ? { event } : {}) } as ListenerProgress;
+        journal.take(place, ordinal, progress);
+        return progress;
+      }
+      assertActive(run);
+      if (events.length > 0) journal.skip(place, cursor);
+    }
+  };
+  const results: Json[] = [];
+  let progress: ListenerProgress = { ...NOTHING_FOUND, sequence: 0, done: needsNoEvent(strategy) };
+  for (let ordinal = 1; !progress.done; ordinal++) {
+    const own = `${place}\nevent ${ordinal}`;
+    progress = journal.find<ListenerProgress & Json>(own, "event") ?? await next(ordinal, progress);
+    if (progress.event === undefined) continue;
+    const value = readEvent(progress.event, read);
+    const current: Variables = { [item]: value, [at]: results.length };
+    const reached = children.length === 0 ? { data: value, context, ended: false }
+      : await runScope(children, value, context, { ...run, path: `${run.path}\n${results.length}`, place: `${own}\ndo` }, { ...bindings, ...current });
+    const projected = project(flow, jq, task, reached, { ...vars, ...current, input: value });
+    results.push(projected.data);
+    context = projected.context;
+    if (reached.ended) return { data: results, context, ended: true };
+  }
+  return { data: results, context, ended: false };
 }
 
 /**
@@ -1203,12 +1294,7 @@ async function runScope(
       // A skipped task keeps its data and context but still follows its own transition.
       if (done === undefined) return settle({ data: state.data, context: state.context, ended: false }, task.next, task.endsWorkflow);
       const { result, vars, next, endsWorkflow } = done;
-      const after: Variables = { ...vars, context: result.context, task: { ...own, output: result.data } };
-      const output = task.flow.as === undefined ? result.data : evaluateSlot(budget.jq, task, result.data, task.flow.as, after);
-      enforceSchema(task.flow.outputSchema, output, "task output", task.reference);
-      const context = task.flow.exported === undefined ? result.context : evaluateSlot(budget.jq, task, output, task.flow.exported, { ...after, output });
-      enforceSchema(task.flow.exportSchema, context, "task export", task.reference);
-      return settle({ data: output, context, ended: result.ended }, next, endsWorkflow);
+      return settle({ ...project(task.flow, budget.jq, task, result, vars), ended: result.ended }, next, endsWorkflow);
     };
     builder.addNode(task.key, async (state) => {
       if (progress !== undefined) {
@@ -1245,12 +1331,12 @@ type AdmittedWorkflow = Readonly<{
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
-type HostFunctions = Pick<Admission, "calls" | "events"> & Readonly<{ documents: ReadonlyMap<string, Json>; documentsDigest: string }>;
+type HostFunctions = Pick<Admission, "calls" | "events" | "listens"> & Readonly<{ documents: ReadonlyMap<string, Json>; documentsDigest: string }>;
 const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, documents, documentsDigest }: HostFunctions, observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, listens, documents, documentsDigest }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate"].includes(field))) reject("/");
   const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
@@ -1265,7 +1351,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, do
   const schemas = new SchemaDocuments(documents);
   const inputSchema = compileDataSchema(definition, "input", "", schemas);
   const outputSchema = compileDataSchema(definition, "output", "", schemas);
-  const admission: Admission = { tasks: 0, calls, events, jq, reusable, used: new Set(), schemas };
+  const admission: Admission = { tasks: 0, namesEvent: JSON.stringify(definition).includes("$event"), calls, events, listens, jq, reusable, used: new Set(), schemas };
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
@@ -1412,10 +1498,10 @@ const DEFAULT_WORKFLOW = {
 export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
-    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit", "wait"], waits: "in_process", runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "with", "wait", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
+    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit", "listen", "wait"], waits: "in_process", runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
+    expressions: true, expressionScope: ["set", "with", "wait", "emit.event", "listen.to", "foreach.output.as", "foreach.export.as", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: false,
-    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
+    timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", listenRequires: "host_store", eventReadModes: ["data", "envelope", "raw"], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: "host_store", recovery: "same_call", publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN, maxSchemas: MAX_SCHEMAS,
   } as const;
@@ -1443,7 +1529,8 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
   onObservation?: Observer;
   /**
    * Keeps the run in a file. The same call, with the same name in `run`, then continues the run after a
-   * restart, or gives the result of a run that has ended. Such a run cannot require native events.
+   * restart, or gives the result of a run that has ended. Such a run cannot require native events. Only a
+   * stored run can `listen`: it takes the events that the host gives to `store.receive`.
    */
   storage?: Readonly<{ store: WorkflowStore; run: string }>;
 }>;
@@ -1488,7 +1575,7 @@ export async function executeLiteralWorkflow(
   ]);
   const documents = admitSchemas(options.schemas ?? {});
   const documentsDigest = digest([...documents].sort(([left], [right]) => byCodePoint(left, right)));
-  const functions: HostFunctions = { calls, events: events !== undefined, documents, documentsDigest };
+  const functions: HostFunctions = { calls, events: events !== undefined, listens: options.storage !== undefined, documents, documentsDigest };
   const text = source ?? JSON.stringify(DEFAULT_WORKFLOW);
   const workflow = admitWorkflow(jq, await loadWorkflowDefinition(text) as Record<string, Json>, functions, report !== undefined);
   const catalog = await admitCatalog(jq, workflows, functions);

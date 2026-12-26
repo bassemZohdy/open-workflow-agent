@@ -107,7 +107,7 @@ test("a run that has ended gives its result again, and nothing else is kept", as
     assert.deepEqual((await execute(store, source, { model }, { q: 2 })).output, { said: { ask: 2 } });
   });
   const db = new DatabaseSync(file);
-  for (const table of ["records", "checkpoints", "writes"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, 0, table);
+  for (const table of ["records", "listeners", "checkpoints", "writes"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, 0, table);
   db.close();
   assert.equal((await stat(file)).mode & 0o777, 0o600);
 });

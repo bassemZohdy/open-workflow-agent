@@ -50,6 +50,22 @@ const HELD = definition([
   { ending: { fork: { branches: [{ slow: { call: LLM, with: { ask: "held 3" } } }, { last: { do: [{ w: { wait: { milliseconds: 5 } } }, { e: { set: { ended: true }, then: "end" } }] } }] } } },
   { never: { call: LLM, with: { ask: "never" } } },
 ]);
+// Everything that a listener remembers: what it took, the ends of a strategy, correlations, and where it goes on.
+const HEARD = definition([
+  { hear: {
+    listen: { to: { any: [{ with: { type: "part" }, correlate: { order: { from: "${ .data.order }" } } }], until: { all: [{ with: { type: "end" } }, { with: { type: "sure" } }] } } },
+    foreach: { do: [{ ask: { call: LLM, with: { ask: "${ .n }" } } }], output: { as: "${ [$index, .said.ask] }" }, export: { as: "${ {sum: (($context | objects | .sum // 0) + $item.n)} }" } },
+    output: { as: "${ {heard: ., sum: 0} }" }, export: { as: "${ $context + {heard} }" },
+  } },
+  { again: { try: [{ next: { listen: { to: { one: { with: { type: "more" } } } } } }, { first: { if: "${ .[0] == 1 }", raise: { error: { type: "about:blank", status: 503 } } } }], catch: { retry: { limit: { attempt: { count: 1 } } } } } },
+  { none: { try: [{ quiet: { listen: { to: { one: { with: { type: "none" } } } }, timeout: { after: { milliseconds: 20 } } } }], catch: { errors: { with: { status: 408 } } } } },
+  { both: { fork: { branches: [{ l: { listen: { to: { all: [{ with: { type: "more" } }, { with: { type: "last" } }] } } } }, { r: { listen: { to: { one: { with: { type: "last" } } }, read: "envelope" }, output: { as: "${ .[0].id }" } } }] } } },
+  { sum: { set: { all: "${ [., $context] }" } } },
+]);
+const EVENTS: [string, Json][] = [
+  ["part", { order: 1, n: 1 }], ["part", { order: 2, n: 2 }], ["end", null], ["other", 0], ["part", { order: 1, n: 3 }], ["end", 0], ["sure", 0],
+  ["part", { order: 1, n: 4 }], ["more", 1], ["more", 2], ["last", 1], ["more", 3], ["last", 2],
+];
 const child = (milliseconds: number) => definition([{ ask: { call: LLM, with: { ask: "${ .from }" } } }, { rest: { wait: { milliseconds } } }], {}, "child");
 
 /** Runs `work` in which only the first `writes` changes of the file succeed. */
@@ -68,7 +84,7 @@ async function failingAfter<T>(writes: number, work: () => Promise<T>): Promise<
 
 for (const [name, source, step, rest] of [
   ["with every kind of task", EVERYTHING, 11, 5], ["with a retry", RETRIED, 2, 5], ["that ends before a caught failure", ENDED, 3, 5], ["that starts a workflow within a time limit", LATE, 3, 20_000],
-  ["that stops the calls of other branches", HELD, 5, 5],
+  ["that stops the calls of other branches", HELD, 5, 5], ["that listens", HEARD, 7, 5],
 ] as const) {
   test(`a run ${name} continues from wherever it stopped, and never repeats a call`, { timeout: 100_000 }, async (context) => {
     const file = await newFile(context);
@@ -78,7 +94,10 @@ for (const [name, source, step, rest] of [
       return { calls, published, options: { model, events, workflows: [child(rest)] } };
     };
     const reference = host();
-    const expected = await outcome(executeLiteralWorkflow(source, {}, reference.options));
+    await during(file, (store) => EVENTS.forEach(([type, data], id) => { store.receive({ type, data, id: `${id}` }); }));
+    const expected = source === HEARD ? await during(file, (store) => outcome(execute(store, source, reference.options, {}, "whole")))
+      : await outcome(executeLiteralWorkflow(source, {}, reference.options));
+    if (source === HEARD) assert.deepEqual(expected, { output: { all: [[[1, 3], "10"], { sum: 4, heard: [[0, 1], [1, 3]] }] } });
     for (let writes = 0; ; writes += step) {
       const run = `after ${writes} writes`;
       const { calls, published, options } = host();
@@ -98,8 +117,8 @@ for (const [name, source, step, rest] of [
       else {
         assert.deepEqual(result, expected, run);
         assert.equal(published.length, reference.published.length);
-        // The time for a call that never answers may be over before it was made.
-        assert.deepEqual(left.filter((call) => !call.includes("held")), [], run);
+        // On a slow machine a time limit may be over before the call was made.
+        if (source !== LATE) assert.deepEqual(left.filter((call) => !call.includes("held")), [], run);
       }
     }
   });

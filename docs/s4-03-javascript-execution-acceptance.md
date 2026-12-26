@@ -1069,7 +1069,7 @@ Different from core:
 Python, and one more compares the native events with LangGraph Python. They also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`;
 S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
-need tests on `listen` and on differences in the schema.
+need tests on differences in the schema.
 
 ## Waiting
 
@@ -1094,6 +1094,50 @@ Different from core:
 91 shared cases compare the result, and for 13 of them also the least time, on Node, ADK and LangGraph Python.
 S4-03 remains open.
 
+## Listening
+
+`listen` waits for events and passes on what it took. Only a [stored run](#stored-runs) can listen;
+without `options.storage` such a workflow is rejected before the run. The host gives the events to the store:
+
+```ts
+store.receive({ type: "order.paid", source: "urn:shop", id: "17", data: { total: 5 } });
+```
+
+An event is stored when `receive` returns, and every run of the file can take it, also one that starts
+later. This package has no connection to an event broker. An event that a workflow emits reaches
+listeners only if the host's `publish` function passes it to `store.receive`.
+
+As in core:
+
+- `to` can be `one`, `all` or `any` filter, and `any` can have an `until`: a condition, or events that end
+  it. The event that ends it is not part of the output.
+- In `with`, text is a regular expression for the attribute, `${ }` is a condition on it, and any other
+  value must be equal. `correlate` compares values from the event with each other or with `expect`.
+- `read` gives the `data`, the `envelope` or `raw` text. `foreach` runs its tasks for each event before the
+  next one is looked at, with `item` and `at`, and its `output` and `export` apply to each event.
+- A listener starts after the last event that its workflow has taken, so a retry or a second `listen` does
+  not take the same event again. An event that no listener took can still be taken by a later one.
+- An event with a known `source` and `id` is the same event. With other content it is refused with an
+  `EventRejectedError`, and so is an invalid event. A missing `id`, `source` or `time` is filled in.
+- The file keeps up to 10,000 events with 64 MiB together. When it is full, `receive` refuses new ones.
+
+After a restart, events that were taken stay taken, `foreach` continues where it was, and a time limit has
+gone on. `store.forgetEvents(before)` removes the events received before a time, except those that a
+listener of an unfinished run has not read. Nothing is removed by itself.
+
+Different from core:
+
+- `$event` is rejected. In core it also stays visible in later tasks.
+- Two listeners in branches of the same `fork` both get an event that fits both. In core
+  that depends on the engine.
+- All runs of a file see all its events. Core separates them by trust scope.
+- Decisions on approvals are refused, because there is no approval service here.
+- Numbers in `raw` text look as in JavaScript, such as `1` for `1.0`.
+- A listening run stays in memory, like one that [waits](#waiting).
+
+185 shared cases compare the result, and which events are refused, on Node, ADK and LangGraph Python; 35 of
+them were generated at random. S4-03 remains open.
+
 ## Stored runs
 
 By default a run exists only in memory. With `options.storage` it is kept in a file, and the same
@@ -1107,7 +1151,8 @@ await executeLiteralWorkflow(source, input, { model, storage: { store, run: "ord
 The file is a SQLite database that Node itself reads and writes (`node:sqlite`), so there is no new
 dependency. LangGraph's own checkpoints hold the position and data of every scope. A second table holds
 what LangGraph cannot know: start times, the ends of waits, calls that were sent and their answers, the
-decision of a fork, and errors that were caught.
+decision of a fork, errors that were caught, and events that were taken. The file also has the
+[events](#listening) that the host received.
 
 How a call ends:
 
@@ -1153,8 +1198,8 @@ Different from core:
 - A run cannot move between this package and the Python engines.
 
 The tests stop runs at writes of their file and compare the continued run with one that was never
-stopped: result, calls and events. Five workflows cover tasks of every kind, retries, time limits, child
-workflows, and forks with calls in flight; locally they were stopped at every write, and the package's own
+stopped: result, calls and events. Six workflows cover tasks of every kind, retries, time limits, child
+workflows, forks with calls in flight, and listeners; locally they were stopped at every write, and the package's own
 tests take every 1st to 11th. HTTP, OpenAPI, MCP and A2A requests are stopped at every write there. A
 sample of stops also passed for most shared cases of literal execution, forks, model calls and child
 workflows. One more test kills another process with `SIGKILL`. This is local evidence. S4-03 remains open.

@@ -67,8 +67,8 @@ export function admitEvents({ events, eventTimeoutMs }: EventOptions): EventHost
 const isEmpty = (value: Json | undefined): boolean =>
   !value || (typeof value === "object" && Object.keys(value).length === 0);
 
-/** The event that `event.with` describes. */
-function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
+/** The event that `properties` describe, such as `event.with`. */
+export function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
   const { id, source, type, time, data, ...rest } = properties as Record<string, Json>;
   const event: Record<string, Json> = {
     id: isEmpty(id) ? randomUUID() : id, source: isEmpty(source) ? defaultSource : source, type, time: time ?? new Date().toISOString(), ...rest,
@@ -76,7 +76,7 @@ function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
   };
   for (const name of TEXT_ATTRIBUTES) if (event[name] === null) delete event[name];
   const valid = ["id", "source", "type", "time", ...TEXT_ATTRIBUTES].every((name) => event[name] === undefined || typeof event[name] === "string")
-    && type !== "" && [...event.id as string].length <= MAX_ID_LENGTH
+    && type !== undefined && type !== "" && [...event.id as string].length <= MAX_ID_LENGTH
     && Buffer.byteLength(JSON.stringify(event), "utf8") <= MAX_EVENT_BYTES;
   if (!valid) throw new EventRejectedError("event envelope is invalid or exceeds configured bounds");
   return event as WorkflowEvent;
