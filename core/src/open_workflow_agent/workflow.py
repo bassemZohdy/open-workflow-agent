@@ -98,7 +98,7 @@ from .openapi_client import _OpenApiOutcomeUncertain
 from .ownership import ExecutionLease
 from .persistence import ExecutionHandle
 from .protocols import MCP_PROTOCOL_VERSION, PROTOCOL_DATA_FIELDS
-from .resources import SchemaResource, materialize_schema_resources
+from .resources import SchemaResource, materialize_schema_resources, with_absolute_references
 from .resources import schema_registry as build_schema_registry
 from .retry import RetryPolicy
 from .timers import TimerSuspension
@@ -4146,7 +4146,7 @@ class WorkflowExecutor:
             return
         errors = sorted(
             Draft202012Validator(
-                document,
+                with_absolute_references(document),
                 registry=state.metadata.get("_schema_registry", Registry())
                 if state
                 else Registry(),

@@ -451,13 +451,16 @@ workflow cannot approve one.
   rules for workflows, and must be an object or a boolean. Child workflows can use them too.
 - A whole document must be valid if a workflow uses any part of it. A missing target, a target that is not a
   schema, and two documents with the same address or `$id` in one workflow are refused with core's message and position.
-- `$id` can stand at the root of a schema, as an absolute address. Relative references then start from it.
-- Rejected, although core may accept them: an `$id` in a subschema, a reference to the `$id` of
-  another document, a relative reference that core would read from two different bases, and an inline
-  schema that has the `$id` of a document it uses.
+- References start from the nearest `$id`, also in a subschema. An `$id` may be relative if it has an
+  absolute address to start from. Core follows the same rule in every keyword, and refuses a document
+  with a malformed `$id` as `invalid data schema`.
+- Rejected, although core may accept them: a relative `$id` without a base, a reference to the `$id` of
+  another document, and an inline schema with an `$id` that a document or another part of it has.
 
-55 shared cases cover this. A local comparison of 11600 more generated sets of documents found 3261 pairs with the same
-result, none with another one, and no schema that runs here although core refuses it. This part is local evidence.
+113 shared cases cover this, and 32 more cover inline schemas with an `$id`. A local comparison of 12200 more
+generated sets of documents, many with an `$id` in a subschema, found 2869 pairs with the same result, none with another
+one, and no schema that runs here although core refuses it. The parts about an `$id` in a subschema are local evidence;
+at `315558c` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51858586091) passes all 27 jobs with the rest.
 
 Rejected before execution: other dialects, unknown keywords, `$dynamicRef` and `$dynamicAnchor`,
 and references that never finish because they revisit the same value. Core accepts most of these. One validation is limited to

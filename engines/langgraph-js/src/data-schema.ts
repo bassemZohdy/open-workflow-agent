@@ -3,7 +3,7 @@
  *
  * Core reports one violation: the first one after sorting by data path, visiting keywords in sorted
  * order. This validator reproduces that choice, so both runtimes return the same error. Dynamic scope,
- * an `$id` below the root and what could give another result here than in core are rejected at admission
+ * and what could give another result here than in core are rejected at admission
  * instead of being approximated or ignored.
  */
 import type { Json } from "./expressions.js";
@@ -123,77 +123,90 @@ function pointer(value: string): string {
   return value.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-type Anchors = ReadonlyMap<string, { schema: SchemaObject; path: string }>;
-const anchors = new WeakMap<SchemaObject, Anchors>();
+/**
+ * A schema with an address of its own: a document, or a part of one that has an `$id`. `uri` is where the
+ * host has the document and starts every position in it; the inline schema has "". References start from `base`.
+ */
+type Resource = Readonly<{ uri: string; base: string; root: Json; anchors: Map<string, SchemaObject> }>;
 
-/** The subschemas that have a name. They are found where a schema can be, and not in data such as `const`. */
-function anchorsOf(root: Json): Anchors {
-  if (!mapping(root)) return new Map();
-  const known = anchors.get(root);
+/** Where each schema stands. Data such as `const` is not in here, and an `$id` or `$anchor` in it means nothing. */
+const places = new WeakMap<SchemaObject, Readonly<{ resource: Resource; path: string }>>();
+const resourcesOf = new WeakMap<SchemaObject, readonly Resource[]>();
+/** What each `$ref` of an admitted schema refers to. */
+const links = new WeakMap<SchemaObject, Json>();
+
+/** An absolute address that every library writes in the same way. */
+const PLAIN_ID = /^[a-z][a-z0-9+.-]*:[\w.~:/@!$&'()*+,;=%?-]*[\w/]$/;
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/** The address that a reference means, or `undefined` if libraries could read it in different ways. */
+function absolute(base: string, reference: string): string | undefined {
+  if (HAS_SCHEME.test(reference)) return reference;
+  if (!/^\/?[\w.~-]+(?:\/[\w.~-]+)*\/?(?:#.*)?$/s.test(reference)) return undefined;
+  return /^https?:\/\/[^/?]+(?:\/[^/?]+)*\/?(?:\?.*)?$/.test(base) ? new URL(reference, base).href : undefined;
+}
+
+/** `undefined` for an `$id` that is not supported. */
+function addressOf(base: string, id: string): string | undefined {
+  const address = absolute(base, id);
+  return address !== undefined && PLAIN_ID.test(address) ? address : undefined;
+}
+
+/** All resources of a document, itself first. */
+function resourcesIn(uri: string, root: Json): readonly Resource[] {
+  if (!mapping(root)) return [{ uri, base: uri, root, anchors: new Map() }];
+  const known = resourcesOf.get(root);
   if (known !== undefined) return known;
-  const found = new Map<string, { schema: SchemaObject; path: string }>();
-  const visit = (schema: Json, path: string): void => {
+  const resources: Resource[] = [];
+  const walk = (schema: Json, path: string, outer?: Resource): void => {
     if (!mapping(schema)) return;
-    if (typeof schema.$anchor === "string") found.set(schema.$anchor, { schema, path });
+    let resource = outer;
+    if (resource === undefined || typeof schema.$id === "string") {
+      const base = outer?.base ?? uri;
+      resource = { uri, base: typeof schema.$id === "string" ? addressOf(base, schema.$id) ?? "" : base, root: schema, anchors: new Map() };
+      resources.push(resource);
+    }
+    places.set(schema, { resource, path });
+    if (typeof schema.$anchor === "string") resource.anchors.set(schema.$anchor, schema);
     for (const [key, value] of Object.entries(schema)) {
-      if (SINGLE.includes(key)) visit(value, `${path}/${key}`);
+      if (SINGLE.includes(key)) walk(value, `${path}/${key}`, resource);
       else if (LISTS.includes(key) ? Array.isArray(value) : MAPS.includes(key) && mapping(value)) {
-        for (const [name, item] of Object.entries(value as SchemaObject)) visit(item, `${path}/${pointer(key)}/${pointer(name)}`);
+        for (const [name, item] of Object.entries(value as SchemaObject)) walk(item, `${path}/${pointer(key)}/${pointer(name)}`, resource);
       }
     }
   };
-  visit(root, "");
-  anchors.set(root, found);
-  return found;
+  walk(root, uri);
+  resourcesOf.set(root, resources);
+  return resources;
 }
-
-/** A schema document: the inline one has the address "", and only its `$id` as a base for relative references. */
-type SchemaDocument = Readonly<{ uri: string; root: Json; id?: string }>;
-
-const isMalformedId = (value: Json) => typeof value !== "string" || !/^[^#]*#?\n?$/.test(value);
-/** An absolute address that every library writes in the same way. */
-const isPlainId = (value: Json | undefined): value is string => typeof value === "string" && /^[a-z][a-z0-9+.-]*:[\w.~:/@!$&'()*+,;=%?-]*[\w/]$/.test(value);
 
 /**
  * The schema documents that the host passes, by their exact address. Nothing is fetched. One object
- * belongs to one workflow: like core, a workflow cannot use two documents that claim the same address.
+ * belongs to one workflow: like core, a workflow cannot use two schemas that claim the same address.
  */
 export class SchemaDocuments {
   /** The schemas that have been checked, and those from which every chain of references ends. */
   readonly seen = new Set<Json>();
   readonly done = new Set<Json>();
-  private readonly used = new Map<string, Json>();
+  private readonly claims = new Map<string, Json>();
 
   constructor(private readonly documents: ReadonlyMap<string, Json> = new Map()) {}
 
-  open(uri: string): SchemaDocument | undefined {
+  open(uri: string): Resource | undefined {
     const root = this.documents.get(uri);
     if (root === undefined) return undefined;
-    const id = mapping(root) && isPlainId(root.$id) ? root.$id : undefined;
-    for (const address of id === undefined ? [uri] : [uri, id]) {
-      const other = this.used.get(address);
-      if (other !== undefined && !equal(other, root)) throw new DataSchemaError("conflict", address);
-      this.used.set(address, root);
+    const resources = resourcesIn(uri, root);
+    for (const [address, schema] of [[uri, root] as const, ...resources.map((resource) => [resource.base, resource.root] as const)]) {
+      const other = this.claims.get(address);
+      if (other !== undefined && !equal(other, schema)) throw new DataSchemaError("conflict", address);
+      if (address !== "") this.claims.set(address, schema);
     }
-    return { uri, root, id };
+    return resources[0];
   }
 
-  claims(address: string): boolean {
-    return this.used.has(address);
+  claimed(address: string): boolean {
+    return this.claims.has(address);
   }
-}
-
-/** What each `$ref` of an admitted schema refers to. */
-const links = new WeakMap<SchemaObject, Json>();
-
-/** The address that a reference to another document means, if every base that core uses gives the same one. */
-function absolute(document: SchemaDocument, reference: string): string | undefined {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(reference)) return reference;
-  if (!/^\/?[\w.~-]+(?:\/[\w.~-]+)*\/?(?:#.*)?$/s.test(reference)) return undefined;
-  const bases = [document.uri, document.id ?? ""].filter((base) => base !== "");
-  if (bases.length === 0 || bases.some((base) => !/^https?:\/\/[^/?]+(?:\/[^/?]+)*\/?(?:\?.*)?$/.test(base))) return undefined;
-  const [address, ...others] = bases.map((base) => new URL(reference, base).href);
-  return others.every((other) => other === address) ? address : undefined;
 }
 
 /** Reject a schema before execution, with all documents of the host that it refers to. */
@@ -201,11 +214,14 @@ export function admitDataSchema(root: Json, documents = new SchemaDocuments()): 
   const { seen, done } = documents;
   const found: Json[] = [];
   const deferred: DataSchemaError[] = [];
-  const visit = (schema: Json, path: string, document: SchemaDocument): void => {
+  const inline = resourcesIn("", root);
+  /** `position` and `owner` are for data that a reference uses as a schema; any other schema has its place. */
+  const visit = (schema: Json, position: string, owner: Resource): void => {
     if (typeof schema === "boolean") return;
-    const invalid = () => new DataSchemaError("invalid", document.uri);
+    const invalid = () => new DataSchemaError("invalid", owner.uri);
     if (!mapping(schema)) throw invalid();
     if (seen.has(schema)) return;
+    const { resource, path } = places.get(schema) ?? { resource: owner, path: position };
     seen.add(schema);
     found.push(schema);
     const admitPattern = (source: string, at: string): void => {
@@ -223,53 +239,58 @@ export function admitDataSchema(root: Json, documents = new SchemaDocuments()): 
         if (!PLAIN[key](value)) throw invalid();
         if (key === "pattern") admitPattern(value as string, at);
       } else if (key === "$id") {
-        if (isMalformedId(value)) throw invalid();
-        if (schema !== document.root || !isPlainId(value)) deferred.push(new DataSchemaError("unsupported", at));
-      } else if (SINGLE.includes(key)) visit(value, at, document);
+        if (typeof value !== "string" || !/^[^#]*#?\n?$/.test(value)) throw invalid();
+        if (schema !== resource.root || resource.base === "") deferred.push(new DataSchemaError("unsupported", at));
+      } else if (SINGLE.includes(key)) visit(value, at, resource);
       else if (LISTS.includes(key)) {
         if (!Array.isArray(value) || value.length === 0) throw invalid();
-        value.forEach((item, index) => visit(item, `${at}/${index}`, document));
+        value.forEach((item, index) => visit(item, `${at}/${index}`, resource));
       } else if (MAPS.includes(key)) {
         if (!mapping(value)) throw invalid();
         for (const [name, item] of Object.entries(value)) {
           if (key === "patternProperties") admitPattern(name, `${at}/${pointer(name)}`);
-          visit(item, `${at}/${pointer(name)}`, document);
+          visit(item, `${at}/${pointer(name)}`, resource);
         }
       } else deferred.push(new DataSchemaError("unsupported", at));
       if (key === "propertyNames" && mapping(value) && (Object.keys(value).length > 1 || !NAME_RULES.includes(Object.keys(value)[0] ?? "not"))) {
         deferred.push(new DataSchemaError("unsupported", at));
       }
       // Core takes the last of two equal names, in the order of the document.
-      if (key === "$anchor" && anchorsOf(document.root).get(value as string)?.schema !== schema) deferred.push(new DataSchemaError("unsupported", at));
+      if (key === "$anchor" && resource.anchors.get(value as string) !== schema) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$schema" && String(value).replace(/#+$/, "") !== DIALECT) deferred.push(new DataSchemaError("unsupported", at));
       if (key === "$ref" && isString(value)) {
         const reference = value as string;
-        const address = reference.startsWith("#") ? document.uri : absolute(document, reference)?.split("#", 1)[0];
-        const other = address === document.uri || (address !== undefined && address === document.id) ? document
-          : address === undefined ? undefined : documents.open(address);
+        const local = resource.uri === "" ? inline : resourcesIn(resource.uri, documents.open(resource.uri)!.root);
+        const address = absolute(resource.base, reference)?.split("#", 1)[0];
+        const other = reference.startsWith("#") ? resource : address === undefined ? undefined
+          : local.find((item) => item.base === address) ?? documents.open(address);
         if (other === undefined) {
           deferred.push(new DataSchemaError("unsupported", at));
           continue;
         }
         const fragment = reference.includes("#") ? reference.slice(reference.indexOf("#")) : "#";
-        const anchor = anchorsOf(other.root).get(fragment.slice(1));
-        const referred = anchor?.schema ?? resolve(other.root, fragment);
-        if (typeof referred !== "boolean" && !mapping(referred)) {
-          deferred.push(new DataSchemaError(referred === undefined || (other === document && document.uri === "") ? "reference" : "target", at, other !== document));
-        }
+        const referred = other.anchors.get(fragment.slice(1)) ?? resolve(other.root, fragment);
+        const outside = other.uri !== resource.uri;
+        const usable = typeof referred === "boolean" || mapping(referred);
+        if (!usable) deferred.push(new DataSchemaError(referred === undefined || (!outside && resource.uri === "") ? "reference" : "target", at, outside));
         // The whole document must be valid, as in core, and not only what the reference uses.
-        if (other !== document) visit(other.root, other.uri, other);
-        if (typeof referred !== "boolean" && !mapping(referred)) continue;
+        if (outside) visit(other.root, other.uri, other);
+        if (!usable) continue;
+        // In data below another `$id`, core would start from that one.
+        if (mapping(referred) && !places.has(referred) && (outside ? resourcesIn(other.uri, other.root) : local).length > 1) deferred.push(new DataSchemaError("unsupported", at));
         links.set(schema, referred);
-        visit(referred, `${other.uri}${anchor?.path ?? fragment.slice(1)}`, other);
+        visit(referred, `${mapping(other.root) ? places.get(other.root)!.path : other.uri}${fragment.slice(1)}`, other);
       }
     }
   };
-  const id = mapping(root) && isPlainId(root.$id) ? root.$id : undefined;
-  visit(root, "", { uri: "", root, id });
+  visit(root, "", inline[0]);
   // A malformed schema is reported first, as in core.
   if (deferred.length > 0) throw deferred[0];
-  if (id !== undefined && documents.claims(id)) throw new DataSchemaError("unsupported", "/$id");
+  for (const [index, { base, root: part }] of inline.entries()) {
+    if (base !== "" && (documents.claimed(base) || inline.findIndex((item) => item.base === base) !== index)) {
+      throw new DataSchemaError("unsupported", `${places.get(part as SchemaObject)!.path}/$id`);
+    }
+  }
 
   const follow = (schema: Json, active: ReadonlySet<Json>): void => {
     if (!mapping(schema) || done.has(schema)) return;
