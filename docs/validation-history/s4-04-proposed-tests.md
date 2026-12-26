@@ -144,9 +144,36 @@ expect the call to be settled through its idempotency key. All three engines let
 instead and do not repeat the call, so the two stay unmapped. T59 stays unmapped too: it wants a crash at every
 boundary between the storage of events and the checkpoints.
 
+<a id="proposed-schedule-run"></a>
+
+## Schedules whose process is killed
+
+T25, scheduling, and T60, the creation of scheduled runs, are [nine cases](../../tests/fixtures/proposed-schedule-tests.json) with
+two or three processes each. The test has a clock of its own, which it sets forward between processes. The time zone
+of the machine is another one than that of the schedule. The five for T25:
+
+- `every` 10 seconds starts runs that take 15, so they overlap. A kill between two of them changes no start.
+- `after` 10 seconds starts the next run 10 seconds after the last one ended, also if a kill came in between.
+- `cron` at 9:00 means 9:00 in UTC in one case and in Dubai in the other, before and after two restarts. The days
+  that no process saw are made up.
+- `on` two events starts a run for each complete pair. The first event comes before a kill and the second after it. An
+  event that comes twice counts once.
+
+In the four for T60 the process is killed when a run is due but not yet created, or when it is created but has not begun, for
+`every` and for `after`. Then 67 seconds pass. Each slot leads to one run:
+
+- `every` makes up all missed slots, which is the policy of this runtime, and then keeps its times. Runs that were due
+  when a process was there begin within 4 seconds, the bound of these cases.
+- `after` starts one run and counts from its end.
+
+At the end the schedule is cancelled. Runs that have ended stay completed, and those that go on are cancelled.
+
+[Python](../../tests/contract/test_proposed_schedule_tests.py) runs them on ADK and LangGraph, and
+[Node](../../engines/langgraph-js/test/proposed-schedule-tests.test.ts) on the JavaScript engine. This is local evidence of 2026-12-26.
+
 ## Bridge status
 
-174 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+176 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance

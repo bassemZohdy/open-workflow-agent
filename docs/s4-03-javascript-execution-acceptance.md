@@ -1209,3 +1209,49 @@ tests take every 1st to 11th. HTTP, OpenAPI, MCP and A2A requests are stopped at
 sample of stops also passed for most shared cases of literal execution, forks, model calls and child
 workflows. One more test kills another process with `SIGKILL`. Except for listeners, the package's own tests also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51947945217) at `a023183`. S4-03 remains open.
+
+## Schedules
+
+`runSchedule` follows the `schedule` of a workflow. The schedule and its runs are kept in the
+file of a store, and the same call continues them after a crash or restart:
+
+```ts
+const store = new WorkflowStore("/data/runs.sqlite");
+await runSchedule(source, input, { model, storage: { store, schedule: "daily" }, timezone: "Europe/Berlin", onRun });
+```
+
+The rules are those of core:
+
+- `every` starts a run each time the interval is over, also while earlier runs go on. A run that fails changes nothing.
+- `after` starts a run when the interval is over since the last one ended. If one fails or is cancelled the schedule ends with it.
+- `cron` has five fields and starts runs in the given time zone, or in UTC.
+- `on` starts a run each time its events are complete. The input of the run is the list of them, read as
+  `read` says. Events that came before the schedule count too, and each one counts for one run at most.
+- The first run of `every`, `after` and `cron` comes when the first interval is over or at the first time of `cron`.
+- All runs that were due while no process had the schedule are made up. At most 16 go on at the same time, and
+  the others wait.
+
+A run and the time of the next one are stored together, so a crash neither loses a run nor starts one twice. The runs
+are [stored runs](#stored-runs) with the name of the schedule and a number, such as `daily/1`, and `onRun` receives
+their outcomes.
+
+- The call ends with the status `cancelled` or `faulted` when the schedule has ended. If the store closes it rejects
+  with a `RunStoreError`, whose reasons are those of stored runs.
+- `store.schedules()` lists the schedules to continue. `store.unfinished()` does not list their runs.
+- `store.cancelSchedule(name)` ends a schedule and all its runs for good. `store.forgetSchedule(name)` removes one that has
+  ended. The outcomes of its runs stay until `store.forget(run)` removes them.
+- If an expression in `on` fails, the call rejects with its error. The schedule stays, and the same call fails again.
+
+Different from core:
+
+- `executeLiteralWorkflow` runs a workflow with a `schedule` once, now, as core's invoke API does.
+- `cron` takes `*`, numbers, names, lists, ranges and steps. Core's parser also takes forms such as `L`, `5#2`, `?`
+  and `22-4`, and reads `1-1` and `59/5` as whole ranges. These are rejected here.
+- When clocks go forward, a time that does not exist is made up at once, unless the schedule names every hour. Core
+  also adds a run in two rare cases: after a skipped midnight if only some days match, and when clocks change by
+  half an hour.
+- `on` with `all: []` is rejected, because it would start runs without end. `$context` and `$event` are rejected in `on`.
+
+144 shared cases compare cron expressions, time zones and clock changes with core, and
+[nine more](validation-history/s4-04-proposed-tests.md#proposed-schedule-run) kill the process of a schedule on all three engines.
+The package's own tests cover the rest: failures, limits, cancellation and the kinds of events. This is local evidence. S4-03 remains open.

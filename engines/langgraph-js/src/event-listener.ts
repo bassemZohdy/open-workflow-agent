@@ -14,7 +14,7 @@ export type EventStrategy = Readonly<{
 }>;
 
 /** What a listener has found so far: the values that events must share, and the filters of `all` that have an event. */
-type Found = Readonly<{ correlations: Readonly<Record<string, Json>>; matched: number[]; until?: Found }>;
+export type Found = Readonly<{ correlations: Readonly<Record<string, Json>>; matched: number[]; until?: Found }>;
 
 /** The state of a listener after the event `sequence`. `event` is set if the event belongs to its output. */
 export type ListenerProgress = Found & Readonly<{ sequence: number; event?: WorkflowEvent; done: boolean }>;

@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementSy
 
 import { BaseCheckpointSaver, copyCheckpoint } from "@langchain/langgraph";
 
-import type { ListenerProgress } from "./event-listener.js";
+import { type Found, type ListenerProgress, NOTHING_FOUND } from "./event-listener.js";
 import { EventRejectedError, eventOf, type WorkflowEvent } from "./event-publication.js";
 import { ExpressionFailure, type Json, validateExpressionData } from "./expressions.js";
 import { canonicalJson, sortKeys } from "./json-text.js";
@@ -15,8 +15,10 @@ type Row = Record<string, SQLOutputValue>;
 
 /** `PRAGMA application_id` of these files ("OWAJ"), and the version of what is in them. */
 const APPLICATION = 0x4f57414a;
-const VERSION = 2;
+const VERSION = 3;
 const MAX_RUN_NAME_BYTES = 256;
+/** The runs of a schedule have its name and a number. */
+const MAX_SCHEDULE_NAME_BYTES = 239;
 /** Core's default limits for the events it keeps, and how many a listener reads at once. */
 const MAX_EVENTS = 10_000;
 const MAX_EVENTS_BYTES = 67_108_864;
@@ -50,7 +52,8 @@ const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __sche
 const BELOW = "place > ? || char(10) AND place < ? || char(11)";
 
 const SCHEMA = `
-  CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT) STRICT;
+  CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT) STRICT;
+  CREATE TABLE schedules (name TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
   CREATE TABLE records (run TEXT, place TEXT, kind TEXT, workflow TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (run, place, kind)) STRICT, WITHOUT ROWID;
   CREATE TABLE checkpoints (thread TEXT, ns TEXT, id TEXT NOT NULL, parent TEXT, checkpoint TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (thread, ns)) STRICT;
   CREATE TABLE writes (thread TEXT, ns TEXT, checkpoint TEXT, task TEXT, idx INTEGER, path TEXT NOT NULL, channel TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (thread, ns, checkpoint, task, idx)) STRICT;
@@ -397,6 +400,35 @@ export class Journal {
 
 export type StoredRun = Readonly<{ journal: Journal; identity: Json; cancelled: AbortSignal; end: (outcome: Json) => void; release: () => void }>;
 
+/** What the events of a schedule have led to since its last run. */
+export type TriggerProgress = Readonly<{ found: Found; events: readonly WorkflowEvent[] }>;
+
+/** @internal A schedule that this process has. Each change is stored when its method returns. */
+export type StoredSchedule = Readonly<{
+  /** Aborts when the schedule is cancelled. */
+  cancelled: AbortSignal;
+  /** Aborts when the store closes. */
+  closing: AbortSignal;
+  /** `due` is null while the schedule waits for the end of a run, or for events. */
+  state: () => { status: "active" | "faulted" | "cancelled"; due: number | null };
+  /** Its runs that have not ended, the oldest first. */
+  unfinished: (limit: number) => { run: string; input: Json }[];
+  /** Creates the next run and sets when the one after it is due. With `cursor` it is the run for the events up to there. */
+  begin: (input: Json, next: number | null, cursor?: number) => void;
+  /** The events that the schedule has not looked at, and what the ones before them led to. */
+  trigger: () => TriggerProgress & { cursor: number; next: { sequence: number; event: WorkflowEvent }[] };
+  /** The schedule has looked at the events up to `cursor`. */
+  advance: (cursor: number, progress?: TriggerProgress) => void;
+  arrival: (cursor: number, stop: AbortSignal) => Promise<void>;
+  release: () => void;
+}>;
+
+function assertName(name: unknown, limit: number, what: string): asserts name is string {
+  if (typeof name !== "string" || name === "" || Buffer.byteLength(name, "utf8") > limit || /[\p{Cc}\p{Cs}]/u.test(name)) {
+    throw new TypeError(`the name of a ${what} needs 1 to ${limit} bytes and no control characters`);
+  }
+}
+
 /** @internal How a cancelled run ends, with the error that core gives. */
 export const CANCELLED = {
   error: { code: "invocation_cancelled", message: "invocation cancellation requested", reference: "", problem: null, catchView: null, uncatchable: true },
@@ -446,9 +478,9 @@ export class WorkflowStore {
     if (this.closing.signal.aborted) throw new RunStoreError("stopped", "workflow storage is closed");
   }
 
-  /** The runs that have not ended, in the order of their names, with what a call needs to continue them. */
+  /** The runs that have not ended, in the order of their names, with what a call needs to continue them. Those of schedules are not here. */
   unfinished(): { run: string; workflow: string; input: Json }[] {
-    return this.db.all("SELECT run, workflow, input FROM runs WHERE outcome IS NULL ORDER BY run")
+    return this.db.all("SELECT run, workflow, input FROM runs WHERE outcome IS NULL AND schedule IS NULL ORDER BY run")
       .map(({ run, workflow, input }) => ({ run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)) }));
   }
 
@@ -465,13 +497,47 @@ export class WorkflowStore {
     return true;
   }
 
+  /** The schedules that have not ended, in the order of their names, with what a call needs to continue them. */
+  schedules(): { schedule: string; workflow: string; input: Json; timezone: string }[] {
+    return this.db.all("SELECT name, workflow, input, timezone FROM schedules WHERE status = 'active' ORDER BY name")
+      .map(({ name, workflow, input, timezone }) => ({ schedule: name as string, workflow: workflow as string, input: this.db.use(() => decode(input)), timezone: timezone as string }));
+  }
+
+  /** Ends a schedule and all its runs for good, as `cancel` ends one. False if there is no such schedule or it had already ended. */
+  cancelSchedule(name: string): boolean {
+    this.assertOpen();
+    if (this.db.all("SELECT 1 FROM schedules WHERE name = ? AND status = 'active'", name).length === 0) return false;
+    const runs = this.db.all("SELECT run FROM runs WHERE schedule = ? AND outcome IS NULL", name).map(({ run }) => run as string);
+    this.db.together(() => {
+      this.db.run("UPDATE schedules SET status = 'cancelled', due = NULL, found = NULL WHERE name = ?", name);
+      this.db.run("DELETE FROM listeners WHERE run = ?", `\n${name}`);
+      for (const run of runs) this.settle(run, CANCELLED);
+    });
+    for (const active of [`\n${name}`, ...runs]) this.active.get(active)?.abort();
+    return true;
+  }
+
+  /** Removes a schedule that has ended, but not the results of its runs. Its name can then be used for a new one. */
+  forgetSchedule(name: string): void {
+    if (this.active.has(`\n${name}`)) throw new RunStoreError("in_use", "the schedule is active");
+    this.db.run("DELETE FROM schedules WHERE name = ? AND status <> 'active'", name);
+  }
+
   /** The outcome replaces everything that only continuing needed. The first one counts. */
   private end(run: string, outcome: Json): void {
-    this.db.together(() => {
-      this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
-      for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run = ?`, run);
-      for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
-    });
+    this.db.together(() => this.settle(run, outcome));
+  }
+
+  private settle(run: string, outcome: Json): void {
+    const [ending] = this.db.all("SELECT schedule FROM runs WHERE run = ? AND outcome IS NULL", run);
+    this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
+    for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run = ?`, run);
+    for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
+    if (ending === undefined || ending.schedule === null) return;
+    // With `after` the next run waits for this one, and there is none if this one failed.
+    const { error } = outcome as { error?: { code: string } };
+    if (error === undefined) this.db.run("UPDATE schedules SET due = ? + pause WHERE name = ? AND pause IS NOT NULL AND status = 'active'", Date.now(), ending.schedule);
+    else this.db.run("UPDATE schedules SET status = ? WHERE name = ? AND pause IS NOT NULL AND status = 'active'", error.code === CANCELLED.error.code ? "cancelled" : "faulted", ending.schedule);
   }
 
   /** Removes the result of a run that has ended. Its name can then be used for a new run. */
@@ -490,30 +556,79 @@ export class WorkflowStore {
 
   /** @internal Begins or continues a run, or returns the outcome of one that has ended. */
   open(run: string, workflow: string, fingerprint: string, input: Json, create: () => { id: string } & Record<string, Json>): StoredRun | { outcome: Json } {
-    if (typeof run !== "string" || run === "" || Buffer.byteLength(run, "utf8") > MAX_RUN_NAME_BYTES || /[\p{Cc}\p{Cs}]/u.test(run)) {
-      throw new TypeError(`the name of a run needs 1 to ${MAX_RUN_NAME_BYTES} bytes and no control characters`);
-    }
+    assertName(run, MAX_RUN_NAME_BYTES, "run");
     this.assertOpen();
     if (this.active.has(run)) throw new RunStoreError("in_use", "the run is already active");
     const text = encode(input);
     let [row] = this.db.all("SELECT * FROM runs WHERE run = ?", run);
     if (row === undefined) {
       row = { fingerprint, input: text, identity: encode(create()), outcome: null };
-      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL)", run, fingerprint, workflow, text, row.identity);
+      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, NULL)", run, fingerprint, workflow, text, row.identity);
     } else if (row.fingerprint !== fingerprint || row.input !== text) {
       throw new RunStoreError("conflict", "the run was started with another workflow or input");
     }
     if (row.outcome !== null) return { outcome: this.db.use(() => decode(row.outcome)) };
     const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
-    const active = new AbortController();
-    const release = () => {
-      this.active.delete(run);
-      if (this.active.size === 0) this.idle?.();
-    };
-    this.active.set(run, active);
     return {
-      identity, cancelled: active.signal, release, end: (outcome) => this.end(run, outcome),
+      identity, ...this.activate(run), end: (outcome) => this.end(run, outcome),
       journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, this.closing.signal),
+    };
+  }
+
+  private activate(name: string): { cancelled: AbortSignal; release: () => void } {
+    const active = new AbortController();
+    this.active.set(name, active);
+    return {
+      cancelled: active.signal,
+      release: () => {
+        this.active.delete(name);
+        if (this.active.size === 0) this.idle?.();
+      },
+    };
+  }
+
+  /** @internal Begins or continues a schedule. `pause` is for `after`, and `create` makes the identity of a run. */
+  openSchedule(
+    name: string, definition: Readonly<{ workflow: string; fingerprint: string; input: Json; timezone: string; due: number | null; pause: number | null }>,
+    create: () => Record<string, Json>,
+  ): StoredSchedule {
+    assertName(name, MAX_SCHEDULE_NAME_BYTES, "schedule");
+    this.assertOpen();
+    // No run can have this name, so nothing mistakes one for the other.
+    const key = `\n${name}`;
+    if (this.active.has(key)) throw new RunStoreError("in_use", "the schedule is already active");
+    const { workflow, fingerprint, timezone, due, pause } = definition;
+    const input = encode(definition.input);
+    const [row] = this.db.all("SELECT * FROM schedules WHERE name = ?", name);
+    if (row === undefined) this.db.run("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 1, NULL)", name, fingerprint, workflow, input, timezone, due, pause);
+    else if (row.fingerprint !== fingerprint || row.input !== input || row.timezone !== timezone) {
+      throw new RunStoreError("conflict", "the schedule was started with another workflow, input or time zone");
+    }
+    const cursor = () => (this.db.all("SELECT cursor FROM listeners WHERE run = ? AND place = ''", key)[0]?.cursor ?? 0) as number;
+    const advance = (to: number) => this.db.run("INSERT OR REPLACE INTO listeners VALUES (?, '', ?)", key, to);
+    return {
+      ...this.activate(key), closing: this.closing.signal,
+      state: () => this.db.all("SELECT status, due FROM schedules WHERE name = ?", name)[0] as ReturnType<StoredSchedule["state"]>,
+      unfinished: (limit) => this.db.all("SELECT run, input FROM runs WHERE schedule = ? AND outcome IS NULL ORDER BY rowid LIMIT ?", name, limit)
+        .map(({ run, input }) => ({ run: run as string, input: this.db.use(() => decode(input)) })),
+      begin: (input, next, to) => this.db.together(() => {
+        let { sequence } = this.db.all("SELECT sequence FROM schedules WHERE name = ?", name)[0] as { sequence: number };
+        while (this.db.all("SELECT 1 FROM runs WHERE run = ?", `${name}/${sequence}`).length > 0) sequence++;
+        this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, ?)", `${name}/${sequence}`, fingerprint, workflow, encode(input), encode(create()), name);
+        this.db.run("UPDATE schedules SET due = ?, sequence = ?, found = NULL WHERE name = ?", next, sequence + 1, name);
+        if (to !== undefined) advance(to);
+      }),
+      trigger: () => {
+        const [{ found }] = this.db.all("SELECT found FROM schedules WHERE name = ?", name);
+        const at = cursor();
+        const progress = found === null ? { found: NOTHING_FOUND, events: [] } : this.db.use(() => decode(found)) as unknown as TriggerProgress;
+        return { ...progress, cursor: at, next: this.inbox.after(at) };
+      },
+      advance: (to, progress) => this.db.together(() => {
+        if (progress !== undefined) this.db.run("UPDATE schedules SET found = ? WHERE name = ?", encode(progress), name);
+        advance(to);
+      }),
+      arrival: (at, stop) => this.inbox.arrival(at, [stop]),
     };
   }
 }

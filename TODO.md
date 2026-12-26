@@ -385,6 +385,7 @@ treated as a deferred task or as additional feature completion.
   `wait` pauses within the running process and matches 91 shared cases;
   `listen` takes events that the host gives to the store of a run and matches 185 shared cases;
   the host can keep a run in a SQLite file and continue it after a crash without repeating a call, also in hosted CI at `a023183` (local tests stop runs at every write), and can cancel such a run for good;
+  `runSchedule` follows a `schedule` with `every`, `after`, `cron` or `on` in such a file, with 144 shared cases for `cron`;
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
   a workflow can declare custom stream events of its own, with 25 shared runs;
   the host can observe native value, update, task and message events, which match LangGraph
@@ -400,7 +401,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 174 are
+  cover the full proposed inventory. Of the 443 proposed tests, 176 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the
