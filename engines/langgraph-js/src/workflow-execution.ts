@@ -21,7 +21,7 @@ import { considerEvent, type EventExpressions, eventStrategy, type Found, type L
 import { admitEvents, type EventHost, type EventOptions, EventRejectedError, publishEvent } from "./event-publication.js";
 import {
   admitHost, assertRunning, completeModel, MAX_AGENT_ROUNDS, ModelCallError, OutcomeUnknown, PromptProfileError, runAgent,
-  RunStopped, ToolCallError, type HostOptions, type ModelHost,
+  RunStopped, ToolCallError, ToolRefusedError, type HostOptions, type ModelHost,
 } from "./model-call.js";
 import {
   admitNativeExtensions, NativeExtensionError, observeRun, STREAM_CUSTOM, STREAM_PROFILES, type NativeExtensions, type Observer, type RunObservation,
@@ -439,6 +439,9 @@ async function callHost(task: Task, data: Json, variables: Variables, run: Run, 
       throw new UncatchableError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
     }
     if (!(error instanceof ModelCallError || error instanceof ToolCallError)) throw error;
+    if (error instanceof ToolRefusedError) {
+      throw new WorkflowExecutionError("workflow_execution_error", error.message, task.reference, error.details, { status: 500, type: RUNTIME_ERROR_TYPE });
+    }
     const code = error instanceof ToolCallError ? "tool_error" : "model_error";
     throw new WorkflowExecutionError(code, error.message, task.reference,
       error instanceof PromptProfileError ? { reason: error.reason } : error instanceof HttpCallError ? error.details : {}, { status: 500, type: COMMUNICATION_ERROR_TYPE });

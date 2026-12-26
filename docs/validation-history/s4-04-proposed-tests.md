@@ -173,7 +173,8 @@ In the four for T60 the process is killed when a run is due but not yet created,
 At the end the schedule is cancelled. Runs that have ended stay completed, and those that go on are cancelled.
 
 [Python](../../tests/contract/test_proposed_schedule_tests.py) runs them on ADK and LangGraph, and
-[Node](../../engines/langgraph-js/test/proposed-schedule-tests.test.ts) on the JavaScript engine. This is local evidence of 2026-12-26.
+[Node](../../engines/langgraph-js/test/proposed-schedule-tests.test.ts) on the JavaScript engine. They
+passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51976362278) at `5b73d9e`.
 
 ## Bridge status
 

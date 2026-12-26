@@ -54,6 +54,14 @@ export class ToolCallError extends Error {
   }
 }
 
+/** A tool of this package refused a request and did nothing. A workflow gets the error that core gives. */
+export class ToolRefusedError extends ToolCallError {
+  constructor(message: string, readonly details: Readonly<Record<string, string>>) {
+    super(message);
+    this.name = "ToolRefusedError";
+  }
+}
+
 /** The model was not asked, because the prompt is outside core's finite profile. */
 export class PromptProfileError extends ModelCallError {
   constructor(readonly reason: "data_limit" | "invalid_data") {

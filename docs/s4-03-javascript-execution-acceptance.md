@@ -542,7 +542,8 @@ generated default workflow runs too.
   Core reports an unexpected exception from a tool as a catchable
   `workflow_execution_error`; here `catch` does not handle it. A value that breaks two
   limits at once can report the other `reason`.
-- Not included: built-in knowledge and memory tools, and HTTP, MCP, OpenAPI and A2A tools,
+- The [memory tools](#agent-memory) and [protocol tools](#protocol-tools) are part of this package.
+  Not included: the built-in knowledge tool, which needs a local embedding model,
   per-call authorization, agent roles, sessions, and a time limit for the whole agent call.
 
 Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
@@ -552,6 +553,56 @@ and `llm` functions; they are not committed. At `cc781d8`
 passed all 23 jobs: Node 369/369 on the runner and in the test image, the root suite with
 7,358 tests at 90.39% coverage, and the native and contract suites with 2,851 tests on ADK
 and 3,277 on LangGraph. S4-03 remains open.
+
+## Agent memory
+
+`AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`, so an agent can
+remember something from one workflow to the next:
+
+```ts
+const memory = new AgentMemory("/data/memory.sqlite");
+await executeLiteralWorkflow(source, input, { model, agentTools: memory.tools("alice") });
+```
+
+- The host names the owner of the entries, up to 512 bytes. Neither a workflow nor a model can choose or see another one,
+  so give each user or tenant an owner of its own.
+- The file belongs to the memory alone. It uses Node's SQLite like [stored runs](#stored-runs), but a file of the one
+  is refused by the other. One process at a time can have it open, and only the file's owner can read it. Without a path the
+  entries are gone when the memory is closed.
+- Memory is not part of a run. Entries stay when the workflow fails, and `memory.forget(owner)` removes all of one owner.
+- The rules and limits are core's when a deployment enables `memory.bounds`: 64 KiB of text and 16 KiB of metadata per entry,
+  1,000 entries and 16 MiB per owner, 32 words in a query, and at most 100 results. A search finds the entries that contain
+  at least one of its words, those with the most words first, then the oldest.
+- A request outside these rules stores nothing and is a catchable `workflow_execution_error` with a `reason`, as in core.
+- An entry that could not be stored is an unknown outcome that `catch` does not handle. If the process ends during an agent
+  call of a stored run, the call is not repeated, so nothing is remembered twice.
+
+Different from core: there is no retention time, the limits are fixed, and a number such as `1.0` counts as `1`.
+39 shared cases match core on ADK and LangGraph. This is local evidence. S4-03 remains open.
+
+## Protocol tools
+
+`protocolTools` lets agents call MCP servers over HTTP, A2A agents and single OpenAPI operations:
+
+```ts
+const agentTools = protocolTools({ allowedHosts: ["mcp.example.com"] }, [
+  { name: "search", call: "mcp", with: { transport: { http: { endpoint: "https://mcp.example.com/mcp", headers } } } },
+]);
+```
+
+- `with` is what a workflow task would have for the same `call`, and the calls have the rules and limits of
+  [`call: mcp`](#mcp-calls), [`call: a2a`](#a2a-calls) and [`call: openapi`](#openapi-calls). The first argument has the meaning of `options.http`.
+- The model writes only what the host left open: `parameters`, and for MCP and A2A the `method`. It cannot change the server,
+  headers, operation or anything else that the host set. Such a request is a catchable `tool_error` and nothing is sent.
+- Without a `method`, MCP uses `tools/call` and A2A sends a message. As in core, a model names A2A methods as the
+  protocol does, such as `GetTask`, while the host uses the names of the workflow language.
+- The time limit of the tool and that of the policy both apply. When a request was sent and its outcome is not known, `catch` does not handle it.
+
+Different from core: core applies these rules in deployments with original authority or agent roles, and otherwise lets a
+model add to the settings of a tool. OpenAPI tools read their description from its address at each call, while core has it in the
+deployment's configuration. There are no security profiles, so the host passes a header for its credentials.
+21 shared cases match core on ADK and LangGraph for MCP and A2A; the package's own tests cover OpenAPI. This is local
+evidence. S4-03 remains open.
 
 ## Native events
 
@@ -1265,4 +1316,5 @@ Different from core:
 
 144 shared cases compare cron expressions, time zones and clock changes with core, and
 [nine more](validation-history/s4-04-proposed-tests.md#proposed-schedule-run) kill the process of a schedule on all three engines.
-The package's own tests cover the rest: failures, limits, cancellation and the kinds of events. This is local evidence. S4-03 remains open.
+The package's own tests cover the rest: failures, limits, cancellation and the kinds of events. All passed in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51976362278) at `5b73d9e`. S4-03 remains open.

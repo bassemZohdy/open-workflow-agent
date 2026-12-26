@@ -1,21 +1,19 @@
-import { closeSync, openSync } from "node:fs";
 import { resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementSync } from "node:sqlite";
+import type { SQLOutputValue } from "node:sqlite";
 
 import { BaseCheckpointSaver, copyCheckpoint } from "@langchain/langgraph";
 
+import { Database, decode, encode, type Format, type Row, RunStoreError } from "./database.js";
 import { type Found, type ListenerProgress, NOTHING_FOUND } from "./event-listener.js";
 import { EventRejectedError, eventOf, type WorkflowEvent } from "./event-publication.js";
 import { ExpressionFailure, type Json, validateExpressionData } from "./expressions.js";
 import { canonicalJson, sortKeys } from "./json-text.js";
 
+export { RunStoreError } from "./database.js";
+
 type Tuple = NonNullable<Awaited<ReturnType<BaseCheckpointSaver["getTuple"]>>>;
 type Config = Tuple["config"];
-type Row = Record<string, SQLOutputValue>;
 
-/** `PRAGMA application_id` of these files ("OWAJ"), and the version of what is in them. */
-const APPLICATION = 0x4f57414a;
-const VERSION = 4;
 const MAX_RUN_NAME_BYTES = 256;
 /** The runs of a schedule have its name and a number. */
 const MAX_SCHEDULE_NAME_BYTES = 239;
@@ -29,31 +27,13 @@ const DEFAULT_EVENT_SOURCE = "urn:open-workflow-agent:api";
 /** Core accepts this event only from its approval service, which this package does not have. */
 const APPROVAL_DECISION = "io.openworkflow.agent.approval.decided";
 
-/**
- * Why a stored run did not start or did not end. `in_use`: another process has the file, or the run is
- * already active. `conflict`: the run was started with another workflow or input. `stopped`: the store
- * was closed or the caller gave up. `failed`: the file cannot be used. No reason ends a run: the same
- * call continues one that was `stopped`, or that `failed` once the file can be used again.
- */
-export class RunStoreError extends Error {
-  constructor(readonly reason: "in_use" | "conflict" | "stopped" | "failed", message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "RunStoreError";
-  }
-}
-
-const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
-/** JSON, except that a negative zero keeps its sign. */
-const encode = (value: unknown): string => JSON.stringify(value, (_, item: unknown) => (Object.is(item, -0) ? rawJSON("-0") : item)) ?? "null";
-const decode = (text: SQLOutputValue): Json => JSON.parse(text as string) as Json;
-
 /** LangGraph's places for writes that replace earlier ones instead of being kept. */
 const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __scheduled__: -2, __interrupt__: -3, __resume__: -4 };
 
 /** Everything below `place`. No place has another control character than the line break that divides its parts. */
 const BELOW = "place > ? || char(10) AND place < ? || char(11)";
 
-const SCHEMA = `
+const FORMAT: Format = { name: "workflow storage", application: 0x4f57414a, version: 4, schema: `
   CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT, parent TEXT, root TEXT NOT NULL, depth INTEGER NOT NULL) STRICT;
   CREATE TABLE children (root TEXT PRIMARY KEY, started INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE schedules (name TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
@@ -62,82 +42,7 @@ const SCHEMA = `
   CREATE TABLE writes (thread TEXT, ns TEXT, checkpoint TEXT, task TEXT, idx INTEGER, path TEXT NOT NULL, channel TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (thread, ns, checkpoint, task, idx)) STRICT;
   CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, id TEXT NOT NULL, event TEXT NOT NULL, bytes INTEGER NOT NULL, received INTEGER NOT NULL, UNIQUE (source, id)) STRICT;
   CREATE TABLE listeners (run TEXT, place TEXT, cursor INTEGER NOT NULL, PRIMARY KEY (run, place)) STRICT, WITHOUT ROWID;
-  PRAGMA application_id = ${APPLICATION};
-  PRAGMA user_version = ${VERSION};
-`;
-
-/** One SQLite file. After a failure nothing more is written, so no run can go on without its records. */
-class Database {
-  private readonly db: DatabaseSync;
-  private readonly statements = new Map<string, StatementSync>();
-  private failure?: unknown;
-
-  constructor(path: string) {
-    try {
-      // The file holds inputs and results, so only its owner may read it.
-      closeSync(openSync(path, "a", 0o600));
-      this.db = new DatabaseSync(path, { timeout: 0 });
-    } catch (cause) {
-      throw new RunStoreError("failed", "workflow storage could not be opened", { cause });
-    }
-    try {
-      // The lock is held until the file is closed or the process ends, however it ends.
-      this.db.exec("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; BEGIN IMMEDIATE");
-      const pragma = (name: string) => Object.values(this.db.prepare(`PRAGMA ${name}`).get()!)[0];
-      if (pragma("application_id") === 0 && pragma("user_version") === 0 && this.db.prepare("SELECT 1 FROM sqlite_schema").get() === undefined) this.db.exec(SCHEMA);
-      else if (pragma("application_id") !== APPLICATION || pragma("user_version") !== VERSION) throw new Error("unknown storage format");
-      this.db.exec("COMMIT");
-    } catch (cause) {
-      this.db.close();
-      // SQLITE_BUSY
-      if ((cause as { errcode?: number }).errcode === 5) throw new RunStoreError("in_use", "workflow storage is in use", { cause });
-      throw new RunStoreError("failed", "workflow storage could not be opened", { cause });
-    }
-  }
-
-  use<T>(work: () => T): T {
-    if (this.failure !== undefined) throw new RunStoreError("failed", "workflow storage failed", { cause: this.failure });
-    try {
-      return work();
-    } catch (cause) {
-      this.failure = cause;
-      throw new RunStoreError("failed", "workflow storage failed", { cause });
-    }
-  }
-
-  private prepared(sql: string): StatementSync {
-    let statement = this.statements.get(sql);
-    if (statement === undefined) this.statements.set(sql, statement = this.db.prepare(sql));
-    return statement;
-  }
-
-  all(sql: string, ...values: SQLInputValue[]): Row[] {
-    return this.use(() => this.prepared(sql).all(...values));
-  }
-
-  run(sql: string, ...values: SQLInputValue[]): void {
-    this.use(() => this.prepared(sql).run(...values));
-  }
-
-  /** All of `work` is stored, or nothing. */
-  together(work: () => void): void {
-    this.use(() => {
-      this.db.exec("BEGIN IMMEDIATE");
-      try {
-        work();
-        this.db.exec("COMMIT");
-      } catch (error) {
-        if (this.db.isTransaction) this.db.exec("ROLLBACK");
-        throw error;
-      }
-    });
-  }
-
-  close(): void {
-    this.failure ??= new Error("closed");
-    this.db.close();
-  }
-}
+` };
 
 /**
  * LangGraph's checkpoints. A thread keeps only its newest one, which is all that continuing needs.
@@ -480,7 +385,7 @@ export class WorkflowStore {
 
   constructor(path: string) {
     if (typeof path !== "string" || path === "" || path.includes("\0")) throw new TypeError("a workflow store needs the path of a file");
-    this.db = new Database(resolve(path));
+    this.db = new Database(resolve(path), FORMAT);
     this.checkpoints = new Checkpoints(this.db);
     try {
       this.inbox = new Inbox(this.db);

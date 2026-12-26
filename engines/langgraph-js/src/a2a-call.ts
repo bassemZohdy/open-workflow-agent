@@ -35,6 +35,9 @@ const METHODS = new Map<Json | undefined, Method>([
   ["agent/getAuthenticatedExtendedCard", { name: "GetExtendedAgentCard", request: "GetExtendedAgentCardRequest", result: agentCard }],
 ]);
 
+/** The names of the protocol itself, which core's agent tools use, with the ones that a workflow uses. */
+export const A2A_METHODS: ReadonlyMap<Json, string> = new Map([...METHODS].map(([own, { name }]) => [name, own as string]));
+
 const failure = (reason: string) => new HttpCallError("A2A call failed", { type: ERROR_TYPE, reason });
 const uncertain = (reason: string) => new OutcomeUnknown("A2A call", reason, "A2A outcome remains unresolved");
 

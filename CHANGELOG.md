@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
   A workflow with a `schedule` can be followed with such a file: `every`, `after`, `cron` and `on` start its runs.
   A stored run can start another workflow with `await: false`, which goes on as a run of its own.
+  `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,
+  and `protocolTools` the MCP, A2A and OpenAPI tools that the host configures.
 
 ### Changed
 
