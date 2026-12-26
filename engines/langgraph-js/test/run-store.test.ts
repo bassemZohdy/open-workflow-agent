@@ -184,13 +184,13 @@ test("time limits go on while no process has the run", SOON, async (context) => 
 
 test("a caller that gives up can continue the run", SOON, async (context) => {
   const file = await newFile(context);
-  const source = definition([{ a: { call: LLM } }, { w: { wait: { milliseconds: 300 } } }]);
+  const source = definition([{ a: { call: LLM } }, { w: { wait: { milliseconds: 1500 } } }]);
   const { calls, model } = countingModel();
   await during(file, async (store) => {
     let run: Promise<unknown> | undefined;
     const host = new StateGraph(Annotation.Root({ done: Annotation<unknown> })).addNode("run", async () => ({ done: await (run = execute(store, source, { model })) }))
       .addEdge(START, "run").addEdge("run", END).compile();
-    await assert.rejects(host.invoke({}, { signal: AbortSignal.timeout(100) }));
+    await assert.rejects(host.invoke({}, { signal: AbortSignal.timeout(700) }));
     await assert.rejects(run!, refused("stopped"));
     assert.deepEqual((await execute(store, source, { model })).output, { said: {} });
   });

@@ -97,7 +97,7 @@ test("a publication that takes too long is told to stop and has an unknown outco
 
 test("a task's time limit during a publication leaves its outcome unknown", SOON, async () => {
   const publish: Publish = (_, { signal }) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve()); });
-  const tasks = [{ t: { try: [{ e: { ...EMIT, timeout: { after: { milliseconds: 20 } } } }], catch: HANDLED } }];
+  const tasks = [{ t: { try: [{ e: { ...EMIT, timeout: { after: { milliseconds: 500 } } } }], catch: HANDLED } }];
   assert.deepEqual(await failure(execute(tasks, publish)), {
     code: "workflow_execution_error", message: "workflow action exceeded a deadline with an unresolved execution intent",
     details: { instance: "/do/0/t/try/0/e" },

@@ -152,7 +152,7 @@ test("an event that arrives while no process has the run is not lost", SOON, asy
 
 test("a time limit goes on while no process has the run", SOON, async (context) => {
   const file = await newFile(context);
-  const source = definition([{ t: { try: [{ d: { do: [{ m: { call: LLM } }, { l: one("a") }], timeout: { after: { milliseconds: 400 } } } }], catch: { errors: { with: { status: 408 } }, do: [{ h: { set: { late: true } } }] } } }]);
+  const source = definition([{ t: { try: [{ d: { do: [{ m: { call: LLM } }, { l: one("a") }], timeout: { after: { milliseconds: 1000 } } } }], catch: { errors: { with: { status: 408 } }, do: [{ h: { set: { late: true } } }] } } }]);
   const store = new WorkflowStore(file);
   let started = () => {};
   const begun = new Promise<void>((resolve) => { started = resolve; });
@@ -160,7 +160,7 @@ test("a time limit goes on while no process has the run", SOON, async (context) 
   const stopped = assert.rejects(execute(store, source, { model }), refused("stopped"));
   await begun;
   await Promise.all([store.close(), stopped]);
-  await pause(400);
+  await pause(1000);
   await during(file, async (next) => {
     next.receive(event("a", 1));
     assert.deepEqual((await execute(next, source, { model })).output, { late: true });

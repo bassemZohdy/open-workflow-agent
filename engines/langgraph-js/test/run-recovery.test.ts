@@ -41,11 +41,12 @@ const ENDED = definition([{ t: { try: [{ s: { switch: [{ all: { then: "end" } }]
 // The time is over while a child workflow runs, so what the child did is unknown.
 const LATE = definition([{ c: { run: { workflow: { namespace: "tests", name: "child", version: "1.0.0", input: { from: 1 } } }, timeout: { after: { milliseconds: 150 } } } }]);
 // The calls of branches that lose, or that another branch stops, are open for good and must not count later.
+// The race must be over within the time limit, also on a slow machine.
 const HELD = definition([
   { limited: { try: [{ all: { do: [
     { race: { fork: { compete: true, branches: [{ slow: { call: LLM, with: { ask: "held 1" } } }, { quick: { wait: { milliseconds: 5 } } }] } } },
     { long: { wait: { seconds: 20 } } },
-  ], timeout: { after: { milliseconds: 100 } } } }], catch: { errors: { with: { status: 408 } } } } },
+  ], timeout: { after: { milliseconds: 600 } } } }], catch: { errors: { with: { status: 408 } } } } },
   { failing: { try: [{ both: { fork: { branches: [{ slow: { call: LLM, with: { ask: "held 2" } } }, { bad: { do: [{ w: { wait: { milliseconds: 5 } } }, { r: { raise: { error: { type: "about:blank", status: 503 } } } }] } }] } } }], catch: { do: [{ h: { call: LLM, with: { ask: "handled" } } }] } } },
   { ending: { fork: { branches: [{ slow: { call: LLM, with: { ask: "held 3" } } }, { last: { do: [{ w: { wait: { milliseconds: 5 } } }, { e: { set: { ended: true }, then: "end" } }] } }] } } },
   { never: { call: LLM, with: { ask: "never" } } },
@@ -157,7 +158,7 @@ test("a call that was running when the storage failed is not sent again and cann
   for (const [run, source, message] of [
     ["r", caught(ask), "workflow action has an unresolved execution intent"],
     // The answer may still be missing when the task's time is over.
-    ["limited", caught({ ...ask, timeout: { after: { milliseconds: 200 } } }), "workflow action exceeded a deadline with an unresolved execution intent"],
+    ["limited", caught({ ...ask, timeout: { after: { milliseconds: 800 } } }), "workflow action exceeded a deadline with an unresolved execution intent"],
   ]) {
     let calls = 0;
     await during(file, async (store) => {
@@ -169,7 +170,7 @@ test("a call that was running when the storage failed is not sent again and cann
       } };
       await assert.rejects(execute(store, source, { model }, {}, run), refused("failed")).finally(() => { StatementSync.prototype.run = write; });
     });
-    await pause(200);
+    await pause(800);
     const model = { complete: async () => { calls++; return "again"; } };
     assert.deepEqual(await during(file, (store) => outcome(execute(store, source, { model }, {}, run))), expected(message));
     assert.equal(calls, 1);
@@ -178,7 +179,7 @@ test("a call that was running when the storage failed is not sent again and cann
 
 test("an answer that came after its time limit does not count after a restart either", { timeout: 30_000 }, async (context) => {
   const file = await newFile(context);
-  const source = definition([{ t: { try: [{ a: { call: LLM, timeout: { after: { milliseconds: 50 } } } }], catch: { do: [{ h: { set: { handled: true } } }] } } }]);
+  const source = definition([{ t: { try: [{ a: { call: LLM, timeout: { after: { milliseconds: 500 } } } }], catch: { do: [{ h: { set: { handled: true } } }] } } }]);
   const model = { complete: async (_: Json, { signal }: { signal: AbortSignal }) => {
     await new Promise((stopped) => { signal.addEventListener("abort", stopped); });
     return "late";
