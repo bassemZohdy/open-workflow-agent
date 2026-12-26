@@ -40,6 +40,8 @@ _POSTLUDE = """
     then error("non-finite expression output") else . end
 """
 
+_DISABLED_FUNCTIONS = frozenset(re.findall(r"^def (\w+)", _PRELUDE, re.MULTILINE))
+
 
 class _Program(Protocol):
     def input_value(self, value: Any) -> Iterator[Any]: ...
@@ -177,6 +179,56 @@ def _tokens(text: str) -> Iterator[tuple[str, int]]:
                 index += 1
 
 
+def _symbols(text: str) -> Iterator[str]:
+    """Words, fields with their dot and single marks; an interpolation reads as a group."""
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == '"':
+            end = _string_end(text, index)
+            index += 1
+            while index < end:
+                if text.startswith("\\(", index):
+                    closing = _group_end(text, index + 1, "(", ")")
+                    yield from ("(", *_symbols(text[index + 2 : closing]), ")")
+                    index = closing + 1
+                else:
+                    index += 2 if text[index] == "\\" else 1
+            index = end + 1
+        elif character == "#":
+            index = _comment_end(text, index)
+        elif match := _SYMBOL.match(text, index):
+            yield match.group()
+            index = match.end()
+        else:
+            index += 1
+
+
+_SYMBOL = re.compile(r"[.$]?[A-Za-z_][A-Za-z0-9_]*|[^\s\w]")
+
+
+def _refuse_disabled_functions(source: str) -> None:
+    """Refuse a call of a disabled function in valid jq, but not a key, field or own definition."""
+    symbols = list(_symbols(source))
+    own: set[str] = set()
+    for index, symbol in enumerate(symbols):
+        # As a key, `def` has a mark after it.
+        if symbol == "def" and re.match(r"\w", symbols[index + 1]):
+            header = symbols[index + 1 : symbols.index(":", index)]
+            own.update(name.removeprefix("$") for name in header)
+    groups: list[str] = []
+    for index, symbol in enumerate(symbols):
+        if symbol in {"(", "[", "{"}:
+            groups.append(symbol)
+        elif symbol in {")", "]", "}"}:
+            groups.pop()
+        elif symbol in _DISABLED_FUNCTIONS - own:
+            previous, following = symbols[index - 1 : index], symbols[index + 1 : index + 2]
+            key = groups[-1:] == ["{"] and previous in (["{"], [","]) and following != ["("]
+            if not key:
+                raise ExpressionError(f"jq function is not enabled: {symbol}")
+
+
 def _compile(source: str, variables: Mapping[str, Any]) -> _Program:
     _check_native_configuration()
     for token, position in _tokens(source):
@@ -253,6 +305,7 @@ class ExpressionEvaluator:
                 for executable, source in _segments(expression):
                     if executable:
                         _compile(source, dict.fromkeys(variables))
+                        _refuse_disabled_functions(source)
             except ExpressionError as exc:
                 if self.mode == "strict" or exc.details.get("reason") == "unsafe_configuration":
                     raise

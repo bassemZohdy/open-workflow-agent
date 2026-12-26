@@ -1,7 +1,7 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25. This is a local development run and not a conformance result. The 144
-tests also pass in
+Recorded 2026-12-25, T13 added 2026-12-26. This is a local development run and not a
+conformance result. All tests but T13 also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
 
 <a id="proposed-tests-run"></a>
@@ -16,8 +16,8 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 138 cases for 18 of the
-443 proposed tests. All 138 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 145 cases for 19 of the
+443 proposed tests. All 145 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
@@ -49,7 +49,7 @@ make at least one case fail.
 | T46 | 41 | The largest safe integers pass as input, literal and result; the next ones are refused, before the run or as a fault that can be caught. Fractions, null against a missing value, Unicode text and key order agree. Every attempt of a request has the same key, and each step of a loop its own. |
 | T63 | 3 | `exit` in a nested scope of a branch leaves only that scope. `end` there ends the workflow, two forks up as well: active siblings never complete, and neither their output nor their exported context is kept. |
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
-| T13 | 13 | Partly; see below. |
+| T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
 
 Notes on the evidence:
 
@@ -100,7 +100,7 @@ These rows of the same parents are not covered:
 
 ## Bridge status
 
-144 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+145 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
@@ -108,6 +108,6 @@ tests to decide what a failing branch does, and neither says so. On all three en
 outcome wins, also if it is a failure; 40 [shared cases](../s4-03-javascript-execution-acceptance.md#competing-branches)
 cover this.
 
-T13 stays unmapped. It requires that unsupported expressions are rejected before the run.
-A syntax error or an unknown function is, but `env` and `input` fail only when they are
-evaluated, on all three engines, so earlier tasks have already run.
+T13 requires that unsupported expressions are rejected before the run. Since 2026-12-26 this
+includes [disabled functions](../workflow-expressions.md) such as `env` and `input`, which failed only when they were
+evaluated before.

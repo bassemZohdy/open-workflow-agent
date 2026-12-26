@@ -56,12 +56,12 @@
   },
   {
     "id": "expr-fault-env-disabled",
-    "tasks": [{"a": {"set": "${ env }"}}],
+    "tasks": [{"a": {"set": "${ def f(env): 1; env }"}}],
     "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/a"}}
   },
   {
     "id": "expr-fault-input-disabled",
-    "tasks": [{"a": {"set": "${ input }"}}],
+    "tasks": [{"a": {"set": "${ def f(input): 1; input }"}}],
     "expected": {"code": "expression_error", "message": "jq expression evaluation failed", "details": {"instance": "/do/0/a"}}
   },
   {

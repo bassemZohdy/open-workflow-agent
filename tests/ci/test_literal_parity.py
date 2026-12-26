@@ -83,7 +83,7 @@ def test_shared_outcome_job_requires_actual_all_three_source_matched_producers()
         {"call": "llm:1.0.0@default"},
         {"wait": {"seconds": 1}},
         {"emit": {"event": {"with": {"source": "https://example.test", "type": "x"}}}},
-        {"raise": {"error": {"status": 400, "type": "https://e.test/a", "title": "${ env }"}}},
+        {"raise": {"error": {"status": 400, "type": "https://e.test/a", "title": "${ .title }"}}},
     ],
 )
 def test_capture_admission_rejects_fixture_operations_that_could_leave_literal_profile(body):
@@ -250,7 +250,7 @@ def test_real_cli_persists_only_complete_matched_evidence_and_leaves_output_unch
     "body",
     [
         {"set": {"value": "${ .a + 1 }"}},
-        {"set": {"value": "${ env }"}},
+        {"set": {"value": "${ error(.a) }"}},
         {"try": [{"inner": {"set": {"x": 1}}}], "catch": {"do": [{"r": {"set": {"y": 2}}}]}},
         {"fork": {"branches": [{"a": {"set": {"v": 1}}}, {"b": {"set": {"v": 2}}}]}},
         {"switch": [{"a": {"when": "${ .x > 0 }", "then": "continue"}}]},

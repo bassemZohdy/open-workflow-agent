@@ -44,6 +44,11 @@ compilation until their deployment/security contracts are implemented.
 
 Ambient environment access (`env`, `$ENV`), input streams, diagnostic writes,
 process control, module imports/metadata and wall-clock `now` are disabled.
+A strict workflow that calls one of them is refused before it starts, also where the
+call would never run: `jq function is not enabled: now`. Fields, object keys and own
+definitions may have these names (`.input`, `{input: .a}`, `def now: 5; now`). If an
+expression defines such a name anywhere, its calls are not refused early, and a call that
+still means the disabled function fails when it runs. In loose mode the text is kept.
 Native diagnostics and their traceback state are discarded before public
 errors are created, so expression constants and user data are not error
 messages. Native iterators are released before their program on every result

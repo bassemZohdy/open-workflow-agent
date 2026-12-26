@@ -1,8 +1,8 @@
 # S4-04 proposed-test mapping feasibility
 
-Updated 2026-12-25: this analysis is older than most of the JavaScript engine. That engine
+Updated 2026-12-26: this analysis is older than most of the JavaScript engine. That engine
 now runs expressions, `switch`, `for`, data flow, retries, timeouts, functions and the `llm`,
-`agent`, `http`, `openapi`, `mcp` and `a2a` calls and child workflows, and reports task histories. 144 rows are therefore
+`agent`, `http`, `openapi`, `mcp` and `a2a` calls and child workflows, and reports task histories. 145 rows are therefore
 [executed](validation-history/s4-04-proposed-tests.md) on all three engines, T04, T06,
 T36 and T63 among them. The rest of this page is kept as recorded.
 

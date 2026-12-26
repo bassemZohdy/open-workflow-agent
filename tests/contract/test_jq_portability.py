@@ -76,7 +76,7 @@ async def test_pinned_jq_types_and_modes_are_isolated_between_invocations(
 
 @pytest.mark.parametrize("engine_name,engine_type", engine_cases())
 @pytest.mark.parametrize(
-    "source", ["empty", "1,2", 'error("secret-value")', "env", "nan", "infinite"]
+    "source", ["empty", "1,2", 'error("secret-value")', "def f(env): 1; env", "nan", "infinite"]
 )
 @pytest.mark.asyncio
 async def test_expression_failures_have_identical_common_errors(

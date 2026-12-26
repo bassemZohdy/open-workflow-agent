@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   model and tools supplied by the host, and it can report native value, update, task and
   message events to the host.
 
+### Changed
+
+- A strict workflow whose expressions call a disabled jq function (`env`, `input`, `inputs`,
+  `debug`, `stderr`, `modulemeta`, `halt`, `halt_error` or `now`) is refused before it starts.
+  Previously it failed only when it reached the call, after earlier tasks had run. This also
+  refuses workflows that never reach the call or handle its failure in jq.
+
 ### Security
 
 - Cleared the fixable dependency advisories reported by the security audit:
@@ -39,6 +46,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A task that contains nested tasks (`do`, `try`/`catch`) now follows its own `then`
   when its last nested task used `then: continue` or `then: exit`. Previously the
   outer `then`, including `then: end`, was ignored and the next task ran.
+- References in data schemas start from the nearest `$id`. Previously a relative reference in a
+  schema document whose `$id` differs from its address could pass admission and fail during the
+  run, and `not`, `if`, `oneOf` and `contains` ignored the `$id` of their own subschema.
+- A schema document with a malformed `$id` or keyword is refused as an invalid data schema instead
+  of ending admission with an internal error.
 - The common runtime type check no longer fails on the optional `psycopg`
   imports in native memory storage when the `postgres` extra is not installed.
 
