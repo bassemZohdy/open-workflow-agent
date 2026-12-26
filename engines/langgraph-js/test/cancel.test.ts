@@ -137,7 +137,7 @@ test("what a cancelled run left behind is removed when the file is opened", SOON
   await interrupt(file, source);
   const kept = left(file);
   const db = new DatabaseSync(file);
-  db.exec("INSERT INTO runs VALUES ('gone', 'f', 'w', '{}', '{}', '{}', NULL)");
+  db.exec("INSERT INTO runs (run, fingerprint, workflow, input, identity, outcome, root, depth) VALUES ('gone', 'f', 'w', '{}', '{}', '{}', 'r', 0)");
   db.exec("INSERT INTO records VALUES ('gone', 'p', 'k', 'w', '1'); INSERT INTO listeners VALUES ('gone', 'p', 1)");
   db.exec("INSERT INTO checkpoints VALUES ('gone' || char(10) || 'r', '', '1', NULL, '1', '1'); INSERT INTO writes VALUES ('gone' || char(10) || 'p', '', '1', 't', 0, '', 'c', '1')");
   db.close();

@@ -1022,12 +1022,23 @@ As in core:
 
 Different from core:
 
-- `await: false` is rejected before the run. Core starts such a child in the background, for which
-  this component has no durable service. `return` and the other kinds of `run` are rejected too.
-- Core stores each child as an invocation of its own. Here only a [stored run](#stored-runs) keeps its
-  children, as a part of the run.
+- `await: false` needs a [stored run](#stored-runs) and is rejected before any other. `return` and the other
+  kinds of `run` are always rejected.
+- Core stores each child as an invocation of its own. Here a stored run keeps the children that it waits for, as a
+  part of the run.
 - A result or error that comes close to the 64 levels that core can store may be refused at a
   slightly different depth.
+
+With `await: false` the task's output is its input, as in core, and the child goes on by itself:
+
+- It is a stored run of its own, named by its ID, and stored together with the output of the task. A crash neither loses
+  it nor starts it twice.
+- It does not end with its parent, whether that one completes, fails or is cancelled, and its own failure does not
+  reach the parent. `store.cancel` ends it by its name.
+- `options.onRun` receives its outcome. After a restart `store.unfinished()` lists it with the name of its `parent`, and
+  the host continues it like any other run.
+- At most 16 of them go on at once in a process, and the others wait. The limits of 1,000 children and 32 levels count over the
+  first run and everything that it led to.
 
 103 shared workflow cases compare the result, the model's prompts and which HTTP requests are the
 same operation on Node, ADK and LangGraph Python, and two more compare the native events with

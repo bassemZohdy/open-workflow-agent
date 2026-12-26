@@ -45,6 +45,8 @@ async def run(directory, mode, name):
     engine._execution_ownership_seconds = 5  # How long a killed process keeps the workflow.
     document = {"dsl": "1.0.3", "namespace": "tests", "name": case["id"], "version": "1.0.0"}
     plan = compile_workflow({"document": document, **case["workflow"]})
+    for workflow in case.get("workflows", []):
+        services.workflow_catalog.register(workflow)
     if mode == "start":
         handle = services.invocations.create(
             engine=name,
@@ -72,7 +74,24 @@ async def run(directory, mode, name):
             for event in case["late"]:
                 await services.event_bus.publish(event, default_source="urn:tests")
         result = await running
-        assert result.status == ("cancelled" if case.get("cancel") else "waiting"), result
+        if "child" in case:
+            assert (result.status, result.output) == ("completed", case["output"]), result
+            query = "SELECT invocation_id FROM invocations WHERE invocation_id != ?"
+            while (
+                not (
+                    children := services.invocations.connection.execute(
+                        query, (handle.invocation_id,)
+                    ).fetchall()
+                )
+                or services.invocations.get(children[0][0]).status != "waiting"
+            ):
+                await asyncio.sleep(0.05)
+            child = services.invocations.get(children[0][0])
+            assert len(children) == 1 and child.parent_invocation_id == handle.invocation_id
+            assert child.parent_task_reference == "/do/0/c"
+            ready["id"] = child.invocation_id
+        else:
+            assert result.status == ("cancelled" if case.get("cancel") else "waiting"), result
         write(directory / "ready.json", ready)
         await asyncio.Event().wait()
     invocation = json.loads((directory / "ready.json").read_text(encoding="utf-8"))["id"]

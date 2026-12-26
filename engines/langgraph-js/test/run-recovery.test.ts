@@ -9,7 +9,7 @@ import type { Json } from "../src/expressions.js";
 import { executeLiteralWorkflow } from "../src/workflow-execution.js";
 import { recordingEvents } from "./event-host.js";
 import { serving } from "./http-server.js";
-import { BEGIN, countingModel, definition, during, execute, interrupt, LLM, newFile, outcome, refused } from "./stored-runs.js";
+import { BEGIN, countingModel, definition, during, execute, failingAfter, interrupt, LLM, newFile, outcome, refused } from "./stored-runs.js";
 
 // Every kind of task whose progress LangGraph does not know: races, retries, loops, limits, children and calls.
 const EVERYTHING = definition([
@@ -68,20 +68,6 @@ const EVENTS: [string, Json][] = [
   ["part", { order: 1, n: 4 }], ["more", 1], ["more", 2], ["last", 1], ["more", 3], ["last", 2],
 ];
 const child = (milliseconds: number) => definition([{ ask: { call: LLM, with: { ask: "${ .from }" } } }, { rest: { wait: { milliseconds } } }], {}, "child");
-
-/** Runs `work` in which only the first `writes` changes of the file succeed. */
-async function failingAfter<T>(writes: number, work: () => Promise<T>): Promise<T> {
-  const { run } = StatementSync.prototype;
-  StatementSync.prototype.run = function (...values) {
-    if (writes-- <= 0) throw new Error("controlled crash");
-    return Reflect.apply(run, this, values) as ReturnType<StatementSync["run"]>;
-  };
-  try {
-    return await work();
-  } finally {
-    StatementSync.prototype.run = run;
-  }
-}
 
 for (const [name, source, step, rest] of [
   ["with every kind of task", EVERYTHING, 11, 5], ["with a retry", RETRIED, 2, 5], ["that ends before a caught failure", ENDED, 3, 5], ["that starts a workflow within a time limit", LATE, 3, 20_000],

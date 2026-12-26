@@ -15,7 +15,7 @@ type Row = Record<string, SQLOutputValue>;
 
 /** `PRAGMA application_id` of these files ("OWAJ"), and the version of what is in them. */
 const APPLICATION = 0x4f57414a;
-const VERSION = 3;
+const VERSION = 4;
 const MAX_RUN_NAME_BYTES = 256;
 /** The runs of a schedule have its name and a number. */
 const MAX_SCHEDULE_NAME_BYTES = 239;
@@ -23,6 +23,8 @@ const MAX_SCHEDULE_NAME_BYTES = 239;
 const MAX_EVENTS = 10_000;
 const MAX_EVENTS_BYTES = 67_108_864;
 const EVENT_BATCH = 128;
+/** How many runs that nothing waits for go on at the same time. As in core. */
+const MAX_DETACHED = 16;
 const DEFAULT_EVENT_SOURCE = "urn:open-workflow-agent:api";
 /** Core accepts this event only from its approval service, which this package does not have. */
 const APPROVAL_DECISION = "io.openworkflow.agent.approval.decided";
@@ -52,7 +54,8 @@ const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __sche
 const BELOW = "place > ? || char(10) AND place < ? || char(11)";
 
 const SCHEMA = `
-  CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT) STRICT;
+  CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT, parent TEXT, root TEXT NOT NULL, depth INTEGER NOT NULL) STRICT;
+  CREATE TABLE children (root TEXT PRIMARY KEY, started INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE schedules (name TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
   CREATE TABLE records (run TEXT, place TEXT, kind TEXT, workflow TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (run, place, kind)) STRICT, WITHOUT ROWID;
   CREATE TABLE checkpoints (thread TEXT, ns TEXT, id TEXT NOT NULL, parent TEXT, checkpoint TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (thread, ns)) STRICT;
@@ -283,13 +286,15 @@ function apart(left: string, right: string): boolean {
 export class Journal {
   constructor(
     private readonly db: Database, readonly checkpoints: Checkpoints, private readonly inbox: Inbox, private readonly run: string, private readonly workflow: string,
+    /** The first run of all that led to this one. */
+    private readonly root: string,
     /** Aborts when the store closes: running calls end normally, but nothing new starts. */
     readonly closing: AbortSignal,
   ) {}
 
   /** The records of a workflow that this run started. */
   of(workflow: string): Journal {
-    return new Journal(this.db, this.checkpoints, this.inbox, this.run, workflow, this.closing);
+    return new Journal(this.db, this.checkpoints, this.inbox, this.run, workflow, this.root, this.closing);
   }
 
   thread(place: string): string {
@@ -314,12 +319,36 @@ export class Journal {
     return value;
   }
 
-  /** How many tasks this workflow has started, or how many workflows the whole run has. */
-  count(kind: "start" | "child"): number {
-    const [row] = kind === "start"
-      ? this.db.all("SELECT count(*) AS n FROM records WHERE run = ? AND kind = ? AND workflow = ?", this.run, kind, this.workflow)
-      : this.db.all("SELECT count(*) AS n FROM records WHERE run = ? AND kind = ?", this.run, kind);
-    return row.n as number;
+  /** How many tasks this workflow has started. */
+  started(): number {
+    return this.db.all("SELECT count(*) AS n FROM records WHERE run = ? AND kind = 'start' AND workflow = ?", this.run, this.workflow)[0].n as number;
+  }
+
+  /** How many workflows the first run and all that it led to have started. */
+  children(): number {
+    return (this.db.all("SELECT started FROM children WHERE root = ?", this.root)[0]?.started ?? 0) as number;
+  }
+
+  /** The task at `place` starts a workflow and waits for it. */
+  startChild(place: string, identity: Json, reference: string): void {
+    this.db.together(() => {
+      this.addChild(place, identity);
+      this.add(place, "sent", reference);
+    });
+  }
+
+  /** The task at `place` starts a workflow as a run of its own, named by its ID, and has the output `output`. */
+  detachChild(place: string, identity: Json & { id: string }, child: Readonly<{ workflow: string; fingerprint: string; input: Json; depth: number }>, output: Json): void {
+    this.db.together(() => {
+      this.addChild(place, identity);
+      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)", identity.id, child.fingerprint, child.workflow, encode(child.input), encode(identity), this.run, this.root, child.depth);
+      this.add(place, "answer", { value: output });
+    });
+  }
+
+  private addChild(place: string, identity: Json): void {
+    this.add(place, "child", identity);
+    this.db.run("INSERT INTO children VALUES (?, 1) ON CONFLICT (root) DO UPDATE SET started = started + 1", this.root);
   }
 
   /** The task of a call at or below `place` that was sent and has no known outcome. */
@@ -398,7 +427,7 @@ export class Journal {
   }
 }
 
-export type StoredRun = Readonly<{ journal: Journal; identity: Json; cancelled: AbortSignal; end: (outcome: Json) => void; release: () => void }>;
+export type StoredRun = Readonly<{ journal: Journal; identity: Json; depth: number; cancelled: AbortSignal; end: (outcome: Json) => void; release: () => void }>;
 
 /** What the events of a schedule have led to since its last run. */
 export type TriggerProgress = Readonly<{ found: Found; events: readonly WorkflowEvent[] }>;
@@ -444,6 +473,8 @@ export class WorkflowStore {
   readonly checkpoints: Checkpoints;
   private readonly inbox: Inbox;
   private readonly active = new Map<string, AbortController>();
+  private readonly queue: (() => Promise<unknown>)[] = [];
+  private detached = 0;
   private readonly closing = new AbortController();
   private idle?: () => void;
 
@@ -451,11 +482,17 @@ export class WorkflowStore {
     if (typeof path !== "string" || path === "" || path.includes("\0")) throw new TypeError("a workflow store needs the path of a file");
     this.db = new Database(resolve(path));
     this.checkpoints = new Checkpoints(this.db);
-    this.inbox = new Inbox(this.db);
-    // What a cancelled run left behind if its process ended before the run had stopped.
-    const ended = "(SELECT run FROM runs WHERE outcome IS NOT NULL)";
-    for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run IN ${ended}`);
-    for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE substr(thread, 1, instr(thread, char(10)) - 1) IN ${ended}`);
+    try {
+      this.inbox = new Inbox(this.db);
+      // What a cancelled run left behind if its process ended before the run had stopped.
+      const ended = "(SELECT run FROM runs WHERE outcome IS NOT NULL)";
+      for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run IN ${ended}`);
+      for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE substr(thread, 1, instr(thread, char(10)) - 1) IN ${ended}`);
+    } catch (error) {
+      // Nobody else could open the file again.
+      this.db.close();
+      throw error;
+    }
   }
 
   /**
@@ -478,10 +515,31 @@ export class WorkflowStore {
     if (this.closing.signal.aborted) throw new RunStoreError("stopped", "workflow storage is closed");
   }
 
-  /** The runs that have not ended, in the order of their names, with what a call needs to continue them. Those of schedules are not here. */
-  unfinished(): { run: string; workflow: string; input: Json }[] {
-    return this.db.all("SELECT run, workflow, input FROM runs WHERE outcome IS NULL AND schedule IS NULL ORDER BY run")
-      .map(({ run, workflow, input }) => ({ run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)) }));
+  /**
+   * The runs that have not ended, in the order of their names, with what a call needs to continue them. Those of
+   * schedules are not here. `parent` is the run that started this one with `await: false`.
+   */
+  unfinished(): { run: string; workflow: string; input: Json; parent?: string }[] {
+    return this.db.all("SELECT run, workflow, input, parent FROM runs WHERE outcome IS NULL AND schedule IS NULL ORDER BY run")
+      .map(({ run, workflow, input, parent }) => ({
+        run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)), ...(parent === null ? {} : { parent: parent as string }),
+      }));
+  }
+
+  /** @internal Starts a run that nothing waits for, or later if too many of them go on. What does not start stays unfinished. */
+  detach(start: () => Promise<unknown>): void {
+    this.queue.push(start);
+    this.startDetached();
+  }
+
+  private startDetached(): void {
+    while (this.detached < MAX_DETACHED && this.queue.length > 0 && !this.closing.signal.aborted) {
+      this.detached++;
+      void this.queue.shift()!().finally(() => {
+        this.detached--;
+        this.startDetached();
+      });
+    }
   }
 
   /**
@@ -543,7 +601,10 @@ export class WorkflowStore {
   /** Removes the result of a run that has ended. Its name can then be used for a new run. */
   forget(run: string): void {
     if (this.active.has(run)) throw new RunStoreError("in_use", "the run is active");
-    this.db.run("DELETE FROM runs WHERE run = ? AND outcome IS NOT NULL", run);
+    this.db.together(() => {
+      this.db.run("DELETE FROM runs WHERE run = ? AND outcome IS NOT NULL", run);
+      this.db.run("DELETE FROM children WHERE root NOT IN (SELECT root FROM runs)");
+    });
   }
 
   /** Starts nothing new, waits for the calls that are running, and closes the file. Unfinished runs can be continued. */
@@ -562,16 +623,17 @@ export class WorkflowStore {
     const text = encode(input);
     let [row] = this.db.all("SELECT * FROM runs WHERE run = ?", run);
     if (row === undefined) {
-      row = { fingerprint, input: text, identity: encode(create()), outcome: null };
-      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, NULL)", run, fingerprint, workflow, text, row.identity);
+      const identity = create();
+      row = { fingerprint, input: text, identity: encode(identity), outcome: null, root: identity.id, depth: 0 };
+      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 0)", run, fingerprint, workflow, text, row.identity, identity.id);
     } else if (row.fingerprint !== fingerprint || row.input !== text) {
       throw new RunStoreError("conflict", "the run was started with another workflow or input");
     }
     if (row.outcome !== null) return { outcome: this.db.use(() => decode(row.outcome)) };
     const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
     return {
-      identity, ...this.activate(run), end: (outcome) => this.end(run, outcome),
-      journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, this.closing.signal),
+      identity, depth: row.depth as number, ...this.activate(run), end: (outcome) => this.end(run, outcome),
+      journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, row.root as string, this.closing.signal),
     };
   }
 
@@ -590,7 +652,7 @@ export class WorkflowStore {
   /** @internal Begins or continues a schedule. `pause` is for `after`, and `create` makes the identity of a run. */
   openSchedule(
     name: string, definition: Readonly<{ workflow: string; fingerprint: string; input: Json; timezone: string; due: number | null; pause: number | null }>,
-    create: () => Record<string, Json>,
+    create: () => { id: string } & Record<string, Json>,
   ): StoredSchedule {
     assertName(name, MAX_SCHEDULE_NAME_BYTES, "schedule");
     this.assertOpen();
@@ -614,7 +676,8 @@ export class WorkflowStore {
       begin: (input, next, to) => this.db.together(() => {
         let { sequence } = this.db.all("SELECT sequence FROM schedules WHERE name = ?", name)[0] as { sequence: number };
         while (this.db.all("SELECT 1 FROM runs WHERE run = ?", `${name}/${sequence}`).length > 0) sequence++;
-        this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, ?)", `${name}/${sequence}`, fingerprint, workflow, encode(input), encode(create()), name);
+        const identity = create();
+        this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, ?, 0)", `${name}/${sequence}`, fingerprint, workflow, encode(input), encode(identity), name, identity.id);
         this.db.run("UPDATE schedules SET due = ?, sequence = ?, found = NULL WHERE name = ?", next, sequence + 1, name);
         if (to !== undefined) advance(to);
       }),

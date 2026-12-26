@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 
 import type { Json } from "../src/expressions.js";
@@ -82,3 +83,28 @@ export async function interrupt(file: string, source: string, options: WorkflowO
 
 /** A first task for `interrupt` that does not change the data. */
 export const BEGIN = { begin: { call: LLM, output: { as: "${ $input }" } } };
+
+/** Runs `work` in which only the first `writes` changes of the file succeed. */
+export async function failingAfter<T>(writes: number, work: () => Promise<T>): Promise<T> {
+  const { run } = StatementSync.prototype;
+  StatementSync.prototype.run = function (...values) {
+    if (writes-- <= 0) throw new Error("controlled crash");
+    return Reflect.apply(run, this, values) as ReturnType<StatementSync["run"]>;
+  };
+  try {
+    return await work();
+  } finally {
+    StatementSync.prototype.run = run;
+  }
+}
+
+/** The runs of a closed file and whether each has an output, an error or no end. */
+export function endings(file: string): [run: string, ending: string][] {
+  const database = new DatabaseSync(file);
+  try {
+    return database.prepare("SELECT run, outcome FROM runs ORDER BY rowid").all()
+      .map(({ run, outcome }) => [run as string, outcome === null ? "none" : Object.keys(JSON.parse(outcome as string) as object)[0]]);
+  } finally {
+    database.close();
+  }
+}

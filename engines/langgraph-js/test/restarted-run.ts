@@ -6,10 +6,11 @@ import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-
 /**
  * One process of a workflow in `proposed-restart-tests.test.ts`. With a workflow it starts a run,
  * and without one it continues what is unfinished. With "decision" in `stop` it
- * stands still when it has stored how a fork ends, and with events it cancels the run and receives them. It writes a line of JSON for each model call and
+ * stands still when it has stored how a fork ends, and with events it cancels the run and receives them. With
+ * `workflows` it stays until it is killed, for a child that the run does not wait for. It writes a line of JSON for each model call and
  * for each outcome.
  */
-const [, , file, workflow, input, stop] = process.argv;
+const [, , file, workflow, input, stop, workflows] = process.argv;
 if (file !== undefined) {
   const say = (line: object) => writeSync(1, `${JSON.stringify(line)}\n`);
   const model = { complete: async (prompt: unknown) => {
@@ -35,10 +36,10 @@ if (file !== undefined) {
     }, 1_500);
   }
   for (const { run, workflow: source, input: value } of runs) {
-    say(await executeLiteralWorkflow(source, value, { model, storage: { store, run } }).then(({ output }) => ({ output }), (error: unknown) => {
+    say(await executeLiteralWorkflow(source, value, { model, workflows: workflows === undefined ? [] : JSON.parse(workflows).map((one: object) => JSON.stringify(one)), storage: { store, run } }).then(({ output }) => ({ output }), (error: unknown) => {
       if (!(error instanceof WorkflowExecutionError)) throw error;
       return { error: error.asDict() };
     }));
   }
-  store.close();
+  if (workflows === undefined) store.close();
 }

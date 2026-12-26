@@ -6,7 +6,9 @@ next process starts, and ``ends`` holds the least and most seconds until the wor
 since its start. ``calls`` are the prompts that the model gets from all processes together. It never
 answers one with ``hold``. The first process is killed while the workflow waits. If ``kill`` is
 ``decision`` it is killed when it has just stored which branch of a ``fork`` won. With ``cancel`` it
-first cancels the waiting workflow and then receives the ``late`` events.
+first cancels the waiting workflow and then receives the ``late`` events. With ``child`` the
+workflow has ended with ``output`` before the kill, and a child that it does not wait for, one of
+``workflows``, goes on and ends with this output.
 """
 
 import json
@@ -72,6 +74,8 @@ def test_killed_workflows_continue_alike_on_every_engine(tmp_path, case, name, e
     time.sleep(max(0, started + case["restart"] - time.time()))
 
     expected = {key: case[key] for key in ("output", "error") if key in case}
+    if "child" in case:
+        expected = {"output": case["child"]}
     endings = [] if "cancel" in case else ["faulted" if "error" in case else "completed"]
     result = finish(tmp_path, "continue", name)
     least, most = case["ends"]

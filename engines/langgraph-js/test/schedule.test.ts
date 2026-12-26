@@ -6,7 +6,7 @@ import type { Json } from "../src/expressions.js";
 import { ModelCallError } from "../src/model-call.js";
 import { WorkflowStore } from "../src/run-store.js";
 import { executeLiteralWorkflow, runSchedule, type ScheduleOptions, WorkflowExecutionError } from "../src/workflow-execution.js";
-import { countingModel, definition, during, LLM, newFile, refused } from "./stored-runs.js";
+import { countingModel, definition, during, endings, failingAfter, LLM, newFile, refused } from "./stored-runs.js";
 
 const SOON = { timeout: 30_000 };
 const ASK = { ask: { call: LLM, with: { given: "${ . }" } } };
@@ -318,4 +318,36 @@ test("an expression that fails stops the call, and the schedule stays", SOON, as
     await assert.rejects(follow(store, source, countingModel()).ended, failed);
     store.cancelSchedule("s");
   });
+});
+
+test("whenever the storage stops, each run is started once", { timeout: 60_000 }, async (context) => {
+  const move = stopClock(context, "2026-01-01T00:00:00Z");
+  const source = definition([{ s: { set: { x: 1 } } }], every(1000));
+  let writes = 0;
+  for (let stopped = true; stopped; writes++) {
+    const file = await newFile(context);
+    move("2026-01-01T00:00:00Z");
+    await during(file, async (store) => {
+      follow(store, source).ended.catch(() => {});
+      await until(() => store.schedules().length === 1);
+    });
+    move("2026-01-01T00:00:03.5Z");
+    stopped = await failingAfter(writes, () => during(file, async (store) => {
+      const { runs, ended } = follow(store, source);
+      let stopped = false;
+      ended.catch(() => { stopped = true; });
+      await until(() => stopped || runs.length === 3);
+      return stopped;
+    })).catch((error: unknown) => {
+      assert.ok(refused("failed")(error), String(error));
+      return true;
+    });
+    await during(file, async (store) => {
+      follow(store, source).ended.catch(() => {});
+      await until(() => store["db"].all("SELECT 1 FROM runs WHERE outcome IS NOT NULL").length >= 3);
+      await pause(20);
+    });
+    assert.deepEqual(endings(file).sort(), [["s/1", "output"], ["s/2", "output"], ["s/3", "output"]], `after ${writes} writes`);
+  }
+  assert.ok(writes > 10);
 });
