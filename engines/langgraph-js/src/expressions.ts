@@ -164,6 +164,9 @@ function segments(text: string): [boolean, string][] {
   return result;
 }
 
+/** The parts of a text that are outside its `${ }` expressions. */
+export const literalSegments = (text: string): string[] => segments(text).filter(([executable]) => !executable).map(([, source]) => source);
+
 function tokens(text: string): [string, number][] {
   const found: [string, number][] = [];
   let index = 0;

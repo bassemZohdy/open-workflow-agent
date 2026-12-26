@@ -39,7 +39,7 @@ test("MCP calls are off unless the host allows HTTP", async () => {
   assert.ok(literalExecutionCapabilities().calls.includes("mcp"));
 });
 
-test("processes, other versions, credentials and templates are rejected before anything runs", async () => {
+test("processes, other versions, credentials and unsupported templates are rejected before anything runs", async () => {
   const { seen, listener } = scripted([HELLO]);
   await serving(listener, async (port) => {
     const url = `http://127.0.0.1:${port}/mcp`;
@@ -47,7 +47,7 @@ test("processes, other versions, credentials and templates are rejected before a
       [call(url, { transport: { stdio: { command: "server" } } }), "/transport"],
       [call(url, { protocolVersion: "2025-06-18" }), "/protocolVersion"],
       [call(url, { protocolVersion: " 2026-07-28" }), "/protocolVersion"],
-      [call(`${url}/{name}`), "/transport/http/endpoint"],
+      [call(`${url}/{+name}`), "/transport/http/endpoint"],
       [call({ uri: url, authentication: { bearer: { token: "x" } } }), "/transport/http/endpoint"],
     ] as const) {
       const { code, details } = await failure(executeLiteralWorkflow(workflow([{ first: call(url) }, { c: task }]), {}, { http: LOCAL }));

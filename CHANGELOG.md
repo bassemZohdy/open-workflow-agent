@@ -29,6 +29,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Templates such as `https://example.test/items/{id}` in the addresses of `http`, `openapi`, `mcp`,
+  `a2a` and `grpc` calls now follow the specification. A name without a value becomes empty text;
+  previously the task failed. A dot belongs to the name, so `{pet.id}` is the property `pet.id` and no
+  longer `id` in `pet`. Values are percent-encoded. Objects and arrays are an `expression_error`. Only
+  addresses written in the workflow are templates, not those that an expression computes. **To migrate**,
+  write nested values and runtime variables such as `{$context}` as an expression:
+  `${ "https://example.test/items/" + (.pet.id | tostring | @uri) }`. `{$context}`, `{.id}` and other forms that the
+  specification does not support are refused before the run. The JavaScript engine component
+  supports the same templates.
 - The `time` of an emitted event and the `instance` of an error must be a date and time (RFC 3339)
   and a JSON Pointer, or an expression. Previously other text such as `yesterday` was accepted, and
   an expression was refused although the specification allows it.

@@ -149,6 +149,11 @@ def _segments(text: str) -> list[tuple[bool, str]]:
     return segments
 
 
+def literal_segments(text: str) -> list[str]:
+    """The parts of a text that are outside its `${ }` expressions."""
+    return [source for executable, source in _segments(text) if not executable]
+
+
 def _tokens(text: str) -> Iterator[tuple[str, int]]:
     """Inspect jq code, including interpolation, without treating literals as code."""
     index = 0

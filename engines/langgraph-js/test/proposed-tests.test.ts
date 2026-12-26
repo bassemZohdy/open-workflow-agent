@@ -25,7 +25,7 @@ type Case = HttpCase & {
   test: string; id: string; workflow?: object; tasks: unknown[]; input: unknown; model?: ModelScript; prompts?: number;
   history: string[]; completes?: string[]; waits?: [least: number, most: number][]; output?: unknown; error?: unknown;
   requests?: string[]; operations?: number[]; workflows?: object[]; within?: number;
-  received?: Received[]; extensions?: string[]; unsupported?: { engines: string[]; error: unknown };
+  received?: Received[]; extensions?: string[]; refused?: string; unsupported?: { engines: string[]; error: unknown };
 };
 
 const sources = (workflows: object[] = []) => workflows.map((workflow) => JSON.stringify(workflow));
@@ -72,10 +72,12 @@ for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
       };
       const options = { http, workflows: sources(run.workflows), model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
       const result = await withEvents(context, run.received, (more) => executeLiteralWorkflow(source(run, observed), run.input as never, { ...options, ...more })).then(({ output }) => ({ output }), (error: unknown) => {
+        if (run.refused !== undefined && error instanceof WorkflowDefinitionError) return { refused: "workflow_schema_error" };
         assert.ok(error instanceof WorkflowExecutionError, String(error));
-        return { error: error.asDict() };
+        return run.refused === undefined ? { error: error.asDict() } : { refused: error.code };
       });
-      assert.deepEqual(withoutIds(result), run.error === undefined ? { output: run.output } : { error: run.error });
+      if (run.refused !== undefined) assert.deepEqual(result, { refused: run.refused });
+      else assert.deepEqual(withoutIds(result), run.error === undefined ? { output: run.output } : { error: run.error });
       assert.equal(prompts.length, run.prompts ?? 0);
       assert.deepEqual(seen.map(({ method, target }) => `${method} ${target}`), run.requests ?? []);
       if (run.operations !== undefined) {

@@ -222,7 +222,17 @@ async function loadOfficialSchema(schemaPath: string): Promise<JsonSchema> {
   ) {
     throw new WorkflowDefinitionError("pinned Open Workflow schema has an unexpected identity or dialect");
   }
-  return schema as JsonSchema;
+  return withoutTemplateFormat(schema) as JsonSchema;
+}
+
+/**
+ * As in core, the format `uri-template` is a note and not a check. The validator's own check refuses the
+ * names `{pet.id}` and `{pet-id}`. Admission checks the templates of the addresses that a workflow calls.
+ */
+function withoutTemplateFormat(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutTemplateFormat);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => key !== "format" || item !== "uri-template").map(([key, item]) => [key, withoutTemplateFormat(item)]));
 }
 
 /** Parse YAML or JSON that holds only plain, unambiguous data. */

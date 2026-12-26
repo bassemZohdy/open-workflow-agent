@@ -11,7 +11,8 @@ import {
   admitExpressions, evaluateExpression, ExpressionCrash, ExpressionFailure, hasExpression, INVALID_DATA, isDynamic, loadExpressions,
   type Jq, type Json, type Variables,
 } from "./expressions.js";
-import { admitHttp, callHttp, hasTemplate, HttpCallError, type HttpHost, type HttpPolicy } from "./http-call.js";
+import { admitHttp, callHttp, HttpCallError, type HttpHost, type HttpPolicy } from "./http-call.js";
+import { admitsTemplate, fillAddresses } from "./endpoint-template.js";
 import { callOpenApi } from "./openapi-call.js";
 import { callMcp, MCP_VERSION } from "./mcp-call.js";
 import { callA2a } from "./a2a-call.js";
@@ -288,12 +289,25 @@ function evaluateSlot(jq: Jq, task: Pick<Task, "reference">, data: Json, value: 
     return result;
   } catch (error) {
     if (error instanceof ExpressionCrash) throw new UncatchableError("expression_error", error.message, task.reference, { reason: "evaluator_crashed" });
-    if (!(error instanceof ExpressionFailure)) throw error;
-    throw new WorkflowExecutionError(
-      "expression_error", error.message, task.reference,
-      error.reason === undefined ? {} : { reason: error.reason },
-      { status: 400, type: EXPRESSION_ERROR_TYPE },
-    );
+    throw expressionError(task, error);
+  }
+}
+
+function expressionError(task: Pick<Task, "reference">, error: unknown): unknown {
+  if (!(error instanceof ExpressionFailure)) return error;
+  return new WorkflowExecutionError(
+    "expression_error", error.message, task.reference,
+    error.reason === undefined ? {} : { reason: error.reason },
+    { status: 400, type: EXPRESSION_ERROR_TYPE },
+  );
+}
+
+/** Fills in the `{name}` templates of a call's addresses from the task input. */
+function callAddresses(task: Task, payload: Json, data: Json): Json {
+  try {
+    return fillAddresses(task.completion!, payload, task.payload, data);
+  } catch (error) {
+    throw expressionError(task, error);
   }
 }
 
@@ -310,7 +324,7 @@ function callInput(jq: Jq, task: Task, data: Json, variables: Variables): Json {
   return payload === undefined ? data : isDynamic(jq, payload) ? evaluateSlot(jq, task, data, payload, variables) : payload;
 }
 
-/** This component holds no credentials and does not fill in endpoint templates. */
+/** This component holds no credentials. */
 function admitHttpArguments(value: unknown, reference: string): void {
   if (!object(value)) reject(reference);
   admitEndpoint(value.endpoint, `${reference}/endpoint`);
@@ -319,7 +333,7 @@ function admitHttpArguments(value: unknown, reference: string): void {
 function admitEndpoint(endpoint: unknown, reference: string): void {
   const uri = object(endpoint) ? endpoint.uri : endpoint;
   if (object(endpoint) && Object.keys(endpoint).some((field) => field !== "uri")) reject(reference);
-  if (typeof uri === "string" && !hasExpression(uri) && hasTemplate(uri)) reject(reference);
+  if (typeof uri === "string" && !admitsTemplate(uri)) reject(object(endpoint) ? `${reference}/uri` : reference);
 }
 
 /** The description's address is text or an expression, as in core. This component holds no credentials. */
@@ -327,7 +341,7 @@ function admitOpenApiArguments(value: unknown, reference: string): void {
   if (!object(value)) reject(reference);
   if (value.authentication !== undefined) reject(`${reference}/authentication`);
   const endpoint = object(value.document) ? value.document.endpoint : undefined;
-  if (typeof endpoint !== "string" || (!hasExpression(endpoint) && hasTemplate(endpoint))) reject(`${reference}/document/endpoint`);
+  if (typeof endpoint !== "string" || !admitsTemplate(endpoint)) reject(`${reference}/document/endpoint`);
 }
 
 /** Only MCP over HTTP: a server that is a process of its own would need the common sandbox. */
@@ -346,7 +360,7 @@ function admitA2aArguments(value: unknown, reference: string): void {
   if (value.agentCard === undefined) return;
   // As in core, the card's address is text or an expression.
   const endpoint = object(value.agentCard) ? value.agentCard.endpoint : undefined;
-  if (typeof endpoint !== "string" || (!hasExpression(endpoint) && hasTemplate(endpoint))) reject(`${reference}/agentCard/endpoint`);
+  if (typeof endpoint !== "string" || !admitsTemplate(endpoint)) reject(`${reference}/agentCard/endpoint`);
 }
 
 /** Only another workflow. A process or container would need the common sandbox. Only a store can keep a child that this one does not wait for. */
@@ -418,7 +432,7 @@ async function act(task: Task, run: Run, send: (sent: () => void) => Promise<Jso
 }
 
 async function callHost(task: Task, data: Json, variables: Variables, run: Run, intend: () => void): Promise<Json> {
-  const value = callInput(run.jq, task, data, variables);
+  const value = callAddresses(task, callInput(run.jq, task, data, variables), data);
   // Until these send their operation, nothing has changed and the outcome is known.
   let sent = !["openapi", "mcp", "a2a"].includes(task.completion!);
   if (sent) intend();

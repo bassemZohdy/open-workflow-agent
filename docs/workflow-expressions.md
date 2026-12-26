@@ -66,6 +66,34 @@ isolation. Module-enabled jq, alternative languages and broader conformance
 remain unsupported. JS implementation and later-stage data-flow/recovery
 semantics are not claimed by this milestone.
 
+## Templates in addresses
+
+The address of an `http`, `openapi`, `mcp`, `a2a` or `grpc` call can hold names in braces, as in
+`https://example.test/items/{id}`. Such a template is not an expression. These rules come from the
+[specification](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md#uri-template):
+
+- A name is a property of the task input, after `input.from`. It is taken as it is: `{pet.id}` is the
+  property `pet.id`, not `id` in `pet`.
+- Text, numbers, booleans and null are allowed. Null and a missing property become empty text. An object
+  or array is an `expression_error` with status 400, which `catch` can handle.
+- Characters with a meaning in a URL are percent-encoded, so `a/b` becomes `a%2Fb`.
+- Runtime variables such as `$context` are not available.
+
+These rules are added:
+
+- Only `{name}` with letters, digits, `_`, `-` and dots between them is supported. Other forms of
+  RFC 6570, such as `{+path}` or `{a,b}`, and single braces are refused before the run.
+- Only an address that is written in the workflow is a template. One that contains an expression is
+  used as it is and must not have other braces.
+- A value that would turn a part of the path into `.` or `..` is an `expression_error`, because a URL
+  drops such parts.
+
+Use an expression for anything else:
+
+```yaml
+endpoint: ${ "https://example.test/items/" + (.pet.id | tostring | @uri) }
+```
+
 Evidence: [core jq fixtures](../tests/core/test_expressions.py),
 [shared native adapter outcomes](../tests/contract/test_jq_portability.py),
 the existing contract suite, the Windows CI expression/admission job and

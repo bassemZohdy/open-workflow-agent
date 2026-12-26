@@ -61,15 +61,17 @@ test("HTTP calls are off unless the host allows them", async () => {
   assert.equal((await failure(executeLiteralWorkflow(workflow([{ c: { call: "llm:1.0.0@default" } }]), {}, { http: LOCAL }))).code, "unsupported_workflow_feature");
 });
 
-test("credentials and endpoint templates are rejected before anything runs", async () => {
+test("credentials and unsupported endpoint templates are rejected before anything runs", async () => {
   const { seen, listener } = scripted([{ body: "1" }]);
   await serving(listener, async (port) => {
     const url = `http://127.0.0.1:${port}/`;
-    for (const endpoint of [
-      { uri: url, authentication: { bearer: { token: "x" } } }, { uri: url, authentication: { use: "known" } }, `${url}{id}`, { uri: `${url}{id}` },
-    ]) {
+    for (const [endpoint, at] of [
+      [{ uri: url, authentication: { bearer: { token: "x" } } }, ""], [{ uri: url, authentication: { use: "known" } }, ""],
+      ...["{+id}", "{#id}", "{?id}", "{a,b}", "{id:3}", "{id*}", "{.id}", "{$id}", "{a..b}", "{a.}", "{}", "{{id}}", "{id", "id}", "{id}/${.id}"].map((path) => [`${url}${path}`, ""]),
+      [{ uri: `${url}{+id}` }, "/uri"],
+    ] as [unknown, string][]) {
       const { code, details } = await failure(executeLiteralWorkflow(workflow([{ first: get(url) }, { c: get(endpoint) }]), {}, { http: LOCAL }));
-      assert.deepEqual({ code, details }, { code: "unsupported_workflow_feature", details: { reference: "/do/1/c/with/endpoint" } });
+      assert.deepEqual({ code, details }, { code: "unsupported_workflow_feature", details: { reference: `/do/1/c/with/endpoint${at}` } }, JSON.stringify(endpoint));
     }
     // An endpoint from data is checked when the call is reached.
     const { message } = await failure(executeLiteralWorkflow(workflow([{ c: get("${ .url }") }]), { url: `${url}{id}` }, { http: LOCAL }));

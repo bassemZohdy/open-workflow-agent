@@ -54,6 +54,7 @@ from .effects import (
     EffectReceipt,
     effect_request_digest,
 )
+from .endpoint_templates import expand_endpoint_templates, validate_endpoint_templates
 from .errors import (
     AgentError,
     ExpressionError,
@@ -98,7 +99,7 @@ from .observability import EventSink, NullEventSink, WorkflowEvent
 from .openapi_client import _OpenApiOutcomeUncertain
 from .ownership import ExecutionLease
 from .persistence import ExecutionHandle
-from .protocols import MCP_PROTOCOL_VERSION, PROTOCOL_DATA_FIELDS
+from .protocols import MCP_PROTOCOL_VERSION
 from .resources import SchemaResource, materialize_schema_resources, with_absolute_references
 from .resources import schema_registry as build_schema_registry
 from .retry import RetryPolicy
@@ -493,6 +494,7 @@ def validate_capabilities(
                 )
             if call in SUPPORTED_PROTOCOL_CALLS or call == "grpc":
                 _validate_protocol_authentication(definition.get("with"), f"{reference}/with")
+                validate_endpoint_templates(definition.get("with"), f"{reference}/with")
             if call == "mcp":
                 with_value = definition.get("with")
                 protocol_version = (
@@ -2194,7 +2196,7 @@ class WorkflowExecutor:
             if str(definition["call"]) in {"http", "mcp", "a2a", "openapi", "grpc"} and isinstance(
                 payload, Mapping
             ):
-                payload = _resolve_protocol_endpoints(payload, state.data, state.variables)
+                payload = expand_endpoint_templates(payload, definition.get("with"), state.data)
                 payload = {
                     **payload,
                     "operation_id": self._protocol_operation_id(
@@ -4466,41 +4468,6 @@ def _validate_run_capability(definition: Any, reference: str) -> None:
         raise WorkflowSemanticError(
             f"run.workflow requires namespace, name, and version at {reference}"
         )
-
-
-def _resolve_protocol_endpoints(
-    payload: Mapping[str, Any], data: Any, variables: Mapping[str, Any]
-) -> dict[str, Any]:
-    endpoint_keys = {"endpoint", "server", "uri", "url"}
-
-    def resolve(value: Any, key: str | None = None) -> Any:
-        if isinstance(value, Mapping):
-            return {
-                name: copy.deepcopy(item)
-                if name in PROTOCOL_DATA_FIELDS or name == "headers"
-                else resolve(item, str(name))
-                for name, item in value.items()
-            }
-        if isinstance(value, list):
-            return [resolve(item, key) for item in value]
-        if key not in endpoint_keys or not isinstance(value, str):
-            return value
-
-        def replace(match: re.Match[str]) -> str:
-            expression = match.group(1).strip()
-            lookup = expression[1:] if expression.startswith("$") else expression
-            resolved = _path_get(data, lookup.lstrip("."))
-            if resolved is None and lookup in variables:
-                resolved = variables[lookup]
-            if resolved is None:
-                raise WorkflowSemanticError(
-                    f"unable to resolve protocol endpoint template: {{{expression}}}"
-                )
-            return str(resolved)
-
-        return re.sub(r"\{([^{}]+)\}", replace, value)
-
-    return cast(dict[str, Any], resolve(payload))
 
 
 def _retry_attempts(value: Any) -> int:

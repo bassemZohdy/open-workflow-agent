@@ -8,6 +8,7 @@ required field, the schema refuses the workflow. ``workflows`` holds what ``run`
 ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same rows.
 """
 
+import asyncio
 import copy
 import json
 import os
@@ -90,7 +91,12 @@ async def outcome(row, workflow, services, engine, name):
         workflow_version=plan.version,
         workflow_fingerprint=plan.fingerprint,
     )
-    result = await engine.invoke(plan, handle, row["input"])
+    async with asyncio.timeout(30):
+        result = await engine.invoke(plan, handle, row["input"])
+        # The engine stores a run that waits and continues it later.
+        while result.status not in {"completed", "faulted"}:
+            await asyncio.sleep(0.01)
+            result = services.invocations.get(handle.invocation_id)
     if result.status == "completed":
         return {"output": result.output}
     return {"error": result.error}
@@ -117,7 +123,7 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 152
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 186
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None

@@ -14,7 +14,8 @@ can start; ``history`` leaves out their tasks, and every ID in a result is ``@in
 idempotency keys of the requests in the order in which they first appear. ``extensions`` holds the
 native extensions that the workflow requires, and ``unsupported`` the error of the engines without
 them. An engine whose SDK is not installed has none of them. ``received`` holds the events that
-arrive before the workflow starts.
+arrive before the workflow starts. ``refused`` holds only the code of the refusal, because
+engines word some of them differently.
 """
 
 import asyncio
@@ -120,11 +121,14 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
                 with pytest.raises(OwaError) as refused:
                     await start()
                 error = refused.value
-                assert {
-                    "code": error.code,
-                    "message": error.message,
-                    "details": error.details,
-                } == case["error"]
+                if "refused" in case:
+                    assert error.code == case["refused"]
+                else:
+                    assert {
+                        "code": error.code,
+                        "message": error.message,
+                        "details": error.details,
+                    } == case["error"]
                 assert not model.calls and not requests
                 events = (item.as_dict()["type"] for item in services.lifecycle_events.snapshot(9))
                 assert not [event for event in events if ".task." in event]

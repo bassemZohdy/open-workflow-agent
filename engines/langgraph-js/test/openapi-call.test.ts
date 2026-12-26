@@ -53,13 +53,13 @@ test("OpenAPI calls are off unless the host allows HTTP", async () => {
   assert.ok(literalExecutionCapabilities().calls.includes("openapi"));
 });
 
-test("credentials, templates and other forms of the address are rejected before anything runs", async () => {
+test("credentials, unsupported templates and other forms of the address are rejected before anything runs", async () => {
   const { seen, listener } = scripted([{ json: description(), headers: JSON_TYPE }]);
   await serving(listener, async (port) => {
     const url = `http://127.0.0.1:${port}/api`;
     for (const [task, at] of [
       [call(url, { authentication: { bearer: { token: "x" } } }), "authentication"], [call(url, { authentication: { use: "known" } }), "authentication"],
-      [call(`${url}/{id}`), "document/endpoint"], [call({ uri: url }), "document/endpoint"],
+      [call(`${url}/{+id}`), "document/endpoint"], [call({ uri: url }), "document/endpoint"],
       [call({ uri: url, authentication: { use: "known" } }), "document/endpoint"],
     ] as const) {
       const { code, details } = await failure(executeLiteralWorkflow(workflow([{ first: call(url) }, { c: task }]), {}, { http: LOCAL }));

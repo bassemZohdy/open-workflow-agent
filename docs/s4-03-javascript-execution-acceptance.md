@@ -911,10 +911,12 @@ As in core:
 - If a task or workflow `timeout` ends while a request is running, the outcome is unknown. The
   workflow fails, and nothing catches or repeats the call.
 
+The address of an HTTP, OpenAPI, MCP or A2A call can be a [template](workflow-expressions.md#templates-in-addresses)
+such as `https://example.test/items/{id}`.
+
 Different from core:
 
-- Endpoint templates such as `/items/{id}` and `endpoint.authentication` are rejected. Build
-  the endpoint with an expression instead. This component holds no credentials.
+- `endpoint.authentication` is rejected. This component holds no credentials.
 - A workflow cannot set the headers of the connection itself, such as `Host`. It also ignores
   proxies of the environment, and refuses compressed responses, which it does not ask for.
 - A response with a number that JavaScript cannot hold exactly, or that is nested deeper than
@@ -922,7 +924,7 @@ Different from core:
 - The key is a hash and has another form than core's. It is new for every run and stays
   the same when a [stored run](#stored-runs) continues. With `output: response`, the headers that the client adds itself also differ.
 
-64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
+87 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and
 time limits. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
@@ -962,7 +964,7 @@ Different from core:
 - A description cannot define the headers of the connection itself, such as `Expect`.
 - The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
 
-224 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+225 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. Node tests cover the differences and limits. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
@@ -989,7 +991,7 @@ As in core:
 
 Different from core:
 
-- `transport.stdio`, `authentication` and endpoint templates are always rejected before the run.
+- `transport.stdio` and `authentication` are always rejected before the run.
   This component starts no processes and holds no credentials.
 - A header that cannot be sent is a `tool_error`, because nothing was sent. In core the outcome is
   unknown.
@@ -1004,7 +1006,7 @@ The shapes of the results are written out in `src/mcp-call.ts`. The official Jav
 not give core's results: it fills in a missing `content`, refuses data that is not valid Base64
 and keeps unknown fields.
 
-288 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+290 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an MCP implementation. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
@@ -1036,15 +1038,15 @@ As in core:
 
 Different from core:
 
-- `authentication` and endpoint templates are always rejected before the run. Braces in the address
-  that a card names are a `tool_error`.
+- `authentication` is always rejected before the run. Braces in the address that a card names are a
+  `tool_error`.
 - The Python client converts some values of the wrong type, such as `totalSize: "5"`, and accepts a
   field that is given under both of its names. This component refuses them.
 - The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
 
 The fields of the messages are written out in `src/a2a-types.ts`, so the package needs no A2A SDK.
 
-439 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+441 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an A2A implementation. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 

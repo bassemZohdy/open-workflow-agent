@@ -40,16 +40,16 @@ test("A2A calls are off unless the host allows HTTP", async () => {
   assert.ok(literalExecutionCapabilities().calls.includes("a2a"));
 });
 
-test("credentials and templates are rejected before anything runs", async () => {
+test("credentials and unsupported templates are rejected before anything runs", async () => {
   const { seen, listener } = scripted([HELLO]);
   await serving(listener, async (port) => {
     const url = `http://127.0.0.1:${port}/a2a`;
     const authentication = { bearer: { token: "x" } };
     for (const [given, at] of [
-      [{ server: `${url}/{name}` }, "/server"],
-      [{ server: { uri: `${url}/{name}` } }, "/server"],
+      [{ server: `${url}/{+name}` }, "/server"],
+      [{ server: { uri: `${url}/{+name}` } }, "/server/uri"],
       [{ server: { uri: url, authentication } }, "/server"],
-      [{ agentCard: { endpoint: `${url}/{name}` } }, "/agentCard/endpoint"],
+      [{ agentCard: { endpoint: `${url}/{+name}` } }, "/agentCard/endpoint"],
       [{ agentCard: { endpoint: { uri: url, authentication } } }, "/agentCard/endpoint"],
       [{ agentCard: { endpoint: { uri: url } } }, "/agentCard/endpoint"],
     ] as const) {

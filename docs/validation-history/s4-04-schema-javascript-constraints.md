@@ -66,9 +66,12 @@ accepted before are refused. [Shared cases](../../tests/fixtures/javascript-emit
 The value that an
 expression gives is not checked, on any engine.
 
-URI fields still differ. The JavaScript validator refuses characters that a URI cannot have, as in
-`https://example.test/^`; core checks only the pattern in the schema and accepts them. Nothing was
-found that core refuses and JavaScript accepts.
+URI fields differed too until 2026-12-26: the JavaScript validator refused characters that a URI cannot have, as
+in `https://example.test/^`, and also valid templates such as `{pet.id}`. Core checks only the pattern in the schema. The JavaScript
+engine now leaves out the format `uri-template` when it checks a workflow, so it does the same. The packaged
+schema file and its checksum are unchanged, and the comparison above still uses it as it is.
+Both gave the same verdict on 2747 generated addresses, types and sources, except for text that ends with a line
+break. Python's patterns allow one there and JavaScript's do not.
 
 ## Not claimed
 

@@ -26,7 +26,6 @@ from open_workflow_agent.workflow import (
     _merge,
     _nested_task_lists,
     _path_get,
-    _resolve_protocol_endpoints,
     _retry_allowed,
     _retry_attempts,
     _retry_delay,
@@ -489,7 +488,7 @@ def test_workflow_helpers_cover_validation_and_retry_edges():
     assert _error_details(RuntimeError("boom"))["code"] == "workflow_execution_error"
 
 
-def test_workflow_helpers_cover_task_shapes_and_endpoint_templates():
+def test_workflow_helpers_cover_task_shapes():
     assert _task_body({"do": [{"one": {"set": {"x": 1}}}]}) == [{"one": {"set": {"x": 1}}}]
     assert _task_body({"set": {"x": 1}}) == [{"set": {"x": 1}}]
     assert _task_body("invalid") == []
@@ -506,12 +505,6 @@ def test_workflow_helpers_cover_task_shapes_and_endpoint_templates():
         ("/do/0/one", {}),
         ("/do/1", "bad"),
     ]
-    payload = {"endpoint": "https://{.host}/api/{ $path }", "nested": [{"url": "{missing}"}]}
-    assert _resolve_protocol_endpoints(
-        payload, {"host": "service.test"}, {"path": "v1", "missing": "fallback"}
-    ) == {"endpoint": "https://service.test/api/v1", "nested": [{"url": "fallback"}]}
-    with pytest.raises(WorkflowSemanticError, match="unable to resolve"):
-        _resolve_protocol_endpoints({"endpoint": "https://{missing}"}, {}, {})
 
 
 def test_expression_evaluator_supports_wrapped_object_and_list_expressions():

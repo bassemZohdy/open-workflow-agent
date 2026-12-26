@@ -1,7 +1,7 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25, T13, T22 and its field rows added 2026-12-26. This is a local development run
-and not a conformance result. All tests except T22 and its rows also pass in
+Recorded 2026-12-25, T13, T22, T55 and their field rows added 2026-12-26. This is a local development run
+and not a conformance result. All tests except T22, T55 and their rows also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`.
 
 <a id="proposed-tests-run"></a>
@@ -16,8 +16,8 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 159 cases for 20 of the
-443 proposed tests. All 159 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 179 cases for 21 of the
+443 proposed tests. All 179 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
@@ -53,6 +53,7 @@ make at least one case fail.
 | T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
 | T22 | 12 | `one`, `all` in the order of arrival, `any`, and `any` until a condition or until events. With an event missing, `all` and `until` do not complete. The event that ends an `any` is taken but is not part of the result. |
 | T21 | 2 | An event with a source and ID that are already known counts once, and does not start an action again. All events here came before the listener. A [third case](#proposed-restart-run) has an event after cancellation. |
+| T55 | 20 | The outcome of each [conflict](#schema-and-text-conflicts) between the schema and the text of the specification. |
 
 Notes on the evidence:
 
@@ -77,11 +78,11 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 152 of them, whose parents are T04, T06, T12, T17, T18, T22, T36 and T40:
+covers 186 of them, whose parents are T04, T06, T12, T17, T18, T22, T36, T40 and T55:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields
-  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For twelve
+  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For 16
   rows one of the two is a refusal before the run. For `run: workflow` another workflow runs.
 - The schema refuses values of the wrong type and, for most required fields, a missing one.
 
@@ -100,9 +101,28 @@ These rows of the same parents are not covered:
 | `P-AS130`, `P-AS134` to `P-AS136` | MCP servers that run as a process, which it does not have either. |
 | `P-AS131`, `options` of an MCP transport | The specification gives them no meaning, and all three engines refuse them. |
 | `P-AS138`, `description` of an MCP client | The packaged schema has `version` instead. All three engines refuse a description. |
-| `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
+| `P-AS023`, `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
 | `P-AS165` to `P-AS196` | Scripts, shell commands and containers, and `return`, which it does not have either. |
 | `P-AS305`, `P-AS337` | Extensions and external schemas, which it does not have either. |
+
+`P-AS016` and `P-AS021`, named authentications and secrets, are refused by all three engines, so their rows show
+the refusal.
+
+<a id="schema-and-text-conflicts"></a>
+
+## Conflicts between the schema and the text
+
+T55 names four places where the packaged schema and the [text](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md)
+of the specification disagree or leave something open. The schema file is not changed. These are the decisions:
+
+| Subject | Conflict | Decision |
+| --- | --- | --- |
+| `evaluate` | The text requires `language` and `mode` and also names defaults. The schema requires neither. | Both may be absent, and the defaults `jq` and `strict` apply. Another language is refused as unsupported, another mode by the schema. |
+| URI templates | The text allows only `{name}`, takes a dot as a part of the name and replaces a missing value with empty text. The format in the schema allows more, and the JavaScript validator's version of it no dots. | The text applies to the [addresses of calls](../workflow-expressions.md#templates-in-addresses). Other forms are refused before the run. |
+| `certificate` authentication | The text names it without any property. The schema does not have it. | Refused by the schema. |
+| Reference beside a definition | In the text, `use` and the schemes of an authentication can stand side by side, and `document` and `resource` of a data schema are each ignored if the other is set. The schema allows only one of them. | Refused by the schema. A function of the workflow cannot take the name of a call or of a catalog function either. |
+
+No issue was opened in the specification's repository.
 
 <a id="proposed-restart-run"></a>
 
@@ -142,6 +162,7 @@ Exactly one end of the workflow is reported.
 [Node](../../engines/langgraph-js/test/proposed-restart-tests.test.ts) continues when the host starts the run again.
 The cases fail if the JavaScript engine forgets the stored due time, start time or decision. T19 also names worker leases
 and failover, which these cases do not cover, and a wait of 60 seconds, which is 30 here.
+All eleven also pass in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51982419120) at `c5507f3`.
 
 T26 and T57 kill the process after an outside call took effect and before its answer was stored. They
 expect the call to be settled through its idempotency key. All three engines let the run fail as unresolved
@@ -178,7 +199,7 @@ passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/o
 
 ## Bridge status
 
-178 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+213 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
