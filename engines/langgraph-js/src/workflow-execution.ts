@@ -30,6 +30,7 @@ import {
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
 import { CANCELLED, type Journal, RunStoreError, type StoredSchedule, type WorkflowStore } from "./run-store.js";
+import { type Detail, lifecycleEvent, type LifecycleEvent, type LifecycleEventType } from "./lifecycle-events.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
 import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError, workflowSource } from "./workflow-definition.js";
 
@@ -169,8 +170,8 @@ type Run = Readonly<{
   /** Starts a run that is stored under the name `run`, and does not wait for it. Only a stored run has this. */
   detach?: (run: string, text: string, workflow: AdmittedWorkflow, input: Json) => void;
   identity: Identity;
-  /** Reports the identity of a workflow that this one starts. */
-  announce: (invocation: Invocation) => void;
+  /** Reports the identity of a workflow that this one starts, and gives what reports its events. */
+  announce: Announce; notify: Notify;
 }>;
 
 /**
@@ -507,7 +508,15 @@ async function pause(task: Task, data: Json, variables: Variables, run: Run): Pr
   if (Date.now() / 1000 + delay > Number.MAX_SAFE_INTEGER) {
     throw new WorkflowExecutionError("expression_error", INVALID_DATA, task.reference, { reason: "invalid_json" }, { status: 400, type: EXPRESSION_ERROR_TYPE });
   }
+  const known = run.journal?.find<{ due: number }>(run.place, "wait");
+  if (known === undefined || known.due > Date.now()) waiting(task, run);
   await sleepUntil(run, "wait", delay);
+  run.notify("WorkflowResumed", { ...ofTask(task), reason: "wait_elapsed" });
+}
+
+function waiting(task: Task, { notify }: Run): void {
+  notify("TaskWaiting", ofTask(task));
+  notify("WorkflowWaiting", ofTask(task));
 }
 
 /** jq truthiness: only `null` and `false` are false, so a literal string is true. */
@@ -670,6 +679,48 @@ export type Invocation = Readonly<{
   parentInvocationId: string | null;
   parentTaskReference: string | null;
 }>;
+
+/** Reports an event of one run of a workflow. */
+type Notify = (type: LifecycleEventType, detail?: Detail) => void;
+type Announce = (workflow: AdmittedWorkflow, identity: Identity) => Notify;
+
+function announcer({ onInvocation, onLifecycleEvent }: WorkflowOptions): Announce {
+  const [announce, report] = [heard(onInvocation), heard(onLifecycleEvent)];
+  return (workflow, identity) => {
+    const invocation = invocationOf(workflow, identity);
+    announce(invocation);
+    if (onLifecycleEvent === undefined) return () => {};
+    const { parent } = identity;
+    const origin = {
+      invocation_id: invocation.invocationId, session_id: invocation.sessionId, workflow_name: invocation.workflowName, workflow_version: invocation.workflowVersion,
+      engine: RUNTIME.metadata.engine, ...(parent === null ? {} : { parent_invocation_id: parent.id, parent_task_reference: parent.task }),
+    };
+    return (type, detail = {}) => report(lifecycleEvent(type, origin, detail));
+  };
+}
+
+const ofTask = ({ name, reference }: Pick<Task, "name" | "reference">): Detail => ({ task_name: name, task_reference: reference });
+
+/** Reports how a task or a run began and ended. What the store left unfinished has no end. */
+async function reported<T>(kind: "Task" | "Workflow", run: Pick<Run, "notify" | "count" | "signal" | "deadlines">, detail: Detail, action: () => Promise<T>): Promise<T> {
+  const { notify, count, signal } = run;
+  const begin = performance.now();
+  const end = (more: Detail) => ({ ...detail, duration: elapsed(begin), ...more });
+  notify(`${kind}Started`, detail);
+  let result: T;
+  try {
+    result = await action();
+  } catch (error) {
+    if (error instanceof RunStoreError) throw error;
+    for (const deadline of run.deadlines ?? []) deadline.check();
+    const cancelled = error instanceof WorkflowExecutionError && error.code === CANCELLED.error.code;
+    if (cancelled || signal?.aborted) notify(`${kind}Cancelled`, end({ reason: count.ended ? "workflow_end" : "cancelled", ...(cancelled ? { error: { code: CANCELLED.error.code } } : {}) }));
+    else if (error instanceof WorkflowExecutionError) notify(`${kind}Faulted`, end({ error: { code: error.code } }));
+    throw error;
+  }
+  notify(`${kind}Completed`, end({}));
+  return result;
+}
 
 function invocationOf({ definition, fingerprint }: AdmittedWorkflow, { id, session, user, parent }: Identity): Invocation {
   const { name, version } = (definition as { document: { name: string; version: string } }).document;
@@ -1127,7 +1178,11 @@ async function perform(
             // A delay that would use up the remaining time is not started.
             if (journal?.find(run.place, "delay") !== undefined || delay < total - elapsed(firstFailure)) {
               await sleepUntil(run, "delay", delay);
-              if (elapsed(firstFailure) < total) continue;
+              if (elapsed(firstFailure) < total) {
+                const failed = String(caught.instance);
+                budget.notify("TaskRetried", { task_name: failed.slice(failed.lastIndexOf("/") + 1).replaceAll("~1", "/").replaceAll("~0", "~"), task_reference: failed, attempt: retries + 1, error: { code: error.code } });
+                continue;
+              }
             }
             journal?.add(run.place, "handle", true);
           }
@@ -1221,6 +1276,7 @@ async function listen(
   const strategy = eventStrategy(to, (value) => evaluateSlot(jq, task, data, value, vars));
   const expressions = eventExpressions(jq, task, vars);
   const next = async (ordinal: number, found: typeof NOTHING_FOUND): Promise<ListenerProgress> => {
+    waiting(task, run);
     for (let cursor = journal.listen(place); ; await journal.arrival(cursor, run.signal)) {
       const events = journal.events(cursor);
       for (const { sequence, event } of events) {
@@ -1232,6 +1288,7 @@ async function listen(
         if (taken === undefined) continue;
         const progress = { ...state, sequence, ...(taken ? { event } : {}) } as ListenerProgress;
         journal.take(place, ordinal, progress);
+        if (taken) run.notify("WorkflowResumed", { ...ofTask(task), event_name: event.type, reason: "event_received" });
         return progress;
       }
       assertActive(run);
@@ -1343,6 +1400,14 @@ async function runScope(
         startedAt = startTime();
         journal?.add(place, "start", startedAt);
       }
+      return reported("Task", budget, ofTask(task), async () => {
+        const update = await work(state, visits, place, startedAt);
+        checkTime(budget);
+        assertRunning(budget.signal);
+        return update;
+      });
+    };
+    const work = async (state: typeof State.State, visits: Record<string, number>, place: string, startedAt: Json) => {
       const settle = (outcome: Outcome, next: string, endsWorkflow: boolean) => {
         const ended = outcome.ended || endsWorkflow;
         if (progress !== undefined) {
@@ -1354,7 +1419,7 @@ async function runScope(
       const { name, reference, definition } = task;
       const own = { name, reference, definition, input: state.data, startedAt };
       const outer: Variables = { ...bindings, context: state.context, task: own };
-      const done = await runTimed({ ...budget, path: `${budget.path}\n${visit} ${task.key}`, place }, task.timeout, clockOf(startedAt), () => timedOut(`task ${name} timed out`, reference, { task: name, timeout_seconds: task.timeout!, instance: reference }),
+      const done = await runTimed({ ...budget, path: `${budget.path}\n${visits[task.key]} ${task.key}`, place }, task.timeout, clockOf(startedAt), () => timedOut(`task ${name} timed out`, reference, { task: name, timeout_seconds: task.timeout!, instance: reference }),
         (run) => perform(task, state, run, bindings, outer));
       // A skipped task keeps its data and context but still follows its own transition.
       if (done === undefined) return settle({ data: state.data, context: state.context, ended: false }, task.next, task.endsWorkflow);
@@ -1561,19 +1626,19 @@ async function runChild(task: Task, address: Address, data: Json, input: Json, r
     return data;
   }
   if (known === undefined) run.journal?.startChild(run.place, identity, reference);
-  run.announce(invocationOf(workflow, identity));
+  const notify = run.announce(workflow, identity);
   const journal = run.journal?.of(id);
   const variables = runVariables(workflow.definition, input, identity);
   const shared: Run = {
     // A child that is started again is another run, so its calls are new operations.
-    ...run, path: id, identity, journal, count: { steps: journal?.started() ?? 0, ended: false }, end: undefined, depth: run.depth + 1,
+    ...run, path: id, identity, notify, journal, count: { steps: journal?.started() ?? 0, ended: false }, end: undefined, depth: run.depth + 1,
     // The child stops with these too, but only this task answers for what it left unresolved.
     deadlines: run.deadlines?.map(({ signal, check }) => ({ signal, check })),
   };
   let error: Json;
   try {
     // Outside the graph of this workflow, whose events and state are not the child's.
-    const output = await outsideCallingGraph(() => runWorkflow(workflow, input, variables, shared, (start) => start()));
+    const output = await reported("Workflow", shared, {}, () => outsideCallingGraph(() => runWorkflow(workflow, input, variables, shared, (start) => start())));
     if (depthOf(output) <= MAX_RECORD_DEPTH) {
       settle(run, { value: output });
       return output;
@@ -1649,6 +1714,12 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
    * reports the same one again when it goes on or has ended. What it throws is ignored.
    */
   onInvocation?: (invocation: Invocation) => void;
+  /**
+   * Receives core's common lifecycle events of the run and of each workflow that it starts, in order. They hold no
+   * data of the workflow. What it throws is ignored. A run that goes on after a restart starts again with
+   * `WorkflowStarted`, and its unfinished tasks with `TaskStarted`.
+   */
+  onLifecycleEvent?: (event: LifecycleEvent) => void;
   /** Receives the outcome of each run that was started with `await: false` and ends in this process. What it throws is ignored. */
   onRun?: (run: string, outcome: Outcomes) => void;
 }>;
@@ -1676,7 +1747,7 @@ type Prepared = Readonly<{
   host?: ModelHost; http?: HttpHost; events?: EventHost;
   /** Reports how a run ended that nothing waits for. */
   tell: (run: string, outcome: Outcomes) => void;
-  announce: (invocation: Invocation) => void; origin: Origin;
+  announce: Announce; origin: Origin;
 }>;
 
 /** No run depends on its observer. */
@@ -1707,7 +1778,7 @@ async function prepare(source: string | undefined, options: WorkflowOptions): Pr
   const catalog = await admitCatalog(jq, workflows, functions);
   // The events before a restart would be missing.
   if (options.storage !== undefined && workflow.extensions.required.size > 0) reject("/document/metadata/owa");
-  return { text, workflow, catalog, report, caller, host, http, events, tell: heard(options.onRun), announce: heard(options.onInvocation), origin: admitOrigin(options) };
+  return { text, workflow, catalog, report, caller, host, http, events, tell: heard(options.onRun), announce: announcer(options), origin: admitOrigin(options) };
 }
 
 /**
@@ -1730,7 +1801,7 @@ async function execute(
   const { jq } = workflow;
   const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, origin, () => newIdentity(origin.session, origin.user));
   const identity = (stored?.identity ?? newIdentity(origin.session, origin.user)) as Identity;
-  announce(invocationOf(workflow, identity));
+  const notify = announce(workflow, identity);
   if (stored !== undefined && "outcome" in stored) {
     const { output, error } = stored.outcome as { output: Json; error?: Json };
     if (error !== undefined) throw restoredError(error);
@@ -1750,14 +1821,16 @@ async function execute(
     })));
   const shared: Run = {
     jq, path: identity.id, place: "run", journal, count: { steps: journal?.started() ?? 0, ended: false }, host, http, events, signal, catalog,
-    depth: stored?.depth ?? 0, children: { started: 0 }, detach, announce, identity,
+    depth: stored?.depth ?? 0, children: { started: 0 }, detach, announce, notify, identity,
   };
-  try {
+  const run = async (): Promise<{ status: "completed"; output: Json }> => {
     const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput, identity), shared,
       (start) => outsideCallingGraph(() => report === undefined || workflow.extensions.required.size === 0 ? start() : observeRun(workflow.extensions, report, start)));
     finish({ output });
     return { status: "completed", output };
-  } catch (error) {
+  };
+  /** Every run that ends does so with an output or with a `WorkflowExecutionError`. */
+  const settled = () => run().catch((error: unknown) => {
     if (error instanceof RunStoreError) throw error;
     if (stored?.cancelled.aborted) finish(CANCELLED);
     if (stored !== undefined && !(error instanceof WorkflowExecutionError) && (signal?.aborted || journal!.closing.aborted)) {
@@ -1766,6 +1839,10 @@ async function execute(
     const failure = error instanceof WorkflowExecutionError ? error : new WorkflowExecutionError("workflow_execution_error", "native JavaScript workflow execution failed", "/do");
     finish({ error: storedError(failure) });
     throw failure;
+  });
+  try {
+    // What stops the caller does not cancel the run: a stored one can go on, and any other has failed.
+    return await reported("Workflow", { ...shared, signal: undefined }, {}, settled);
   } finally {
     stored?.release();
   }

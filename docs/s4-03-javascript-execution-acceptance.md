@@ -1237,6 +1237,44 @@ await executeLiteralWorkflow(source, input, {
 24 [shared cases](../tests/fixtures/invocation-identity.json) compare fingerprints and the identities of children on Node,
 ADK and LangGraph Python, with local evidence. S4-03 remains open.
 
+## Lifecycle events
+
+`options.onLifecycleEvent` receives core's common lifecycle events of the run and of the workflows that it starts, in
+order: `WorkflowStarted`, `WorkflowWaiting`, `WorkflowResumed`, `WorkflowCompleted`, `WorkflowFaulted`,
+`WorkflowCancelled`, `TaskStarted`, `TaskWaiting`, `TaskCompleted`, `TaskFaulted`, `TaskRetried` and `TaskCancelled`.
+Each is a CloudEvent in the form that core's event stream has:
+
+```json
+{
+  "specversion": "1.0", "id": "…", "source": "urn:open-workflow-agent:lifecycle",
+  "type": "com.openworkflow.agent.lifecycle.task.completed.v1", "subject": "<invocation ID>", "time": "…",
+  "datacontenttype": "application/json", "dataschema": "urn:open-workflow-agent:schema:lifecycle:1",
+  "data": {
+    "event_id": "…", "event_type": "TaskCompleted", "status": "completed", "duration": 0.004,
+    "invocation_id": "…", "session_id": "…", "workflow_name": "order", "workflow_version": "1.0.0", "engine": "langgraph-js",
+    "task_name": "pay", "task_reference": "/do/0/pay"
+  }
+}
+```
+
+- An event holds names, references, numbers and an error's `code`. It has no inputs, outputs, error messages or user.
+- What the callback throws is ignored. A slow callback slows the run down.
+- A stored run that goes on after a restart starts again with `WorkflowStarted`, and its unfinished tasks with
+  `TaskStarted`, as in core. A call for a run that has already ended reports nothing.
+- These events are not kept. If the process stops, the host may have missed the last ones; the stored outcome counts.
+
+Different from core:
+
+- `operation_id`, `progress` and the events about progress, received events, catalogs and sandboxes are missing.
+- A wait does not suspend the run here, so `WorkflowStarted` is not repeated after it, and a workflow that waits for a
+  child does not report that.
+- A listener that an event wakes without matching does not report again that it waits.
+- Every task that is stopped gives `TaskCancelled`, with the `reason` `workflow_end` or `cancelled`. In core that depends on the engine.
+- `store.cancel` of a run that no process has gives no event, because nobody observes it.
+
+25 [shared cases](../tests/fixtures/invocation-identity.json) compare the events and their order on Node, ADK and LangGraph
+Python, with local evidence. S4-03 remains open.
+
 ## Stored runs
 
 By default a run exists only in memory. With `options.storage` it is kept in a file, and the same

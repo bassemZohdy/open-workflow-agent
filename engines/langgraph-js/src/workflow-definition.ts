@@ -196,6 +196,17 @@ function assertFiniteJsonValue(value: unknown, ancestors = new Set<object>(), de
   }
 }
 
+const validators = new Map<string, Validator>();
+
+/** The file is pinned, so it is read, checked and parsed once in a process. A failure is not kept. */
+async function officialValidator(schemaPath: string): Promise<Validator> {
+  const known = validators.get(schemaPath);
+  if (known !== undefined) return known;
+  const validator = new Validator(await loadOfficialSchema(schemaPath), "2020-12");
+  validators.set(schemaPath, validator);
+  return validator;
+}
+
 async function loadOfficialSchema(schemaPath: string): Promise<JsonSchema> {
   let raw: string;
   try {
@@ -282,8 +293,7 @@ export async function loadWorkflowDefinition(
     throw new WorkflowDefinitionError("workflow root must be an object");
   }
 
-  const schema = await loadOfficialSchema(schemaPath);
-  const result = new Validator(schema, "2020-12").validate(definition);
+  const result = (await officialValidator(schemaPath)).validate(definition);
   if (!result.valid) {
     const issue = result.errors?.[0];
     const path = issue?.instanceLocation || "root";

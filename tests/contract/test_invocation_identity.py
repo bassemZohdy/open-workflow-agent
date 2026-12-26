@@ -1,4 +1,4 @@
-"""The identity of runs that all engines share: definition fingerprints and who started whom."""
+"""What all engines tell about runs: fingerprints, who started whom, and lifecycle events."""
 
 import asyncio
 import hashlib
@@ -67,6 +67,7 @@ async def test_fingerprint(case):
 
 
 async def _run(case, tmp_path, name, engine_type):
+    """The result, the identities in order, and the lifecycle events."""
     services = RuntimeServices(RuntimeConfig(), database_root=tmp_path)
     engine = engine_type()
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
@@ -76,6 +77,8 @@ async def _run(case, tmp_path, name, engine_type):
     try:
         for workflow in case.get("workflows", []):
             services.workflow_catalog.register(workflow)
+        for type_ in case.get("received", []):
+            await services.event_bus.publish({"type": type_}, default_source="urn:tests")
         plan = compile_workflow(case["workflow"])
         handle = services.invocations.create(
             engine=name,
@@ -94,7 +97,8 @@ async def _run(case, tmp_path, name, engine_type):
             if all(handle.status in {"completed", "faulted"} for handle in handles):
                 break
             await asyncio.sleep(0.05)
-        return result, handles
+        events = [event.to_cloud_event() for event in services.events.events]
+        return result, handles, events
     finally:
         await engine.shutdown()
         services.close()
@@ -104,7 +108,7 @@ async def _run(case, tmp_path, name, engine_type):
 @pytest.mark.parametrize("case", CASES["invocations"], ids=lambda case: case["id"])
 @pytest.mark.parametrize("name,engine_type", engine_cases())
 async def test_invocations(tmp_path, case, name, engine_type):
-    result, handles = await _run(case, tmp_path, name, engine_type)
+    result, handles, _ = await _run(case, tmp_path, name, engine_type)
     public = [item.name for item in fields(ExecutionHandle) if item.init]
     places = {handle.invocation_id: index for index, handle in enumerate(handles)}
     given = case.get("session")
@@ -123,3 +127,49 @@ async def test_invocations(tmp_path, case, name, engine_type):
     assert result.invocation_id == handles[0].invocation_id
     if result.status == "completed" and "id" in result.output:
         assert places[result.output["id"]] == case["output_id"]
+
+
+COMMON = {
+    *(f"Workflow{end}" for end in ("Waiting", "Resumed")),
+    *(
+        f"{kind}{end}"
+        for kind in ("Workflow", "Task")
+        for end in ("Started", "Completed", "Faulted", "Cancelled")
+    ),
+    "TaskWaiting",
+    "TaskRetried",
+}
+# Core also tells how far a task is, and which action on the outside belongs to it.
+ONLY_CORE = {"progress", "operation_id"}
+
+
+def _shared_events(events):
+    places = {}
+    found = []
+    for event in events:
+        data = {key: value for key, value in event.data.items() if key not in ONLY_CORE}
+        if data["event_type"] not in COMMON:
+            continue
+        assert event.subject == data["invocation_id"]
+        # A listener's event has the ID of the event that it took.
+        assert data.pop("event_id") == event.id
+        assert data.pop("session_id")
+        data.pop("engine")
+        ended = data["status"] in {"completed", "faulted", "cancelled"}
+        assert (data.pop("duration", None) is not None) == ended
+        data["invocation_id"] = places.setdefault(data["invocation_id"], len(places))
+        if "parent_invocation_id" in data:
+            data["parent_invocation_id"] = places[data["parent_invocation_id"]]
+        found.append({"type": event.type, "data": data})
+    return found
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", CASES["events"], ids=lambda case: case["id"])
+@pytest.mark.parametrize("name,engine_type", engine_cases())
+async def test_lifecycle_events(tmp_path, case, name, engine_type):
+    _, _, events = await _run(case, tmp_path, name, engine_type)
+    found, expected = _shared_events(events), case["events"]
+    if case.get("unordered"):
+        found, expected = (sorted(items, key=json.dumps) for items in (found, expected))
+    assert found == expected

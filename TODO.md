@@ -391,8 +391,8 @@ treated as a deferred task or as additional feature completion.
   the host can observe native value, update, task and message events, which match LangGraph
   Python on 92 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
   agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
-  the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases;
-  the Node package has 3139 tests. This remains a component, not
+  the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25;
+  the Node package has 3169 tests. This remains a component, not
   a complete engine adapter.
   Authenticated owners of runs, other durable services, the built-in knowledge tool, other protocol calls, and full runtime behavior
   remain missing. See the
