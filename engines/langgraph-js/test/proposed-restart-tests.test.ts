@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { readFixture } from "./scripted-host.js";
+import { newFile } from "./stored-runs.js";
+
+/** `tests/contract/test_proposed_restart_tests.py` explains the fields and runs the same cases in Python. */
+type Case = {
+  test: string; id: string; workflow: object; input: unknown; restart: number; ends: [least: number, most: number];
+  calls: string[]; output?: unknown; error?: unknown;
+};
+type Line = { call?: string; output?: unknown; error?: unknown };
+
+function start(file: string, ...definition: string[]) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./restarted-run.js", import.meta.url)), file, ...definition], { stdio: ["ignore", "pipe", "inherit"] });
+  const lines: Line[] = [];
+  const reader = createInterface(child.stdout).on("line", (line) => { lines.push(JSON.parse(line)); });
+  return { child, lines, reader, ended: Promise.all([once(child, "exit"), once(reader, "close")]) };
+}
+
+for (const recorded of await readFixture<Case[]>("proposed-restart-tests.json")) {
+  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: 120_000 }, async (context) => {
+    const { id, workflow, input, restart, ends: [least, most], calls, output, error } = recorded;
+    const file = await newFile(context);
+    const document = { dsl: "1.0.3", namespace: "tests", name: id, version: "1.0.0" };
+    const definition = [JSON.stringify({ document, ...workflow }), JSON.stringify(input)];
+    const expected = error === undefined ? { output } : { error };
+    const processes: ReturnType<typeof start>[] = [];
+    context.after(() => { for (const { child } of processes) child.kill("SIGKILL"); });
+    const next = (...values: string[]) => {
+      processes.push(start(file, ...values));
+      return processes.at(-1)!;
+    };
+
+    const started = Date.now();
+    const first = next(...definition);
+    await once(first.reader, "line");
+    await pause(1_000); // The answer is stored and the wait has begun.
+    first.child.kill("SIGKILL");
+    await first.ended;
+    await pause(started + restart * 1000 - Date.now());
+
+    const second = next();
+    await second.ended;
+    const took = Date.now() - started;
+    assert.ok(took >= least * 1000 && took <= most * 1000, `ended after ${took} ms`);
+    // It ends once, and its outcome is all that it says besides its calls.
+    assert.deepEqual(second.lines.at(-1), expected);
+    assert.deepEqual([...first.lines, ...second.lines.slice(0, -1)], calls.map((call) => ({ call })));
+
+    // The workflow has ended for good: nothing is left to continue, and its outcome stays.
+    const third = next();
+    await third.ended;
+    assert.deepEqual(third.lines, []);
+    const again = next(...definition);
+    await again.ended;
+    assert.deepEqual(again.lines, [expected]);
+  });
+}

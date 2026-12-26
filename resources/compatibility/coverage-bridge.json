@@ -3,9 +3,9 @@
   "purpose": "Coverage guard for the preserved compatibility inventory; this is not a conformance result.",
   "current_mapping_blockers": {
     "test_inventory": {
-      "mapped_count": 170,
-      "unmapped_count": 273,
-      "blocker": "170 rows, 151 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, schedules, approvals, several tenants, lifecycle events, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
+      "mapped_count": 172,
+      "unmapped_count": 271,
+      "blocker": "172 rows, 151 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, schedules, approvals, several tenants, lifecycle events, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
     },
     "schema_constraint_inventory": {
       "mapped_count": 741,
@@ -187,10 +187,14 @@
     },
     {
       "id": "T16",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: a killed workflow fails once when its deadline has passed, does not get a new one, and does not catch it. Not verified."
     },
     {
       "id": "T17",
@@ -216,10 +220,14 @@
     },
     {
       "id": "T19",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: a killed wait of 30 seconds ends at its original time, and the call before it is not repeated. Leases and failover between workers are not covered. Not verified."
     },
     {
       "id": "T20",
@@ -272,7 +280,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Unmapped: on all three engines a call that was interrupted before its answer was stored makes the run fail as unresolved. It is not repeated with its idempotency key, as this test expects."
     },
     {
       "id": "T27",
@@ -3656,7 +3664,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Unmapped: on all three engines a call that was interrupted before its answer was stored makes the run fail as unresolved. It is not repeated with its idempotency key, as this test expects."
     },
     {
       "id": "T58",

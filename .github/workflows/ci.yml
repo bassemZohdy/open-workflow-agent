@@ -570,6 +570,7 @@ jobs:
               --ignore=tests/contract/test_javascript_model_call.py \
               --ignore=tests/contract/test_javascript_run_workflow.py \
               --ignore=tests/contract/test_proposed_field_tests.py \
+              --ignore=tests/contract/test_proposed_restart_tests.py \
               --ignore=tests/contract/test_proposed_tests.py \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
               --cov-fail-under=90 --cov-precision=2
@@ -731,6 +732,7 @@ jobs:
             --ignore=../../tests/contract/test_javascript_model_call.py \
             --ignore=../../tests/contract/test_javascript_run_workflow.py \
             --ignore=../../tests/contract/test_proposed_field_tests.py \
+            --ignore=../../tests/contract/test_proposed_restart_tests.py \
             --ignore=../../tests/contract/test_proposed_tests.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
             --ignore=../../tests/langgraph/test_state_branch_api.py \
@@ -833,6 +835,7 @@ jobs:
               tests/contract/test_javascript_model_call.py
               tests/contract/test_javascript_run_workflow.py
               tests/contract/test_proposed_field_tests.py
+              tests/contract/test_proposed_restart_tests.py
               tests/contract/test_proposed_tests.py
     steps:
       - uses: actions/checkout@v7
@@ -900,6 +903,7 @@ jobs:
             ../../tests/contract/test_javascript_model_call.py \
             ../../tests/contract/test_javascript_run_workflow.py \
             ../../tests/contract/test_proposed_field_tests.py \
+            ../../tests/contract/test_proposed_restart_tests.py \
             ../../tests/contract/test_proposed_tests.py -vv --durations=20
 
   literal-outcome-parity:
