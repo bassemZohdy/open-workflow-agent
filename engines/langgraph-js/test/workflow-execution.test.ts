@@ -481,7 +481,7 @@ test("a native routing loop is finite and returns a sanitized common error", asy
   });
   const capabilities = literalExecutionCapabilities();
   assert.equal(capabilities.experimental, true);
-  assert.equal(capabilities.persistence, false);
+  assert.equal(capabilities.persistence, "host_store");
   assert.equal(capabilities.publicInvocationIdentity, false);
 });
 

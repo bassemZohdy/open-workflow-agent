@@ -43,8 +43,10 @@ run when the host passes `options.model`. The agent can use only the tools in
 [schema documents](../../docs/s4-03-javascript-execution-acceptance.md#schema-documents).
 `emit` publishes events through the function in `options.events`; see
 [emitted events](../../docs/s4-03-javascript-execution-acceptance.md#emitted-events).
-`wait` pauses within the running process and does not survive a restart; see
+`wait` pauses within the running process; see
 [waiting](../../docs/s4-03-javascript-execution-acceptance.md#waiting).
+With `options.storage` a run is kept in a SQLite file, and the same call continues it after a crash or restart
+without repeating a call; see [stored runs](../../docs/s4-03-javascript-execution-acceptance.md#stored-runs).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
@@ -62,8 +64,7 @@ to that function. They match LangGraph Python on 92 shared runs.
 The profile rejects expressions outside those slots, the variables `$event` and
 `$resume_input`, schema keywords listed in the
 [execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), every other call, every other kind of `run`, other task types,
-other native extensions, persistence and recovery. It has no public plan or durable
-handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
+and other native extensions. It has no public plan or public invocation. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
 rejects elsewhere. jq has no time limit here, and a `timeout` cannot interrupt it, so an endless expression
 blocks the event loop. An expression that uses up jq's memory ends its own run; other runs continue.

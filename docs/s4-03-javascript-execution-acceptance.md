@@ -460,8 +460,8 @@ workflow cannot approve one.
 
 113 shared cases cover this, and 32 more cover inline schemas with an `$id`. A local comparison of 12200 more
 generated sets of documents, many with an `$id` in a subschema, found 2869 pairs with the same result, none with another
-one, and no schema that runs here although core refuses it. The parts about an `$id` in a subschema are local evidence;
-at `315558c` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51858586091) passes all 27 jobs with the rest.
+one, and no schema that runs here although core refuses it. The shared cases also pass in hosted CI: at `8e38fd7`
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) passes all 27 jobs.
 
 Rejected before execution: other dialects, unknown keywords, `$dynamicRef` and `$dynamicAnchor`,
 and references that never finish because they revisit the same value. Core accepts most of these. One validation is limited to
@@ -503,8 +503,8 @@ call, so the hosted exact-source comparison does not cover them.
   reference are the same as core's.
 
 Not included: real providers, external catalog functions, and
-protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
-call the model and any tools again.
+protocol calls. The text of an answer can be [observed](#native-events). Only a [stored run](#stored-runs) keeps a record of its
+calls: any other workflow that starts again calls the model and any tools again.
 
 At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479)
 passes all 23 jobs: Node 287/287, directly and in its isolated image, and the 35 cases
@@ -1024,7 +1024,8 @@ Different from core:
 
 - `await: false` is rejected before the run. Core starts such a child in the background, for which
   this component has no durable service. `return` and the other kinds of `run` are rejected too.
-- Core also stores each child with its ID. This component stores nothing.
+- Core stores each child as an invocation of its own. Here only a [stored run](#stored-runs) keeps its
+  children, as a part of the run.
 - A result or error that comes close to the 64 levels that core can store may be refused at a
   slightly different depth.
 
@@ -1065,8 +1066,8 @@ Different from core:
 - `specversion` is not added. It belongs to how the host sends the event.
 
 147 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
-Python, and one more compares the native events with LangGraph Python. The first 134 also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
+Python, and one more compares the native events with LangGraph Python. They also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`;
 S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
 need tests on `listen` and on differences in the schema.
 
@@ -1082,12 +1083,78 @@ need tests on `listen` and on differences in the schema.
 
 Different from core:
 
-- Core stores a wait and can continue it after a restart. Here the run stays in memory and holds its
-  process, so a wait ends with the process. The capabilities say `waits: "in_process"`. Durable waits need a
-  place to store runs, which this package does not have.
+- A waiting run stays in memory, so its process must keep running or be started again when the wait
+  ends. Core needs no process meanwhile. The capabilities say `waits: "in_process"`. The wait of a
+  [stored run](#stored-runs) survives a restart and still ends at its original time; any other wait ends
+  with the process.
 - Nothing outside the workflow can end a wait early, so `$resume_input` is rejected before the run.
 - An object that is no duration appears as JSON in the error message, and as a Python value in core.
 - A number in a text, as in `{seconds: "1.5"}`, must be an ASCII decimal number.
 
 91 shared cases compare the result, and for 13 of them also the least time, on Node, ADK and LangGraph Python.
 S4-03 remains open.
+
+## Stored runs
+
+By default a run exists only in memory. With `options.storage` it is kept in a file, and the same
+call continues it after a crash or restart:
+
+```ts
+const store = new WorkflowStore("/data/runs.sqlite");
+await executeLiteralWorkflow(source, input, { model, storage: { store, run: "order-17" } });
+```
+
+The file is a SQLite database that Node itself reads and writes (`node:sqlite`), so there is no new
+dependency. LangGraph's own checkpoints hold the position and data of every scope. A second table holds
+what LangGraph cannot know: start times, the ends of waits, calls that were sent and their answers, the
+decision of a fork, and errors that were caught.
+
+How a call ends:
+
+- With the output, or with a `WorkflowExecutionError`: the run has ended. Its outcome is stored, and the
+  same call gives it again without running anything. The records of its tasks are removed.
+- With a `RunStoreError`: the run has not started or not ended. Its `reason` is `in_use` (another process has the
+  file, or the run is active), `conflict` (this name was used with another workflow, input or set of
+  schema documents), `stopped` (the store was closed or the caller gave up) or `failed` (the file cannot be used).
+
+What a continued run keeps to:
+
+- A call, event or child workflow that has ended is not started again; its stored answer or error counts.
+- If the process stopped between sending a call and storing its answer, nobody knows what the call did.
+  The run then fails with `workflow action has an unresolved execution intent`, as in core, and `catch`
+  cannot handle that. Nothing is sent twice.
+- A wait or a delay before a retry ends when it would have ended. Time limits go on while no process has the run.
+- The branch that won a fork has won, and an error that was caught stays that error.
+- `$workflow.id`, start times, and the step and child limits continue.
+- A child workflow that has started must still be the same definition. Whether the model, tools and
+  allowed hosts are the same is up to the host.
+
+- `store.unfinished()` lists the runs to continue, each with its workflow and input.
+- `store.close()` lets running calls finish, starts nothing new and leaves the runs to be continued. A
+  caller that gives up, such as an aborted graph, also stops a running call, which then stays
+  unresolved unless it still gives an answer.
+- `store.forget(run)` removes the outcome of a run that has ended. Nothing is removed by itself.
+
+Limits:
+
+- One process at a time can have the file open. SQLite's lock ends with the process, also if it is
+  killed. This needs a disk of the same machine: locks on network drives are not reliable.
+- The file holds workflows, inputs, results, prompts and errors as readable text. The store creates it with
+  mode `0600`, so only its owner may read it. Values are stored as plain JSON, because LangGraph's own format creates objects from
+  data that looks like them.
+- After any failure of the file nothing more is written and no run goes on until it is opened again.
+- A workflow that requires native events is rejected with `storage`, because the events from before a
+  restart would be missing.
+
+Different from core:
+
+- Core has leases, PostgreSQL, a public invocation with cancel and resume, and background supervision. Here the host
+  names the run and calls again, and there is no public invocation.
+- A run cannot move between this package and the Python engines.
+
+The tests stop runs at writes of their file and compare the continued run with one that was never
+stopped: result, calls and events. Five workflows cover tasks of every kind, retries, time limits, child
+workflows, and forks with calls in flight; locally they were stopped at every write, and the package's own
+tests take every 1st to 11th. HTTP, OpenAPI, MCP and A2A requests are stopped at every write there. A
+sample of stops also passed for most shared cases of literal execution, forks, model calls and child
+workflows. One more test kills another process with `SIGKILL`. This is local evidence. S4-03 remains open.

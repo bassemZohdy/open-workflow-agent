@@ -24,6 +24,7 @@ import {
 } from "./native-streams.js";
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
+import { type Journal, RunStoreError, type WorkflowStore } from "./run-store.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
 import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError } from "./workflow-definition.js";
 
@@ -106,6 +107,8 @@ const State = Annotation.Root({
   context: Annotation<Json>,
   next: Annotation<string>,
   ended: Annotation<boolean>,
+  /** How often each task has started in this scope. */
+  visits: Annotation<Readonly<Record<string, number>>>,
 });
 
 export class WorkflowExecutionError extends Error {
@@ -147,9 +150,10 @@ type Deadline = { readonly signal: AbortSignal; readonly check: () => void; unre
  * also have a `signal` that stops only them. Once a task has ended the workflow, `ended` is set and
  * no other task runs, not even the handler of a later error. `end` tells the enclosing forks.
  * `path` names this point of this run: a retry has the same one, every other repetition another.
+ * `place` is where a stored run keeps its records about this point: every attempt has another one.
  */
 type Run = Readonly<{
-  jq: Jq; path: string; count: { steps: number; ended: boolean }; end?: () => void; host?: ModelHost; http?: HttpHost; events?: EventHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
+  jq: Jq; path: string; place: string; journal?: Journal; count: { steps: number; ended: boolean }; end?: () => void; host?: ModelHost; http?: HttpHost; events?: EventHost; signal?: AbortSignal; deadlines?: readonly Deadline[]; observation?: RunObservation;
   /** The workflows that `run` can start, how far below the first one this one is, and how many were started in all. */
   catalog: WorkflowCatalog<AdmittedWorkflow>; depth: number; children: { started: number };
 }>;
@@ -360,11 +364,65 @@ function responseValue(value: Json, subject: "HTTP request" | "OpenAPI operation
   }
 }
 
-async function callHost(task: Task, data: Json, variables: Variables, run: Run): Promise<Json> {
+/** An error as a stored run keeps it. */
+function storedError(error: WorkflowExecutionError): Json {
+  const { code, message, reference, problem = null, catchView = null } = error;
+  return { code, message, reference, problem, catchView, uncatchable: error instanceof UncatchableError } as Json;
+}
+
+type StoredError = { code: WorkflowExecutionError["code"]; message: string; reference: string; problem: Record<string, Json> | null; catchView: { status: number; type: string } | null; uncatchable: boolean };
+
+function restoredError(stored: Json): WorkflowExecutionError {
+  const { code, message, reference, problem, catchView, uncatchable } = stored as StoredError;
+  return new (uncatchable ? UncatchableError : WorkflowExecutionError)(code, message, reference, problem ?? undefined, catchView ?? undefined);
+}
+
+/** How the call or workflow of this task ended before a restart, if the stored run knows it. */
+function answered({ journal, place }: Run): Json | undefined {
+  const answer = journal?.find<{ value?: Json; error?: Json }>(place, "answer");
+  if (answer?.error !== undefined) throw restoredError(answer.error);
+  return answer?.value;
+}
+
+/** Stores an outcome. One that comes after a time limit does not count, so the action stays unresolved. */
+function settle({ journal, place, deadlines }: Run, outcome: { value: Json } | WorkflowExecutionError): void {
+  if (deadlines?.some(({ signal }) => signal.aborted) || outcome instanceof UncatchableError) return;
+  journal?.add(place, "answer", outcome instanceof WorkflowExecutionError ? { error: storedError(outcome) } : outcome);
+}
+
+/**
+ * An action outside this run. A stored run notes that it is about to be sent and how it ended, and never
+ * sends it again: one without a known outcome ends the run.
+ */
+async function act(task: Task, run: Run, send: (sent: () => void) => Promise<Json>): Promise<Json> {
+  const known = answered(run);
+  if (known !== undefined) return known;
+  if (run.journal?.find(run.place, "sent") !== undefined) {
+    throw new UncatchableError("workflow_execution_error", "workflow action has an unresolved execution intent", task.reference, {});
+  }
+  try {
+    const value = await send(() => run.journal?.add(run.place, "sent", task.reference));
+    settle(run, { value });
+    return value;
+  } catch (error) {
+    // A call that failed after it was stopped may have failed for that reason only.
+    if (error instanceof WorkflowExecutionError && !run.signal?.aborted) settle(run, error);
+    throw error;
+  } finally {
+    // However a stopped call ends, the run was stopped.
+    assertRunning(run.signal);
+  }
+}
+
+async function callHost(task: Task, data: Json, variables: Variables, run: Run, intend: () => void): Promise<Json> {
   const value = callInput(run.jq, task, data, variables);
   // Until these send their operation, nothing has changed and the outcome is known.
   let sent = !["openapi", "mcp", "a2a"].includes(task.completion!);
-  const onSend = () => { sent = true; };
+  if (sent) intend();
+  const onSend = () => {
+    intend();
+    sent = true;
+  };
   const operation = () => createHash("sha256").update(run.path).digest("hex");
   try {
     if (task.completion === "http") return responseValue(await callHttp(run.http!, value, operation(), run.signal), "HTTP request");
@@ -383,13 +441,11 @@ async function callHost(task: Task, data: Json, variables: Variables, run: Run):
       error instanceof PromptProfileError ? { reason: error.reason } : error instanceof HttpCallError ? error.details : {}, { status: 500, type: COMMUNICATION_ERROR_TYPE });
   } finally {
     if (sent) for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= task.reference;
-    // However a stopped call ends, the run was stopped.
-    assertRunning(run.signal);
   }
 }
 
 /** Publishes one event. The data stays as it is. */
-async function emitEvent(task: Task, data: Json, variables: Variables, run: Run): Promise<void> {
+async function emitEvent(task: Task, data: Json, variables: Variables, run: Run, intend: () => void): Promise<void> {
   const { definition } = variables.workflow as { definition: { document: { name: string; version: string } } };
   const { name, version } = definition.document;
   // The event has a limit of its own, which counts all of its attributes.
@@ -397,6 +453,7 @@ async function emitEvent(task: Task, data: Json, variables: Variables, run: Run)
   if (depthOf(properties) > MAX_RECORD_DEPTH) {
     throw new WorkflowExecutionError("expression_error", INVALID_DATA, task.reference, { reason: "invalid_json" }, { status: 400, type: EXPRESSION_ERROR_TYPE });
   }
+  intend();
   try {
     await publishEvent(run.events!, properties, `urn:open-workflow-agent:${name}:${version}`, run.signal);
   } catch (error) {
@@ -426,7 +483,7 @@ async function pause(task: Task, data: Json, variables: Variables, run: Run): Pr
   if (Date.now() / 1000 + delay > Number.MAX_SAFE_INTEGER) {
     throw new WorkflowExecutionError("expression_error", INVALID_DATA, task.reference, { reason: "invalid_json" }, { status: 400, type: EXPRESSION_ERROR_TYPE });
   }
-  await sleep(delay, run.signal);
+  await sleepUntil(run, "wait", delay);
 }
 
 /** jq truthiness: only `null` and `false` are false, so a literal string is true. */
@@ -567,10 +624,18 @@ function admitReusable(definition: Record<string, Json>, source: Record<string, 
   return reusable;
 }
 
-/** The variables of a whole run. This component keeps no invocations, so the ID names this run only. */
-function runVariables(definition: Json, input: Json): Variables {
-  return { workflow: { id: randomUUID(), definition, input, startedAt: startTime() }, runtime: RUNTIME };
+type Identity = { id: string; startedAt: Json };
+/** What a stored run remembers of a workflow that it started. */
+type Child = Identity & { fingerprint: string };
+
+const newIdentity = (): Identity => ({ id: randomUUID(), startedAt: startTime() });
+
+/** The variables of a whole run. The ID names this run only. */
+function runVariables(definition: Json, input: Json, { id, startedAt }: Identity): Variables {
+  return { workflow: { id, definition, input, startedAt }, runtime: RUNTIME };
 }
+
+const clockOf = (startedAt: Json) => clockAt((startedAt as { epoch: { milliseconds: number } }).epoch.milliseconds);
 
 function startTime(): Json {
   const now = new Date();
@@ -827,6 +892,7 @@ async function unlessStopped<T>(task: Task, run: Run, step: () => Promise<T>): P
   try {
     checkTime();
     assertRunning(run.signal);
+    assertRunning(run.journal?.closing);
     return await step();
   } finally {
     checkTime();
@@ -838,15 +904,24 @@ async function unlessStopped<T>(task: Task, run: Run, step: () => Promise<T>): P
 /** Seconds since `start`, a value of `performance.now()`. */
 const elapsed = (start: number) => (performance.now() - start) / 1000;
 
+/** `performance.now()` at the time `at`, in milliseconds since the epoch. A clock that was set back does not add time. */
+const clockAt = (at: number) => performance.now() - Math.max(0, Date.now() - at);
+
+/** Waits `delay` seconds. A stored run keeps the time at which this ends, so a restart does not start it anew. */
+async function sleepUntil({ journal, place, signal }: Run, kind: string, delay: number): Promise<void> {
+  if (journal === undefined) return sleep(delay, signal);
+  const timer = journal.once(place, kind, () => ({ due: Date.now() + delay * 1000, delay }));
+  // A clock that was set back does not make it longer.
+  await sleep(Math.min((timer.due - Date.now()) / 1000, timer.delay), signal === undefined ? journal.closing : AbortSignal.any([signal, journal.closing]));
+}
+
 /**
- * Runs `action` with a time limit in seconds, if there is one. When its time is over its tasks are
- * stopped, and it fails once they have ended.
+ * Runs `action` with a time limit in seconds since `started`, if there is one. When its time is over its
+ * tasks are stopped, and it fails once they have ended.
  */
-async function runTimed<T>(run: Run, limit: number | undefined, timeout: () => WorkflowExecutionError, action: (run: Run) => Promise<T>): Promise<T> {
+async function runTimed<T>(run: Run, limit: number | undefined, started: number, timeout: () => WorkflowExecutionError, action: (run: Run) => Promise<T>): Promise<T> {
   if (limit === undefined) return action(run);
-  if (limit <= 0) throw timeout();
   const stop = new AbortController();
-  const started = performance.now();
   const over = () => elapsed(started) >= limit;
   // An expression blocks the timer, so tasks also look at the clock.
   const deadline: Deadline = { signal: stop.signal, check: () => { if (over()) stop.abort(); } };
@@ -859,20 +934,25 @@ async function runTimed<T>(run: Run, limit: number | undefined, timeout: () => W
   };
   watch();
   try {
-    const result = await action({
-      ...run, deadlines: [...(run.deadlines ?? []), deadline],
-      signal: run.signal === undefined ? stop.signal : AbortSignal.any([run.signal, stop.signal]),
-    });
-    if (!over()) return result;
+    // A stored run may continue after its time is over.
+    if (!stop.signal.aborted) {
+      const result = await action({
+        ...run, deadlines: [...(run.deadlines ?? []), deadline],
+        signal: run.signal === undefined ? stop.signal : AbortSignal.any([run.signal, stop.signal]),
+      });
+      if (!over()) return result;
+    }
   } catch (error) {
     // As in core, a failure after the time is over is a timeout.
-    if (!over() || error instanceof UncatchableError) throw error;
+    if (!over() || error instanceof UncatchableError || error instanceof RunStoreError) throw error;
   } finally {
     clearTimeout(timer);
   }
   assertRunning(run.signal);
-  if (deadline.unresolved !== undefined) {
-    throw new UncatchableError("workflow_execution_error", "workflow action exceeded a deadline with an unresolved execution intent", deadline.unresolved, {});
+  assertRunning(run.journal?.closing);
+  const unresolved = deadline.unresolved ?? run.journal?.unresolved(run.place);
+  if (unresolved !== undefined) {
+    throw new UncatchableError("workflow_execution_error", "workflow action exceeded a deadline with an unresolved execution intent", unresolved, {});
   }
   throw timeout();
 }
@@ -913,13 +993,28 @@ async function perform(
     const reached: Progress = { data, context: state.context };
     let visible = bindings;
     let firstFailure: number | undefined;
+    const { journal } = budget;
     for (let retries = 0; ; retries++) {
+      const run: Run = { ...budget, place: `${budget.place}\ntry ${retries}` };
+      // A stored run that goes on after this attempt must see the same failure again.
+      const known = journal?.find<{ at: number; error: Json; data: Json; context: Json; ended: boolean }>(run.place, "failure");
       try {
-        const left = firstFailure === undefined || retry?.duration === undefined ? Infinity : retry.duration - elapsed(firstFailure);
-        const limit = retries === 0 ? Infinity : Math.min(left, retry?.attemptDuration ?? Infinity);
-        result = await runTimed(budget, limit === Infinity ? undefined : limit,
+        if (known !== undefined) {
+          reached.data = known.data;
+          reached.context = known.context;
+          // A task can fail after it has ended the workflow.
+          if (known.ended) budget.count.ended = true;
+          throw restoredError(known.error);
+        }
+        const begin = () => {
+          const left = firstFailure === undefined || retry?.duration === undefined ? Infinity : retry.duration - elapsed(firstFailure);
+          const limit = retries === 0 ? Infinity : Math.min(left, retry?.attemptDuration ?? Infinity);
+          return { at: Date.now(), limit: limit === Infinity ? null : limit };
+        };
+        const { at, limit } = journal?.once(run.place, "begin", begin) ?? begin();
+        result = await runTimed(run, limit ?? undefined, clockAt(at),
           () => timedOut("retry attempt timed out", task.reference, { instance: task.reference, retry_attempt: retries, timeout_seconds: limit }),
-          (run) => runScope(attempt, reached.data, reached.context, run, visible, reached));
+          (timed) => runScope(attempt, reached.data, reached.context, { ...timed, place: `${run.place}\ndo` }, visible, reached));
         break;
       } catch (error) {
         if (!(error instanceof WorkflowExecutionError) || error instanceof UncatchableError || (error.problem === undefined && error.catchView === undefined)) throw error;
@@ -929,20 +1024,26 @@ async function perform(
           (rule.when === undefined || holds(budget.jq, task, reached.data, rule.when, seen))
           && (rule.exceptWhen === undefined || !holds(budget.jq, task, reached.data, rule.exceptWhen, seen));
         if (Object.entries(handler.filter).some(([key, expected]) => caught[key] !== expected) || !allowed(handler)) throw error;
+        const failedAt = known?.at ?? Date.now();
+        if (known === undefined) journal?.add(run.place, "failure", { at: failedAt, error: storedError(error), data: reached.data, context: reached.context, ended: budget.count.ended });
         // As in core, a retry also sees the error under the handler's name if an outer scope defines that name.
         visible = { ...bindings, [handler.as]: caught };
         if (retry !== undefined && retries < (retry.count ?? Infinity) && allowed(retry)) {
-          firstFailure ??= performance.now();
-          const total = retry.duration ?? Infinity;
-          const delay = retryDelay(retry, retries);
-          // A delay that would use up the remaining time is not started.
-          if (delay < total - elapsed(firstFailure)) {
-            await sleep(delay, budget.signal);
-            if (elapsed(firstFailure) < total) continue;
+          firstFailure ??= clockAt(failedAt);
+          if (journal?.find(`${budget.place}\ntry ${retries + 1}`, "begin") !== undefined) continue;
+          if (journal?.find(run.place, "handle") === undefined) {
+            const total = retry.duration ?? Infinity;
+            const delay = retryDelay(retry, retries);
+            // A delay that would use up the remaining time is not started.
+            if (journal?.find(run.place, "delay") !== undefined || delay < total - elapsed(firstFailure)) {
+              await sleepUntil(run, "delay", delay);
+              if (elapsed(firstFailure) < total) continue;
+            }
+            journal?.add(run.place, "handle", true);
           }
         }
         // Without `do` the workflow continues with what the tasks in `try` had reached.
-        result = handler.children.length === 0 ? { ...reached, ended: false } : await runScope(handler.children, reached.data, reached.context, budget, visible);
+        result = handler.children.length === 0 ? { ...reached, ended: false } : await runScope(handler.children, reached.data, reached.context, { ...budget, place: `${budget.place}\ncatch` }, visible);
         if (handler.next !== undefined) {
           next = handler.next;
           endsWorkflow = handler.endsWorkflow === true;
@@ -973,23 +1074,26 @@ async function perform(
       const current: Variables = { [loop.each]: item, [loop.at]: index };
       // Observed core behavior: `.` is the data the loop task received, not the running data.
       if (loop.guard !== undefined && !holds(budget.jq, task, data, loop.guard, { ...vars, context: result.context, ...current })) break;
-      result = await runScope(loop.children, result.data, result.context, { ...budget, path: `${budget.path}\n${index}` }, { ...bindings, ...current });
+      result = await runScope(loop.children, result.data, result.context, { ...budget, path: `${budget.path}\n${index}`, place: `${budget.place}\n${index}` }, { ...bindings, ...current });
       if (result.ended) break;
     }
   } else if (task.branches !== undefined) {
     result = await runFork(task.branches, task.compete === true, data, state.context, budget, bindings);
   } else if (task.children !== undefined) {
-    result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, budget, bindings);
+    result = await runScope(task.children, callInput(budget.jq, task, data, vars), state.context, { ...budget, place: `${budget.place}\ndo` }, bindings);
   } else if (task.child !== undefined) {
     result = { data: await runChild(task, task.child, callInput(budget.jq, task, data, vars), budget), context: state.context, ended: false };
   } else if (task.event !== undefined) {
-    await emitEvent(task, data, vars, budget);
+    await act(task, budget, async (sent) => {
+      await emitEvent(task, data, vars, budget, sent);
+      return null;
+    });
     result = { data, context: state.context, ended: false };
   } else if (task.wait !== undefined) {
     await pause(task, data, vars, budget);
     result = { data, context: state.context, ended: false };
   } else if (task.completion !== undefined) {
-    result = { data: await callHost(task, data, vars, budget), context: state.context, ended: false };
+    result = { data: await act(task, budget, (sent) => callHost(task, data, vars, budget, sent)), context: state.context, ended: false };
   } else {
     result = { data: task.dynamic ? evaluateSlot(budget.jq, task, data, task.value!, vars) : structuredClone(task.value!), context: state.context, ended: false };
   }
@@ -1001,22 +1105,40 @@ async function perform(
  * compete, so does the first that completes, and only its output counts.
  */
 async function runFork(tasks: readonly (readonly Task[])[], compete: boolean, data: Json, context: Json, budget: Run, bindings: Variables): Promise<Outcome> {
+  const places = tasks.map((_, index) => `${budget.place}\nbranch ${index}`);
+  // A stored run whose fork is decided only finishes the branch that counts.
+  const decided = budget.journal?.find<{ branch: number; error?: Json }>(budget.place, "fork");
+  if (decided !== undefined) {
+    if (decided.error !== undefined) throw restoredError(decided.error);
+    const outcome = await runScope(tasks[decided.branch], data, context, { ...budget, place: places[decided.branch] }, bindings);
+    return outcome.ended ? outcome : { data: outcome.data, context, ended: false };
+  }
+  const decide = (branch: number, error?: WorkflowExecutionError) => budget.journal?.decide(
+    budget.place, { branch, ...(error === undefined ? {} : { error: storedError(error) }) }, places.filter((_, index) => index !== branch));
   const stops = tasks.map(() => new AbortController());
   const stopOthers = (kept?: number) => { for (const [index, stop] of stops.entries()) if (index !== kept) stop.abort(); };
   let ending: number | undefined;
+  let failing: number | undefined;
   const branches = tasks.map((branch, index) => {
     const signal = budget.signal === undefined ? stops[index].signal : AbortSignal.any([budget.signal, stops[index].signal]);
     const end = () => {
+      decide(index);
       ending = index;
       stopOthers(index);
       budget.end?.();
     };
-    return runScope(branch, data, context, { ...budget, signal, end }, bindings);
+    return runScope(branch, data, context, { ...budget, place: places[index], signal, end }, bindings).catch((error: unknown) => {
+      failing ??= index;
+      throw error;
+    });
   });
   try {
     if (compete) {
       const winner = await Promise.race(branches.map((branch, index) => branch.then(() => index)));
-      if (ending === undefined) stopOthers();
+      if (ending === undefined) {
+        decide(winner);
+        stopOthers();
+      }
       await Promise.allSettled(branches);
       if (ending === undefined) return { data: (await branches[winner]).data, context, ended: false };
       return branches[ending];
@@ -1025,7 +1147,12 @@ async function runFork(tasks: readonly (readonly Task[])[], compete: boolean, da
     const outcomes = await Promise.all(branches);
     if (ending === undefined) return { data: outcomes.map((outcome) => outcome.data), context, ended: false };
   } catch (error) {
-    if (ending === undefined) stopOthers();
+    const failed = error instanceof WorkflowExecutionError;
+    // While the store closes, the calls of the other branches may still finish.
+    if (ending === undefined && (failed || !budget.journal?.closing.aborted)) {
+      if (failed) decide(failing!, error);
+      stopOthers();
+    }
     // The fork settles once every branch has stopped.
     await Promise.allSettled(branches);
     if (ending === undefined) throw error;
@@ -1043,13 +1170,22 @@ async function runScope(
   tasks: readonly Task[], input: Json, inherited: Json, budget: Run, bindings: Variables, progress?: Progress,
 ): Promise<Outcome> {
   const builder = new StateGraph<typeof State.spec, typeof State.State, typeof State.Update, string>(State);
-  const visits = new Map<string, number>();
+  const { journal } = budget;
   for (const task of tasks) {
     budget.observation?.nodes.set(task.key, task);
     const step = async (state: typeof State.State) => {
       if (budget.count.ended) return { data: state.data, context: state.context, ended: true, next: END };
-      if (++budget.count.steps > MAX_STEPS) {
-        throw new WorkflowExecutionError("workflow_execution_error", "workflow step limit exceeded", task.reference);
+      const visit = (Object.hasOwn(state.visits, task.key) ? state.visits[task.key] : 0) + 1;
+      const visits = { ...state.visits, [task.key]: visit };
+      const place = `${budget.place}\n${visit} ${task.key}`;
+      // A stored run that stopped during this task has already counted it.
+      let startedAt = journal?.find(place, "start");
+      if (startedAt === undefined) {
+        if (++budget.count.steps > MAX_STEPS) {
+          throw new WorkflowExecutionError("workflow_execution_error", "workflow step limit exceeded", task.reference);
+        }
+        startedAt = startTime();
+        journal?.add(place, "start", startedAt);
       }
       const settle = (outcome: Outcome, next: string, endsWorkflow: boolean) => {
         const ended = outcome.ended || endsWorkflow;
@@ -1057,14 +1193,12 @@ async function runScope(
           progress.data = outcome.data;
           progress.context = outcome.context;
         }
-        return { data: outcome.data, context: outcome.context, ended, next: ended ? END : next };
+        return { data: outcome.data, context: outcome.context, ended, next: ended ? END : next, visits };
       };
-      const visit = (visits.get(task.key) ?? 0) + 1;
-      visits.set(task.key, visit);
       const { name, reference, definition } = task;
-      const own = { name, reference, definition, input: state.data, startedAt: startTime() };
+      const own = { name, reference, definition, input: state.data, startedAt };
       const outer: Variables = { ...bindings, context: state.context, task: own };
-      const done = await runTimed({ ...budget, path: `${budget.path}\n${visit} ${task.key}` }, task.timeout, () => timedOut(`task ${name} timed out`, reference, { task: name, timeout_seconds: task.timeout!, instance: reference }),
+      const done = await runTimed({ ...budget, path: `${budget.path}\n${visit} ${task.key}`, place }, task.timeout, clockOf(startedAt), () => timedOut(`task ${name} timed out`, reference, { task: name, timeout_seconds: task.timeout!, instance: reference }),
         (run) => perform(task, state, run, bindings, outer));
       // A skipped task keeps its data and context but still follows its own transition.
       if (done === undefined) return settle({ data: state.data, context: state.context, ended: false }, task.next, task.endsWorkflow);
@@ -1077,6 +1211,11 @@ async function runScope(
       return settle({ data: output, context, ended: result.ended }, next, endsWorkflow);
     };
     builder.addNode(task.key, async (state) => {
+      if (progress !== undefined) {
+        // A stored run may continue after the first task.
+        progress.data = state.data;
+        progress.context = state.context;
+      }
       const update = await unlessStopped(task, budget, () => step(state));
       budget.observation?.completed(task, update.data);
       if (update.ended) endWorkflow(budget);
@@ -1086,22 +1225,32 @@ async function runScope(
       Object.fromEntries([...tasks.map((item) => item.key), END].map((key) => [key, key])));
   }
   builder.addEdge(START, tasks[0].key);
-  const result = await builder.compile().invoke(
-    { scope: tasks[0].scope, data: structuredClone(input), context: structuredClone(inherited), next: END, ended: false },
-    { recursionLimit: MAX_STEPS + 2 });
+  const initial = { scope: tasks[0].scope, data: structuredClone(input), context: structuredClone(inherited), next: END, ended: false, visits: {} };
+  const limits = { recursionLimit: MAX_STEPS + 2 };
+  let result: typeof State.State;
+  if (journal === undefined) result = await builder.compile().invoke(initial, limits);
+  else {
+    const graph = builder.compile({ checkpointer: journal.checkpoints });
+    const begun = await journal.begun(budget.place);
+    // Every scope is a thread of its own. Without input LangGraph continues from its checkpoint.
+    result = await outsideCallingGraph(() => graph.invoke(begun ? null : initial,
+      { ...limits, configurable: { thread_id: journal.thread(budget.place) }, durability: "sync" })) as typeof State.State;
+  }
   return { data: result.data, context: result.context, ended: result.ended };
 }
 
 /** A workflow whose complete definition has been admitted. */
 type AdmittedWorkflow = Readonly<{
-  jq: Jq; definition: Json; tasks: readonly Task[]; extensions: NativeExtensions;
+  jq: Jq; definition: Json; fingerprint: string; tasks: readonly Task[]; extensions: NativeExtensions;
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number;
 }>;
 
-type HostFunctions = Pick<Admission, "calls" | "events"> & Readonly<{ documents: ReadonlyMap<string, Json> }>;
+type HostFunctions = Pick<Admission, "calls" | "events"> & Readonly<{ documents: ReadonlyMap<string, Json>; documentsDigest: string }>;
+const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
 
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, documents }: HostFunctions, observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, documents, documentsDigest }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate"].includes(field))) reject("/");
   const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
@@ -1120,7 +1269,7 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, do
   const tasks = compileScope(definition.do, "/do", admission);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
-  return { jq, definition, tasks, extensions, from, as, inputSchema, outputSchema, timeout };
+  return { jq, definition, fingerprint: digest([definition, documentsDigest]), tasks, extensions, from, as, inputSchema, outputSchema, timeout };
 }
 
 /** The workflows of the host. One that cannot run here is refused even if nothing starts it. */
@@ -1168,13 +1317,13 @@ async function runWorkflow(
   { jq, definition, tasks, from, as, inputSchema, outputSchema, timeout }: AdmittedWorkflow, input: Json, variables: Variables, shared: Run,
   start: <T>(run: (observation?: RunObservation) => Promise<T>) => Promise<T>,
 ): Promise<Json> {
-  const started = performance.now();
+  const started = clockOf((variables.workflow as { startedAt: Json }).startedAt);
   // A failure in either workflow-level slot belongs to no task, so it has no instance.
   enforceSchema(inputSchema, input, "workflow input", "");
   const data = from === undefined ? input : evaluateSlot(jq, { reference: "" }, input, from, variables);
   const result = await start((observation) => runTimed(
-    { ...shared, jq, observation }, timeout === undefined ? undefined : timeout - elapsed(started),
-    () => timedOut("workflow timed out", "/do", { timeout_seconds: timeout! }), (timed) => runScope(tasks, data, data, timed, variables)));
+    { ...shared, jq, observation }, timeout, started, () => timedOut("workflow timed out", "/do", { timeout_seconds: timeout! }),
+    (timed) => runScope(tasks, data, data, { ...timed, place: `${shared.place}\ndo` }, variables)));
   const output = as === undefined ? structuredClone(result.data)
     : evaluateSlot(jq, { reference: "" }, result.data, as, { ...variables, context: result.context });
   enforceSchema(outputSchema, output, "workflow output", "");
@@ -1190,8 +1339,14 @@ const depthOf = (value: Json): number =>
  * ended, so its failure can be caught whatever it was.
  */
 async function runChild(task: Task, address: Address, input: Json, run: Run): Promise<Json> {
+  const ended = answered(run);
+  if (ended !== undefined) return ended;
   const workflow = run.catalog.find(address);
   const { reference } = task;
+  const known = run.journal?.find<Child>(run.place, "child");
+  if (known !== undefined && (typeof workflow === "string" || workflow.fingerprint !== known.fingerprint)) {
+    throw new UncatchableError("workflow_execution_error", "recorded child workflow reference changed", reference, {});
+  }
   if (workflow === "missing") {
     throw new WorkflowExecutionError(
       "unsupported_workflow_feature", "nested workflow is not registered in the local workflow catalog", reference,
@@ -1203,15 +1358,23 @@ async function runChild(task: Task, address: Address, input: Json, run: Run): Pr
   if (workflow === "ambiguous") {
     throw failed("latest workflow version has ambiguous semantic precedence", { namespace: address.namespace, name: address.name });
   }
-  if (run.depth >= MAX_CHILD_DEPTH || run.children.started >= MAX_CHILDREN) {
-    throw failed("child workflow execution budget exhausted", { max_depth: MAX_CHILD_DEPTH, max_children: MAX_CHILDREN });
+  if (known === undefined) {
+    if (run.depth >= MAX_CHILD_DEPTH || run.children.started >= MAX_CHILDREN) {
+      throw failed("child workflow execution budget exhausted", { max_depth: MAX_CHILD_DEPTH, max_children: MAX_CHILDREN });
+    }
+    run.children.started++;
   }
-  run.children.started++;
-  const variables = runVariables(workflow.definition, input);
-  const { id } = variables.workflow as { id: string };
+  const identity = known ?? { ...newIdentity(), fingerprint: workflow.fingerprint };
+  if (known === undefined) {
+    run.journal?.add(run.place, "child", identity);
+    run.journal?.add(run.place, "sent", reference);
+  }
+  const { id } = identity;
+  const journal = run.journal?.of(id);
+  const variables = runVariables(workflow.definition, input, identity);
   const shared: Run = {
     // A child that is started again is another run, so its calls are new operations.
-    ...run, path: id, count: { steps: 0, ended: false }, end: undefined, depth: run.depth + 1,
+    ...run, path: id, journal, count: { steps: journal?.count("start") ?? 0, ended: false }, end: undefined, depth: run.depth + 1,
     // The child stops with these too, but only this task answers for what it left unresolved.
     deadlines: run.deadlines?.map(({ signal, check }) => ({ signal, check })),
   };
@@ -1219,7 +1382,10 @@ async function runChild(task: Task, address: Address, input: Json, run: Run): Pr
   try {
     // Outside the graph of this workflow, whose events and state are not the child's.
     const output = await outsideCallingGraph(() => runWorkflow(workflow, input, variables, shared, (start) => start()));
-    if (depthOf(output) <= MAX_RECORD_DEPTH) return output;
+    if (depthOf(output) <= MAX_RECORD_DEPTH) {
+      settle(run, { value: output });
+      return output;
+    }
     error = NOT_STORED;
   } catch (failure) {
     if (!(failure instanceof WorkflowExecutionError)) throw failure;
@@ -1230,7 +1396,9 @@ async function runChild(task: Task, address: Address, input: Json, run: Run): Pr
     for (const deadline of run.deadlines ?? []) if (deadline.signal.aborted) deadline.unresolved ??= reference;
     assertRunning(run.signal);
   }
-  throw failed("nested workflow faulted", { invocation_id: id, error });
+  const fault = failed("nested workflow faulted", { invocation_id: id, error });
+  settle(run, fault);
+  throw fault;
 }
 
 /** What core reports for a result it cannot store. */
@@ -1248,7 +1416,7 @@ export function literalExecutionCapabilities() {
     expressions: true, expressionScope: ["set", "with", "wait", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: false,
     timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
-    persistence: false, recovery: false, publicInvocationIdentity: false,
+    persistence: "host_store", recovery: "same_call", publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN, maxSchemas: MAX_SCHEMAS,
   } as const;
 }
@@ -1273,6 +1441,11 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
    * run continues; its promise is not awaited.
    */
   onObservation?: Observer;
+  /**
+   * Keeps the run in a file. The same call, with the same name in `run`, then continues the run after a
+   * restart, or gives the result of a run that has ended. Such a run cannot require native events.
+   */
+  storage?: Readonly<{ store: WorkflowStore; run: string }>;
 }>;
 
 /** The native extensions of a workflow, from `document.metadata.owa`. */
@@ -1291,7 +1464,10 @@ function admitExtensions({ document, do: tasks }: Record<string, Json>, observed
   return extensions;
 }
 
-/** Experimental literal-only execution component; no public plan or durable handle. */
+/**
+ * Experimental execution component; no public plan. A run that is not stored ends with this call. A stored
+ * run that has not ended rejects with a `RunStoreError`, and the same call continues it.
+ */
 export async function executeLiteralWorkflow(
   source: string | undefined, input: unknown,
   options: WorkflowOptions = {},
@@ -1310,20 +1486,42 @@ export async function executeLiteralWorkflow(
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
   ]);
-  const functions: HostFunctions = { calls, events: events !== undefined, documents: admitSchemas(options.schemas ?? {}) };
-  const loaded = await loadWorkflowDefinition(source ?? JSON.stringify(DEFAULT_WORKFLOW)) as Record<string, Json>;
-  const workflow = admitWorkflow(jq, loaded, functions, report !== undefined);
+  const documents = admitSchemas(options.schemas ?? {});
+  const documentsDigest = digest([...documents].sort(([left], [right]) => byCodePoint(left, right)));
+  const functions: HostFunctions = { calls, events: events !== undefined, documents, documentsDigest };
+  const text = source ?? JSON.stringify(DEFAULT_WORKFLOW);
+  const workflow = admitWorkflow(jq, await loadWorkflowDefinition(text) as Record<string, Json>, functions, report !== undefined);
   const catalog = await admitCatalog(jq, workflows, functions);
   const selectedInput = sortKeys(bounded(input, "/input"));
+  const { storage } = options;
+  // The events before a restart would be missing.
+  if (storage !== undefined && workflow.extensions.required.size > 0) reject("/document/metadata/owa");
+  const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, newIdentity);
+  if (stored !== undefined && "outcome" in stored) {
+    const { output, error } = stored.outcome as { output: Json; error?: Json };
+    if (error !== undefined) throw restoredError(error);
+    return { status: "completed", output };
+  }
+  const identity = (stored?.identity ?? newIdentity()) as Identity;
+  const journal = stored?.journal;
   const shared: Run = {
-    jq, path: randomUUID(), count: { steps: 0, ended: false }, host, http, events, signal, catalog, depth: 0, children: { started: 0 },
+    jq, path: identity.id, place: "run", journal, count: { steps: journal?.count("start") ?? 0, ended: false }, host, http, events, signal, catalog,
+    depth: 0, children: { started: journal?.count("child") ?? 0 },
   };
   try {
-    const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput), shared,
+    const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput, identity), shared,
       (start) => outsideCallingGraph(() => report === undefined || workflow.extensions.required.size === 0 ? start() : observeRun(workflow.extensions, report, start)));
+    stored?.end({ output });
     return { status: "completed", output };
   } catch (error) {
-    if (error instanceof WorkflowExecutionError) throw error;
-    throw new WorkflowExecutionError("workflow_execution_error", "native JavaScript workflow execution failed", "/do");
+    if (error instanceof RunStoreError) throw error;
+    if (stored !== undefined && !(error instanceof WorkflowExecutionError) && (signal?.aborted || journal!.closing.aborted)) {
+      throw new RunStoreError("stopped", "the run was stopped before it ended");
+    }
+    const failure = error instanceof WorkflowExecutionError ? error : new WorkflowExecutionError("workflow_execution_error", "native JavaScript workflow execution failed", "/do");
+    stored?.end({ error: storedError(failure) });
+    throw failure;
+  } finally {
+    stored?.release();
   }
 }

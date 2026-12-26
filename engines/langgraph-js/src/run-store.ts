@@ -1,0 +1,338 @@
+import { closeSync, openSync } from "node:fs";
+import { resolve } from "node:path";
+import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementSync } from "node:sqlite";
+
+import { BaseCheckpointSaver, copyCheckpoint } from "@langchain/langgraph";
+
+import type { Json } from "./expressions.js";
+
+type Tuple = NonNullable<Awaited<ReturnType<BaseCheckpointSaver["getTuple"]>>>;
+type Config = Tuple["config"];
+type Row = Record<string, SQLOutputValue>;
+
+/** `PRAGMA application_id` of these files ("OWAJ"), and the version of what is in them. */
+const APPLICATION = 0x4f57414a;
+const VERSION = 1;
+const MAX_RUN_NAME_BYTES = 256;
+
+/**
+ * Why a stored run did not start or did not end. `in_use`: another process has the file, or the run is
+ * already active. `conflict`: the run was started with another workflow or input. `stopped`: the store
+ * was closed or the caller gave up. `failed`: the file cannot be used. No reason ends a run: the same
+ * call continues one that was `stopped`, or that `failed` once the file can be used again.
+ */
+export class RunStoreError extends Error {
+  constructor(readonly reason: "in_use" | "conflict" | "stopped" | "failed", message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "RunStoreError";
+  }
+}
+
+const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
+/** JSON, except that a negative zero keeps its sign. */
+const encode = (value: unknown): string => JSON.stringify(value, (_, item: unknown) => (Object.is(item, -0) ? rawJSON("-0") : item)) ?? "null";
+const decode = (text: SQLOutputValue): Json => JSON.parse(text as string) as Json;
+
+/** LangGraph's places for writes that replace earlier ones instead of being kept. */
+const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __scheduled__: -2, __interrupt__: -3, __resume__: -4 };
+
+/** Everything below `place`. No place has another control character than the line break that divides its parts. */
+const BELOW = "place > ? || char(10) AND place < ? || char(11)";
+
+const SCHEMA = `
+  CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT) STRICT;
+  CREATE TABLE records (run TEXT, place TEXT, kind TEXT, workflow TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (run, place, kind)) STRICT, WITHOUT ROWID;
+  CREATE TABLE checkpoints (thread TEXT, ns TEXT, id TEXT NOT NULL, parent TEXT, checkpoint TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (thread, ns)) STRICT;
+  CREATE TABLE writes (thread TEXT, ns TEXT, checkpoint TEXT, task TEXT, idx INTEGER, path TEXT NOT NULL, channel TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (thread, ns, checkpoint, task, idx)) STRICT;
+  PRAGMA application_id = ${APPLICATION};
+  PRAGMA user_version = ${VERSION};
+`;
+
+/** One SQLite file. After a failure nothing more is written, so no run can go on without its records. */
+class Database {
+  private readonly db: DatabaseSync;
+  private readonly statements = new Map<string, StatementSync>();
+  private failure?: unknown;
+
+  constructor(path: string) {
+    try {
+      // The file holds inputs and results, so only its owner may read it.
+      closeSync(openSync(path, "a", 0o600));
+      this.db = new DatabaseSync(path, { timeout: 0 });
+    } catch (cause) {
+      throw new RunStoreError("failed", "workflow storage could not be opened", { cause });
+    }
+    try {
+      // The lock is held until the file is closed or the process ends, however it ends.
+      this.db.exec("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; BEGIN IMMEDIATE");
+      const pragma = (name: string) => Object.values(this.db.prepare(`PRAGMA ${name}`).get()!)[0];
+      if (pragma("application_id") === 0 && pragma("user_version") === 0 && this.db.prepare("SELECT 1 FROM sqlite_schema").get() === undefined) this.db.exec(SCHEMA);
+      else if (pragma("application_id") !== APPLICATION || pragma("user_version") !== VERSION) throw new Error("unknown storage format");
+      this.db.exec("COMMIT");
+    } catch (cause) {
+      this.db.close();
+      // SQLITE_BUSY
+      if ((cause as { errcode?: number }).errcode === 5) throw new RunStoreError("in_use", "workflow storage is in use", { cause });
+      throw new RunStoreError("failed", "workflow storage could not be opened", { cause });
+    }
+  }
+
+  use<T>(work: () => T): T {
+    if (this.failure !== undefined) throw new RunStoreError("failed", "workflow storage failed", { cause: this.failure });
+    try {
+      return work();
+    } catch (cause) {
+      this.failure = cause;
+      throw new RunStoreError("failed", "workflow storage failed", { cause });
+    }
+  }
+
+  private prepared(sql: string): StatementSync {
+    let statement = this.statements.get(sql);
+    if (statement === undefined) this.statements.set(sql, statement = this.db.prepare(sql));
+    return statement;
+  }
+
+  all(sql: string, ...values: SQLInputValue[]): Row[] {
+    return this.use(() => this.prepared(sql).all(...values));
+  }
+
+  run(sql: string, ...values: SQLInputValue[]): void {
+    this.use(() => this.prepared(sql).run(...values));
+  }
+
+  /** All of `work` is stored, or nothing. */
+  together(work: () => void): void {
+    this.use(() => {
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        work();
+        this.db.exec("COMMIT");
+      } catch (error) {
+        if (this.db.isTransaction) this.db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  close(): void {
+    this.failure ??= new Error("closed");
+    this.db.close();
+  }
+}
+
+/**
+ * LangGraph's checkpoints. A thread keeps only its newest one, which is all that continuing needs.
+ * Values are plain JSON: LangGraph's own format creates objects from data that looks like them, and
+ * this data comes from users.
+ */
+export class Checkpoints extends BaseCheckpointSaver {
+  constructor(private readonly db: Database) {
+    super({
+      dumpsTyped: async (value) => ["json", Buffer.from(encode(value), "utf8")],
+      loadsTyped: async (_, data) => decode(typeof data === "string" ? data : Buffer.from(data).toString("utf8")),
+    });
+  }
+
+  private tuple({ thread, ns, id, parent, checkpoint, metadata }: Row): Tuple {
+    const at = (checkpoint_id: SQLOutputValue): Config => ({ configurable: { thread_id: thread, checkpoint_ns: ns, checkpoint_id } });
+    // LangGraph applies the writes of a step in this order. SQLite compares text by code point, as it does.
+    const writes = this.db.all("SELECT task, channel, value FROM writes WHERE thread = ? AND ns = ? AND checkpoint = ? ORDER BY path, task, idx", thread, ns, id);
+    return this.db.use(() => ({
+      config: at(id), checkpoint: decode(checkpoint) as unknown as Tuple["checkpoint"], metadata: decode(metadata) as unknown as Tuple["metadata"],
+      ...(parent === null ? {} : { parentConfig: at(parent) }),
+      pendingWrites: writes.map(({ task, channel, value }) => [task as string, channel as string, decode(value)]),
+    }));
+  }
+
+  async getTuple({ configurable }: Config): Promise<Tuple | undefined> {
+    const [row] = this.db.all("SELECT * FROM checkpoints WHERE thread = ? AND ns = ?", configurable?.thread_id, configurable?.checkpoint_ns ?? "");
+    const id = configurable?.checkpoint_id;
+    return row === undefined || (id !== undefined && id !== "" && row.id !== id) ? undefined : this.tuple(row);
+  }
+
+  async* list(config: Config, { limit = Infinity, before, filter = {} }: Parameters<BaseCheckpointSaver["list"]>[1] = {}): AsyncGenerator<Tuple> {
+    const { thread_id: thread, checkpoint_ns: ns, checkpoint_id: id } = config.configurable ?? {};
+    const earlier = before?.configurable?.checkpoint_id;
+    let left = limit;
+    for (const row of this.db.all("SELECT * FROM checkpoints WHERE ? IS NULL OR thread = ? ORDER BY thread, ns", thread ?? null, thread ?? null)) {
+      if ((ns !== undefined && row.ns !== ns) || (id && row.id !== id) || (earlier && (row.id as string) >= earlier)) continue;
+      const tuple = this.tuple(row);
+      if (Object.entries(filter).some(([key, value]) => (tuple.metadata as Record<string, unknown>)[key] !== value)) continue;
+      if (left-- <= 0) return;
+      yield tuple;
+    }
+  }
+
+  async put({ configurable }: Config, checkpoint: Tuple["checkpoint"], metadata: NonNullable<Tuple["metadata"]>): Promise<Config> {
+    const { thread_id: thread, checkpoint_ns: ns = "", checkpoint_id: parent = null } = configurable ?? {};
+    this.db.together(() => {
+      this.db.run("INSERT OR REPLACE INTO checkpoints VALUES (?, ?, ?, ?, ?, ?)", thread, ns, checkpoint.id, parent, encode(copyCheckpoint(checkpoint)), encode(metadata));
+      this.db.run("DELETE FROM writes WHERE thread = ? AND ns = ? AND checkpoint <> ?", thread, ns, checkpoint.id);
+    });
+    return { configurable: { thread_id: thread, checkpoint_ns: ns, checkpoint_id: checkpoint.id } };
+  }
+
+  async putWrites({ configurable }: Config, writes: [string, unknown][], task: string, path = ""): Promise<void> {
+    const { thread_id: thread, checkpoint_ns: ns = "", checkpoint_id: id } = configurable ?? {};
+    this.db.together(() => {
+      for (const [index, [channel, value]] of writes.entries()) {
+        const special = SPECIAL_WRITES[channel];
+        this.db.run(`INSERT OR ${special === undefined ? "IGNORE" : "REPLACE"} INTO writes VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, thread, ns, id, task, special ?? index, path, channel, encode(value));
+      }
+    });
+  }
+
+  async deleteThread(thread: string): Promise<void> {
+    this.db.together(() => {
+      for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread = ?`, thread);
+    });
+  }
+}
+
+/**
+ * What one run has to remember besides LangGraph's checkpoints. Every record belongs to a place, such
+ * as the second visit of a task in the third item of a loop, and is never changed.
+ */
+export class Journal {
+  constructor(
+    private readonly db: Database, readonly checkpoints: Checkpoints, private readonly run: string, private readonly workflow: string,
+    /** Aborts when the store closes: running calls end normally, but nothing new starts. */
+    readonly closing: AbortSignal,
+  ) {}
+
+  /** The records of a workflow that this run started. */
+  of(workflow: string): Journal {
+    return new Journal(this.db, this.checkpoints, this.run, workflow, this.closing);
+  }
+
+  thread(place: string): string {
+    return `${this.run}\n${place}`;
+  }
+
+  find<T extends Json>(place: string, kind: string): T | undefined {
+    const [row] = this.db.all("SELECT value FROM records WHERE run = ? AND place = ? AND kind = ?", this.run, place, kind);
+    return row && this.db.use(() => decode(row.value) as T);
+  }
+
+  /** Keeps the first value for each place and kind. */
+  add(place: string, kind: string, value: Json): void {
+    this.db.run("INSERT OR IGNORE INTO records VALUES (?, ?, ?, ?, ?)", this.run, place, kind, this.workflow, encode(value));
+  }
+
+  once<T extends Json>(place: string, kind: string, create: () => T): T {
+    const known = this.find<T>(place, kind);
+    if (known !== undefined) return known;
+    const value = create();
+    this.add(place, kind, value);
+    return value;
+  }
+
+  /** How many tasks this workflow has started, or how many workflows the whole run has. */
+  count(kind: "start" | "child"): number {
+    const [row] = kind === "start"
+      ? this.db.all("SELECT count(*) AS n FROM records WHERE run = ? AND kind = ? AND workflow = ?", this.run, kind, this.workflow)
+      : this.db.all("SELECT count(*) AS n FROM records WHERE run = ? AND kind = ?", this.run, kind);
+    return row.n as number;
+  }
+
+  /** The task of a call at or below `place` that was sent and has no known outcome. */
+  unresolved(place: string): string | undefined {
+    const [row] = this.db.all(
+      `SELECT value FROM records AS sent WHERE run = ? AND kind = 'sent' AND (place = ? OR ${BELOW})
+        AND NOT EXISTS (SELECT 1 FROM records WHERE run = sent.run AND place = sent.place AND kind = 'answer') ORDER BY place`,
+      this.run, place, place, place);
+    return row && this.db.use(() => decode(row.value) as string);
+  }
+
+  /** How a fork ends. The run no longer needs what the branches in `dropped` do, so nothing asks for their calls. */
+  decide(place: string, decision: Json, dropped: readonly string[]): void {
+    this.db.together(() => {
+      this.add(place, "fork", decision);
+      for (const branch of dropped) {
+        this.db.run(`INSERT OR IGNORE INTO records SELECT run, place, 'answer', workflow, '{"dropped":true}' FROM records WHERE run = ? AND kind = 'sent' AND ${BELOW}`, this.run, branch, branch);
+      }
+    });
+  }
+
+  /** Whether the scope at `place` has a checkpoint. Its tasks cannot have records without one. */
+  async begun(place: string): Promise<boolean> {
+    if (await this.checkpoints.getTuple({ configurable: { thread_id: this.thread(place) } }) !== undefined) return true;
+    const [record] = this.db.all(`SELECT 1 FROM records WHERE run = ? AND ${BELOW} LIMIT 1`, this.run, place, place);
+    this.db.use(() => { if (record !== undefined) throw new Error("a checkpoint is missing"); });
+    return false;
+  }
+}
+
+export type StoredRun = Readonly<{ journal: Journal; identity: Json; end: (outcome: Json) => void; release: () => void }>;
+
+/**
+ * A file on a local disk that keeps runs, so that another process can continue them. Only one store at a
+ * time can have the file open. It holds workflows, inputs, results and errors as readable text.
+ */
+export class WorkflowStore {
+  private readonly db: Database;
+  /** @internal */
+  readonly checkpoints: Checkpoints;
+  private readonly active = new Set<string>();
+  private readonly closing = new AbortController();
+  private idle?: () => void;
+
+  constructor(path: string) {
+    if (typeof path !== "string" || path === "" || path.includes("\0")) throw new TypeError("a workflow store needs the path of a file");
+    this.db = new Database(resolve(path));
+    this.checkpoints = new Checkpoints(this.db);
+  }
+
+  /** The runs that have not ended, in the order of their names, with what a call needs to continue them. */
+  unfinished(): { run: string; workflow: string; input: Json }[] {
+    return this.db.all("SELECT run, workflow, input FROM runs WHERE outcome IS NULL ORDER BY run")
+      .map(({ run, workflow, input }) => ({ run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)) }));
+  }
+
+  /** Removes the result of a run that has ended. Its name can then be used for a new run. */
+  forget(run: string): void {
+    this.db.run("DELETE FROM runs WHERE run = ? AND outcome IS NOT NULL", run);
+  }
+
+  /** Starts nothing new, waits for the calls that are running, and closes the file. Unfinished runs can be continued. */
+  async close(): Promise<void> {
+    if (this.closing.signal.aborted) return;
+    this.closing.abort();
+    if (this.active.size > 0) await new Promise<void>((done) => { this.idle = done; });
+    this.db.close();
+  }
+
+  /** @internal Begins or continues a run, or returns the outcome of one that has ended. */
+  open(run: string, workflow: string, fingerprint: string, input: Json, create: () => { id: string } & Record<string, Json>): StoredRun | { outcome: Json } {
+    if (typeof run !== "string" || run === "" || Buffer.byteLength(run, "utf8") > MAX_RUN_NAME_BYTES || /[\p{Cc}\p{Cs}]/u.test(run)) {
+      throw new TypeError(`the name of a run needs 1 to ${MAX_RUN_NAME_BYTES} bytes and no control characters`);
+    }
+    if (this.closing.signal.aborted) throw new RunStoreError("stopped", "workflow storage is closed");
+    if (this.active.has(run)) throw new RunStoreError("in_use", "the run is already active");
+    const text = encode(input);
+    let [row] = this.db.all("SELECT * FROM runs WHERE run = ?", run);
+    if (row === undefined) {
+      row = { fingerprint, input: text, identity: encode(create()), outcome: null };
+      this.db.run("INSERT INTO runs VALUES (?, ?, ?, ?, ?, NULL)", run, fingerprint, workflow, text, row.identity);
+    } else if (row.fingerprint !== fingerprint || row.input !== text) {
+      throw new RunStoreError("conflict", "the run was started with another workflow or input");
+    }
+    if (row.outcome !== null) return { outcome: this.db.use(() => decode(row.outcome)) };
+    const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
+    const release = () => {
+      this.active.delete(run);
+      if (this.active.size === 0) this.idle?.();
+    };
+    this.active.add(run);
+    return {
+      identity, release, journal: new Journal(this.db, this.checkpoints, run, identity.id, this.closing.signal),
+      // The outcome replaces everything that only continuing needed.
+      end: (outcome) => this.db.together(() => {
+        this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
+        this.db.run("DELETE FROM records WHERE run = ?", run);
+        for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
+      }),
+    };
+  }
+}

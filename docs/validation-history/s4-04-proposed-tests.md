@@ -1,8 +1,8 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
 Recorded 2026-12-25, T13 added 2026-12-26. This is a local development run and not a
-conformance result. All tests but T13 also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
+conformance result. All tests also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`.
 
 <a id="proposed-tests-run"></a>
 

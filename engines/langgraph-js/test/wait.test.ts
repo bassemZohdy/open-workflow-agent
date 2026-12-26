@@ -68,8 +68,8 @@ test("a long wait does not end early or delay what stops it", { timeout: 10_000 
   assert.ok(performance.now() - started >= 200);
 });
 
-test("the capabilities say that a wait lasts only as long as its process", () => {
+test("the capabilities say that a waiting run needs its process, and that the host can store runs", () => {
   const { tasks, waits, persistence, recovery } = literalExecutionCapabilities();
   assert.ok(tasks.includes("wait"));
-  assert.deepEqual([waits, persistence, recovery], ["in_process", false, false]);
+  assert.deepEqual([waits, persistence, recovery], ["in_process", "host_store", "same_call"]);
 });
