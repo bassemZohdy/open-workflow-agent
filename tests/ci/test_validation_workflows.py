@@ -51,10 +51,10 @@ def test_root_and_both_principal_environments_keep_full_shared_coverage():
     assert "pytest tests -vv" in root_tests["run"]
     assert "--cov-fail-under=90" in root_tests["run"]
     assert "--cov-precision=2" in root_tests["run"]
-    assert "--kill-after=30s 45m" in root_tests["run"]
-    assert jobs["root"]["timeout-minutes"] == "60"
+    assert "--kill-after=30s 60m" in root_tests["run"]
+    assert jobs["root"]["timeout-minutes"] == "75"
     # The ADK profile already finished at 44 of 45 minutes, so the engine matrix has headroom.
-    assert jobs["engines"]["timeout-minutes"] == "65"
+    assert jobs["engines"]["timeout-minutes"] == "75"
     assert "--kill-after=30s 60m" in _runs(jobs["engines"])
     engines = jobs["engines"]
     assert {entry["engine"] for entry in engines["strategy"]["matrix"]["include"]} == {
@@ -207,6 +207,47 @@ def test_lifecycle_native_profiles_keep_actual_receiver_and_cancellation_proofs(
     assert all(f"--ignore=../../tests/contract/{name}" in main for name in fixtures)
 
 
+def test_contract_files_left_out_of_the_engine_job_run_whole_in_another_one():
+    jobs = _workflow("ci.yml")["jobs"]
+    ignored = re.findall(r"--ignore=(\S+/tests/contract/\S+\.py)", _runs(jobs["engines"]))
+    shared = jobs["javascript-shared"]
+    assert "needs" not in shared and shared["strategy"]["fail-fast"] == "false"
+    engines = {entry["engine"] for entry in shared["strategy"]["matrix"]["include"]}
+    assert engines == {"adk", "langgraph"}
+    assert shared["env"]["OWA_TEST_REQUIRED_ENGINE"] == "${{ matrix.engine }}"
+    others = [_runs(jobs[name]).split() for name in ("native-lifecycle", "javascript-shared")]
+    # A -k or -m filter would leave part of a file without any run.
+    assert not {"-k", "-m"} & {word for words in others for word in words}
+    for path in ignored:
+        assert sum(path in words for words in others) == 1, path
+    files = {
+        f"../../tests/contract/{path.name}"
+        for pattern in ("test_javascript_*.py", "test_proposed_*.py")
+        for path in (ROOT / "tests/contract").glob(pattern)
+    }
+    # The sandbox contract needs Node, which the engine job sets up.
+    files.remove("../../tests/contract/test_javascript_sandbox_contract.py")
+    assert files == {word for word in others[1] if word.endswith(".py")}
+
+
+def test_files_left_out_of_the_root_job_run_whole_in_another_one():
+    jobs = _workflow("ci.yml")["jobs"]
+    ignored = re.findall(r"--ignore=(\S+)", _runs(jobs["root"]))
+    shared = jobs["root-javascript-shared"]
+    assert "needs" not in shared and shared["strategy"]["fail-fast"] == "false"
+    # Like the root job, it has no native engine and must not require one.
+    assert "OWA_TEST_REQUIRED_ENGINE" not in str(shared)
+    command = _runs(shared)
+    assert "pytest ${{ matrix.files }} -vv" in command
+    assert not {"-k", "-m"} & set(command.split())
+    run = [
+        path for part in shared["strategy"]["matrix"]["include"] for path in part["files"].split()
+    ]
+    assert ignored and sorted(run) == sorted(ignored)
+    native = re.findall(r"\.\./\.\./(tests/contract/\S+\.py)", _runs(jobs["javascript-shared"]))
+    assert sorted(native) == sorted(ignored)
+
+
 def test_native_suites_left_out_of_the_engine_job_run_whole_on_both_stores():
     main = _runs(_workflow("ci.yml")["jobs"]["engines"])
     ignored = re.findall(r"--ignore=(\.\./\.\./tests/langgraph/\S+\.py)", main)
@@ -227,7 +268,7 @@ def test_native_suites_left_out_of_the_engine_job_run_whole_on_both_stores():
 
 def test_windows_mcp_controls_include_real_transport_and_cleanup_boundaries():
     job = _workflow("ci.yml")["jobs"]["windows-mcp"]
-    assert job["runs-on"] == "windows-latest" and job["timeout-minutes"] == "15"
+    assert job["runs-on"] == "windows-latest" and job["timeout-minutes"] == "30"
     assert "needs" not in job
     command = _runs(job)
     for fixture in (

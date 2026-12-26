@@ -100,3 +100,35 @@ Inline data schemas add 26 cases, for 149 success and 49 fault cases; see
 The CI aggregate test now expects 198 outcomes. The capture still rejects external
 schema resources. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51683258355)
 passes for this set at `601381b`. No bridge row is promoted.
+
+## Case set grown to 352 (2026-12-25)
+
+[Key order and jq's command-line functions](s4-03-javascript-execution-acceptance.md#key-order)
+add 6 cases,
+[runtime variables and `catch` conditions](s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
+add 30,
+[retries](s4-03-javascript-execution-acceptance.md#retries) add 36,
+[timeouts](s4-03-javascript-execution-acceptance.md#timeouts) add 30,
+[named definitions](s4-03-javascript-execution-acceptance.md#named-definitions) add 19 and
+[functions](s4-03-javascript-execution-acceptance.md#functions) add 33, for 280 success and
+72 fault cases. The CI aggregate test now expects 352 outcomes. The capture now accepts
+`timeout`, which can only stop a workflow or task, errors, retry policies and timeouts in
+`use`, and calls of functions in `use`, whose tasks it checks like all others. The Python
+reports must match the recorded text exactly; the Node report may write a whole number such
+as `0.0` only as `0`, which is the same number in JSON.
+The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798)
+passes for this set at `9146fd2`. No bridge row is promoted.
+
+## Case set grown to 374 (2026-12-25)
+
+[Ending the workflow from a fork](s4-03-javascript-execution-acceptance.md#ending-the-workflow-from-a-fork)
+adds 22 cases, for 300 success and 74 fault cases. The CI aggregate test now expects 374
+outcomes. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906)
+passes for this set at `d9d7d3a`. No bridge row is promoted.
+
+## Case set grown to 411 (2026-12-25)
+
+A [`catch` without `do` and two transitions](s4-03-javascript-execution-acceptance.md#catch-without-tasks)
+add 37 cases, for 334 success and 77 fault cases. The CI aggregate test now expects 411
+outcomes. The hosted [exact-source comparison](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060)
+passes for this set at `f6da5e1`. No bridge row is promoted.

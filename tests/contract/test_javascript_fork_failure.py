@@ -1,4 +1,7 @@
-"""A failed fork branch ends its siblings: cases the JavaScript component must match, on Python."""
+"""A fork branch that fails, ends the workflow or wins a race stops its siblings.
+
+The JavaScript component must match these cases on Python.
+"""
 
 import asyncio
 import json

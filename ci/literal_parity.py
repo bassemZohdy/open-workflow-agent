@@ -27,10 +27,10 @@ FIXTURES = (
     "tests/fixtures/javascript-literal-faults.json",
 )
 ENGINES = frozenset({"adk", "langgraph", "langgraph-js"})
-_SAFE_KINDS = frozenset({"set", "do", "raise", "try", "fork", "switch", "for"})
+_SAFE_KINDS = frozenset({"set", "do", "raise", "try", "fork", "switch", "for", "call"})
 _SAFE_FIELDS = frozenset(
     {"set", "do", "raise", "try", "catch", "fork", "switch", "for", "while", "then", "metadata"}
-    | {"if", "input", "output", "export"}
+    | {"if", "input", "output", "export", "timeout", "call", "with"}
 )
 # A data schema can name an external resource, so only an inline document is allowed.
 _DATA_FLOW = (("input", "from"), ("output", "as"), ("export", "as"))
@@ -78,6 +78,17 @@ def expected_records() -> list[dict[str, Any]]:
     return sorted(records, key=lambda record: record["id"])
 
 
+def _javascript_numbers(value: Any) -> Any:
+    """JSON has one number type: Python writes a whole float as 0.0, JavaScript can only write 0."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _javascript_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_javascript_numbers(item) for item in value]
+    return value
+
+
 def validate_literal_plan(plan: WorkflowPlan) -> None:
     """Development capture must not turn fixture edits into protocol/model I/O."""
 
@@ -93,8 +104,12 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     tasks = [task for scope in plan.scopes for task in scope.tasks]
     if len(tasks) > 256:
         raise ParityError("literal capture task count exceeds its profile")
-    if set(plan.source) - {"document", "do", "input", "output"}:
+    if set(plan.source) - {"document", "do", "input", "output", "timeout", "use"}:
         raise ParityError("literal capture contains an unsupported workflow field")
+    # The other sections of `use` hold catalogs, secrets and the like.
+    named = {section for section, entries in plan.source.get("use", {}).items() if entries}
+    if named - {"errors", "retries", "timeouts", "functions"}:
+        raise ParityError("literal capture contains unsupported reusable definitions")
     for body in (plan.source, *(task.definition for task in tasks)):
         for section, slot in _DATA_FLOW:
             declaration = body.get(section, {})
@@ -106,9 +121,14 @@ def validate_literal_plan(plan: WorkflowPlan) -> None:
     for task in tasks:
         body = task.definition
         # Control-flow and sandboxed jq only: anything that can reach a catalog, protocol,
-        # process, event or timer (call, run, emit, listen, wait, ...) is still rejected.
+        # process or event, or that waits (run, emit, listen, wait, ...) is still rejected.
         if task.kind not in _SAFE_KINDS or set(body) - _SAFE_FIELDS:
             raise ParityError("literal capture contains an unsupported operation")
+        # A call may only run a function of the workflow, whose tasks are checked here too.
+        if task.kind == "call" and body["call"] not in plan.source.get("use", {}).get(
+            "functions", {}
+        ):
+            raise ParityError("literal capture contains an unsupported call")
         # jq runs with env, input, debug, halt and now disabled; raise stays literal-only.
         if task.kind == "raise" and not literal(body["raise"]):
             raise ParityError("literal capture cannot evaluate expressions")
@@ -163,6 +183,8 @@ def validate_report(value: object, source: str) -> dict[str, Any]:
         raise ParityError("literal outcome fixture or schema source differs")
     records = value["records"]
     expected = expected_records()
+    if engine == "langgraph-js":
+        expected = _javascript_numbers(expected)
     if not isinstance(records, list) or len(records) != len(expected):
         raise ParityError("literal outcome case coverage is incomplete")
     # Compare types as well as values: Python bool/int equality must not hide a

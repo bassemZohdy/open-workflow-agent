@@ -1,5 +1,23 @@
 # S4-02 native stream observations
 
+## All modes together — 2026-12-25
+
+One workflow now declares every stream profile at once, with two nested model calls and
+a private channel. This is the input that T50 describes. Three tests, each on SQLite and
+PostgreSQL, check that:
+
+- all events appear in one exact order, a single mode gives the same events as its part of
+  `all`, and a reader can continue between two fragments of a message;
+- no event shows the channel, its content or an SDK identifier, although an authorized
+  state read does show the channel;
+- the lifecycle stream reports the same tasks in the same order, and never model text;
+- a reader that takes nothing does not hold up the workflow. It is told that it fell behind,
+  and can then continue without a gap;
+- after a wait, nothing that had finished is reported again and no model call is repeated.
+
+The `tools` mode, which only LangGraph JavaScript has, remains unsupported. T50 and S4-02
+stay open. This is local evidence.
+
 ## Model message text candidate — 2026-12-24
 
 `langgraph.streams.messages@1.0.0` reports model answer text while a completion
@@ -67,9 +85,19 @@ and [Docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51673
 
 Tool-call and provider metadata chunks and the remaining T50 criteria stay open. No full
 S4-02 or release acceptance is claimed. The JavaScript component now reports the base,
-task and message events of this profile to its host, with 49 shared runs and 67 shared
+task, message and custom events of this profile to its host, with 92 shared runs and 162 shared
 declarations; its [own record](s4-03-javascript-execution-acceptance.md#native-events)
 lists the differences.
+
+## Events of workflow functions — 2026-12-25
+
+An observation of a workflow that calls a function from `use.functions` ended with a
+failure when the function started, while the workflow itself ran normally. The event log
+accepted only references below `/do`, and the tasks of a function are below
+`/use/functions`. It now accepts both and still rejects every other reference. Ten shared
+runs cover value, update, task and message events of functions, including nested calls,
+forks, loops, caught errors and timeouts. Subgraph events still require direct nested `do`
+scopes, so a workflow with functions cannot require them. This is local evidence.
 
 ## Two direct loops per protected body candidate — 2026-11-19
 

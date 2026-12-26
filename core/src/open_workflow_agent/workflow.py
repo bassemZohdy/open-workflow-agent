@@ -2824,6 +2824,11 @@ class WorkflowExecutor:
         ) as uncertainty:
             # No correlated known result means the business action may have
             # committed. Keep its pending intent and bypass catch/retry routing.
+            # A model or tool also stops at the earliest active deadline, so that
+            # deadline may expire while this error unwinds and must know of it.
+            reference = str(state.variables.get("_task_reference", "/do"))
+            for scope in _ACTIVE_TIMEOUTS.get():
+                scope.unresolved_reference = reference
             raise _EffectRecoveryRequired(
                 uncertainty.message, details=uncertainty.details
             ) from None

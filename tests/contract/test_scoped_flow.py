@@ -260,7 +260,8 @@ async def test_end_in_fork_cancels_inflight_sibling_and_concludes_workflow(
             ],
             {},
         ),
-        5,
+        # Only ends a run that hangs: a slow Windows runner needed more than five seconds.
+        60,
     )
     assert result.status == "completed", result.error
     assert result.output == {"finished": True}
@@ -360,7 +361,8 @@ async def test_nested_fork_end_preserves_ending_ancestors_and_cancels_other_bran
             ],
             {},
         ),
-        5,
+        # Only ends a run that hangs: a slow Windows runner needed more than five seconds.
+        60,
     )
     assert result.status == "completed", result.error
     assert result.output == {"ended": True}

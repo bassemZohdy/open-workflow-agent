@@ -190,6 +190,9 @@ def test_invalid_or_inconsistent_resource_bounds_are_rejected(settings):
         ("debug", "/do", None),
         ("values", "/do-private", None),
         ("values", "/checkpoint/x", None),
+        ("values", "/use/functions-private", None),
+        ("values", "/use/errors/e", None),
+        ("updates", "/use/functions", "/use/secrets/0"),
         ("updates", "/do", None),
         ("updates", "/do", "native-node-id"),
     ],
@@ -197,6 +200,24 @@ def test_invalid_or_inconsistent_resource_bounds_are_rejected(settings):
 def test_unpublished_modes_and_nonpublic_references_are_rejected(mode, scope, reference):
     with pytest.raises(ValueError):
         NativeStreamLog("invocation-a").append(mode, {}, scope=scope, task_reference=reference)
+
+
+def test_tasks_of_a_workflow_function_are_observed():
+    log = NativeStreamLog("invocation-a")
+    log.append("values", {"n": 1}, scope="/do/0/a/call")
+    log.append(
+        "tasks",
+        {"status": "started"},
+        scope="/do/0/a/call",
+        task_reference="/use/functions/f",
+    )
+    log.append(
+        "updates",
+        {"n": 2},
+        scope="/do/0/a/call/f/do",
+        task_reference="/use/functions/f/do/0/b",
+    )
+    assert log.available
 
 
 @pytest.mark.parametrize(

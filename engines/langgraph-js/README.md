@@ -18,16 +18,32 @@ invocation identity or a production-qualified engine adapter.
 `executeLiteralWorkflow(source, input, options)` is an experimental execution component.
 It validates the complete official definition, derives a typed immutable private
 program, and builds actual LangGraph nodes for literal `set`, inline `raise`, nested `do` and
-`try`/`catch` (literal error filters only), non-competing `fork` tasks and jq 1.8.2
+`try`/`catch` (literal error filters, `when`, `exceptWhen` and
+`retry`), `fork` tasks, also with `compete`, and jq 1.8.2
 `${ }` expressions in `set` values, `switch` with jq `when` conditions and `for` loops.
-Tasks support `if`, `input.from`, `output.as` and `export.as`, with `$context`, `$input`
-and `$output` available where core provides them. The workflow itself supports
-`input.from` and `output.as`. Each `input`, `output` and `export` also accepts an inline
-JSON Schema 2020-12 document. `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
+Tasks support `if`, `input.from`, `output.as`, `export.as` and `timeout`. The workflow itself
+supports `input.from`, `output.as` and `timeout`. Errors, retry policies and timeouts can be
+defined in `use` and named where they are needed, and `call` can run the workflow's own
+[functions](../../docs/s4-03-javascript-execution-acceptance.md#functions). Expressions see core's
+[runtime variables](../../docs/s4-03-javascript-execution-acceptance.md#runtime-variables-and-catch-conditions)
+where core provides them, and `evaluate.mode` can be
+[`strict` or `loose`](../../docs/s4-03-javascript-execution-acceptance.md#strict-and-loose-mode). Each `input`, `output` and `export` also accepts a
+JSON Schema (2020-12). `call: llm:1.0.0@default` and `call: agent:1.0.0@default`
 run when the host passes `options.model`. The agent can use only the tools in
 `options.agentTools`, and each tool must validate what the model sends it; see
 [model calls](../../docs/s4-03-javascript-execution-acceptance.md#language-model-calls).
-Fixed `continue`, scope-local named transitions, `exit`, and workflow `end` are supported. Whole-definition admission precedes native graph construction.
+`call: http`, `call: openapi`, `call: mcp` and `call: a2a` run when the host names the allowed hosts in `options.http`; see
+[HTTP calls](../../docs/s4-03-javascript-execution-acceptance.md#http-calls),
+[OpenAPI calls](../../docs/s4-03-javascript-execution-acceptance.md#openapi-calls),
+[MCP calls](../../docs/s4-03-javascript-execution-acceptance.md#mcp-calls) and
+[A2A calls](../../docs/s4-03-javascript-execution-acceptance.md#a2a-calls).
+`run: workflow` can start the workflows that the host passes in `options.workflows`; see
+[child workflows](../../docs/s4-03-javascript-execution-acceptance.md#child-workflows).
+`schema.resource` can use the documents that the host passes in `options.schemas`; nothing is fetched, see
+[schema documents](../../docs/s4-03-javascript-execution-acceptance.md#schema-documents).
+`emit` publishes events through the function in `options.events`; see
+[emitted events](../../docs/s4-03-javascript-execution-acceptance.md#emitted-events).
+Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
 
@@ -37,26 +53,26 @@ The host's model and tools run in the context the host called from, so a graph t
 runs keeps its own saved state.
 
 With `options.onObservation`, a workflow that requires `langgraph.streams@1.0.0`, and
-optionally its `tasks` and `messages` extensions, reports the
+optionally its `tasks`, `messages` and `custom` extensions, reports the
 [native events](../../docs/s4-03-javascript-execution-acceptance.md#native-events) of its run
-to that function. They match LangGraph Python on 49 shared runs.
+to that function. They match LangGraph Python on 92 shared runs.
 
-The profile rejects expressions outside those slots, the other workflow-state variables
-(`$workflow`, `$runtime`, `$task`, `$event` and similar), external data schemas, schema keywords listed in the
-[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), `then: end` inside a fork branch, every other call, other task types,
+The profile rejects expressions outside those slots, the variables `$event` and
+`$resume_input`, schema keywords listed in the
+[execution scope](../../docs/s4-03-javascript-execution-acceptance.md#data-schemas), every other call, every other kind of `run`, other task types,
 other native extensions, persistence and recovery. It has no public plan or durable
 handle. Values must be finite JSON, at most 1 MiB and depth 64, with integers in
 JavaScript's safe range; `${` is evaluated as a jq expression only in those slots and
-rejects elsewhere. jq has no time limit here, so a pathological expression can block
-the event loop.
+rejects elsewhere. jq has no time limit here, and a `timeout` cannot interrupt it, so an endless expression
+blocks the event loop. An expression that uses up jq's memory ends its own run; other runs continue.
 Compilation caps task names at 256 UTF-8 bytes, task references at 8 KiB,
 total tasks at 256 and nested scope depth at eight; a shared
 512-step budget bounds routing loops. `literalExecutionCapabilities()` exposes
 these restrictions. `WorkflowExecutionError.asDict()` projects a bounded common
 error code/message/reference without SDK objects or source excerpts. A declared
 inline `raise.error` instead projects the literal standard error fields with
-the canonical task `instance`, matching the Python contract. Error references and
-runtime lookup are unsupported and reject before execution; expression failures
+the canonical task `instance`, matching the Python contract. Runtime lookup
+of errors is unsupported and rejects before execution; expression failures
 project the common `expression_error` code.
 
 Nine exact shared fixtures exercise this component and the Python adapters.
@@ -66,8 +82,8 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 449 tests; each actual Python SDK passes all
-198 shared success/fault cases, 111 shared model-call cases and 11 shared fork-failure cases. This finite comparison does not establish full
+The current package suite passes 2519 tests; each actual Python SDK passes all
+411 shared success/fault cases, 124 shared model-call cases, 55 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator checks JSON Pointer formats;
 Python's current default schema validator treats `format` as an annotation.
 Fixtures use a valid JSON Pointer for a supplied error instance; broader format

@@ -10,10 +10,11 @@ import {
   executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError, type WorkflowOptions,
 } from "../src/workflow-execution.js";
 import { actingHost, type ModelScript, readFixture, scriptedModel, scriptedTools, type ToolScript } from "./scripted-host.js";
+import { recordingEvents } from "./event-host.js";
 
 type Event = [mode: string, scope: string, task: string | null, data: unknown];
 type Run = {
-  id: string; acting?: boolean; extensions: string[]; workflow?: object; tasks: unknown[]; input: unknown;
+  id: string; acting?: boolean; extensions: string[]; declared?: unknown[]; workflow?: object; workflows?: object[]; tasks: unknown[]; input: unknown;
   model?: ModelScript; tools?: ToolScript; events: Event[]; output?: unknown; error?: unknown;
 };
 type Declaration = { id: string; owa: unknown; error?: unknown; observed?: boolean };
@@ -22,6 +23,7 @@ type Literal = { id: string; workflow?: object; tasks: unknown[]; input?: unknow
 const fixture = await readFixture<{ runs: Run[]; declarations: Declaration[] }>("javascript-native-streams.json");
 const ALL = ["streams", "streams.tasks", "streams.messages"];
 const LLM = { call: "llm:1.0.0@default" };
+const CUSTOM = "langgraph.streams.custom@1.0.0";
 const SOON = { timeout: 15_000 };
 
 /** `streams.tasks` requires `langgraph.streams.tasks@1.0.0`; a final `?` makes the declaration optional. */
@@ -62,14 +64,18 @@ async function settle(run: Promise<{ output: unknown }>): Promise<{ output?: unk
   }
 }
 
-const hostOf = (run: Run): WorkflowOptions =>
-  run.acting ? actingHost().options : { model: scriptedModel(run.model ?? {}), agentTools: scriptedTools(run.tools) };
+const hostOf = (run: Run): WorkflowOptions => ({
+  ...(run.acting ? actingHost().options : { model: scriptedModel(run.model ?? {}), agentTools: scriptedTools(run.tools) }),
+  workflows: run.workflows?.map((child) => JSON.stringify(child)),
+  events: recordingEvents().events,
+});
 
 for (const run of fixture.runs) {
   test(`native events match shared fixture: ${run.id}`, SOON, async () => {
     const { events, onObservation } = recorder();
     const expected = run.error === undefined ? { output: run.output } : { error: run.error };
-    const source = workflow(run.tasks, extensions(run.extensions), run.workflow);
+    const declared = run.declared === undefined ? {} : { nativeExtensionData: { [CUSTOM]: { events: run.declared } } };
+    const source = workflow(run.tasks, { ...extensions(run.extensions), ...declared }, run.workflow);
     assert.deepEqual(await settle(executeLiteralWorkflow(source, run.input, { ...hostOf(run), onObservation })), expected);
     // Branches of a fork run at the same time, so only the order within a scope is fixed.
     const forked = run.events.some(([, scope]) => scope.includes("/fork/"));
@@ -101,8 +107,8 @@ test("a workflow that requires events is rejected without an observer, as on an 
   assert.deepEqual(await settle(executeLiteralWorkflow(workflow([{ t: LLM }], optional), {}, { model })), { output: "unused" });
 });
 
-test("data for native extensions is outside this profile", async () => {
-  const owa = { ...extensions(ALL), nativeExtensionData: {} };
+test("data for an extension which only the Python engine has is outside this profile", async () => {
+  const owa = { ...extensions(ALL), nativeExtensionData: { "langgraph.channels@1.0.0": { channels: [], reads: [] } } };
   assert.deepEqual(await settle(executeLiteralWorkflow(workflow([{ t: LLM }], owa), {}, { onObservation: () => assert.fail("no run") })), { error: {
     code: "unsupported_workflow_feature", message: "feature is outside the JavaScript literal execution profile",
     details: { reference: "/document/metadata/owa" },
@@ -111,9 +117,25 @@ test("data for native extensions is outside this profile", async () => {
     { name: "TypeError", message: "onObservation must be a function" });
   const { nativeExtensions, nativeExtensionsRequire } = literalExecutionCapabilities();
   assert.deepEqual({ nativeExtensions, nativeExtensionsRequire }, {
-    nativeExtensions: ["langgraph.streams@1.0.0", "langgraph.streams.messages@1.0.0", "langgraph.streams.tasks@1.0.0"],
+    nativeExtensions: ["langgraph.streams@1.0.0", CUSTOM, "langgraph.streams.messages@1.0.0", "langgraph.streams.tasks@1.0.0"],
     nativeExtensionsRequire: "host_observer",
   });
+});
+
+test("an observer that changes a declared event does not change the run or a later event", async () => {
+  const seen: unknown[] = [];
+  const owa = { ...extensions(["streams", "streams.custom"]), nativeExtensionData: { [CUSTOM]: { events: [
+    { task: "/do/0", name: "literal", data: { literal: { list: [1] } } }, { task: "/do/0", name: "result", data: { from: "task_output" } },
+  ] } } };
+  const tasks = [{ a: { set: { n: "${ .n + 1 }", list: [1] } } }, { again: { switch: [{ more: { when: "${ .n < 3 }", then: "a" } }, { done: { then: "end" } }] } }];
+  const outcome = await settle(executeLiteralWorkflow(workflow(tasks, owa), { n: 1 }, { onObservation: (event) => {
+    if (event.mode !== "custom") return;
+    const { name, data } = event.data as { name: string; data: { list: number[] } };
+    seen.push([name, structuredClone(data)]);
+    data.list.push(2);
+  } }));
+  assert.deepEqual(outcome, { output: { n: 3, list: [1] } });
+  assert.deepEqual(seen, [["literal", { list: [1] }], ["result", { n: 2, list: [1] }], ["literal", { list: [1] }], ["result", { n: 3, list: [1] }]]);
 });
 
 test("observing a run does not change its outcome", async () => {
@@ -124,8 +146,9 @@ test("observing a run does not change its outcome", async () => {
     const outcome = await settle(executeLiteralWorkflow(workflow(tasks, extensions(ALL), fields), input, { onObservation }));
     assert.deepEqual(outcome.error ?? outcome.output, expected, id);
     // Every event has arrived when the run settles. Only the workflow's own schemas can fail after the last task.
+    // As in LangGraph Python, a workflow whose time is over reports no end of the tasks it stopped.
     const last = events.at(-1);
-    if (last !== undefined) assert.ok(last[1] === "/do" && (last[0] === "values" || last[3] === "faulted"), id);
+    if (last !== undefined && !JSON.stringify(outcome.error ?? null).includes("workflow timed out")) assert.ok(last[1] === "/do" && (last[0] === "values" || last[3] === "faulted"), id);
   }
 });
 

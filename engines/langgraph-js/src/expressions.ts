@@ -1,4 +1,7 @@
-import { loadJq } from "jq-wasm";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
+import { JqError, loadJq } from "jq-wasm";
 
 /**
  * jq 1.8.2 evaluation of workflow-owned expressions, mirroring core's
@@ -14,10 +17,21 @@ export class ExpressionFailure extends Error {
 }
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type Jq = Awaited<ReturnType<typeof loadJq>>;
+/** jq with the evaluation mode of one workflow. `loose` takes any text in an expression slot as jq. */
+export type Jq = Readonly<{ native: Awaited<ReturnType<typeof loadJq>>; loose: boolean }>;
 export type Variables = Readonly<Record<string, Json>>;
 
+/** jq itself stopped, usually because the expression used up its memory. That instance is unusable. */
+export class ExpressionCrash extends Error {
+  constructor() {
+    super("jq ran out of resources while evaluating an expression");
+    this.name = "ExpressionCrash";
+  }
+}
+
 const MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
+/** jq keeps the program text on its 1 MiB stack, and a longer text can hang it instead of failing. */
+const MAX_EXPRESSION_BYTES = 524_288;
 
 // Identical text to core's _PRELUDE/_POSTLUDE: the line count is observable through $__loc__.
 const PRELUDE = `
@@ -34,34 +48,34 @@ def halt_error($code): error("expression process control is disabled");
 def now: error("ambient time access is disabled");
 {} as $ENV | (
 `;
+// These tell core nothing, but here they would describe the jq command line that jq-wasm runs.
+const COMMAND_LINE = 'def input_filename: null; def input_line_number: error("no input line"); def get_search_list: []; ';
 const POSTLUDE = `
 ) | if any(..; type == "number" and (isnan or isinfinite))
     then error("non-finite expression output") else . end
 `;
 
-// Variables core binds from workflow state that this profile does not have.
-// `$context`, `$input` and `$output` exist only in the slots that declare them; elsewhere
-// they are undefined, exactly as in core.
-const UNBOUND_AMBIENT = new Set([
-  "$workflow", "$runtime", "$event", "$resume_input", "$task",
-  "$secrets", "$authorization", "$error",
-]);
+// Core defines these for tasks that wait, which this profile does not have. Every other variable
+// is undefined outside the slots that declare it, exactly as in core.
+const UNBOUND_AMBIENT = new Set(["$event", "$resume_input"]);
 
-let handle: Jq | undefined;
+let compiled: Promise<WebAssembly.Module> | undefined;
 
-export async function loadExpressions(): Promise<void> {
-  handle ??= await loadJq();
+/** A new jq instance. Every run has its own, so an expression that breaks jq cannot affect other runs. */
+export async function loadExpressions(): Promise<Jq> {
+  compiled ??= readFile(fileURLToPath(import.meta.resolve("jq-wasm/jq.wasm"))).then((bytes) => WebAssembly.compile(bytes));
+  try {
+    return { native: await loadJq({ wasmModule: await compiled }), loose: false };
+  } catch (error) {
+    compiled = undefined;
+    throw error;
+  }
 }
 
-function jq(): Jq {
-  if (handle === undefined) throw new ExpressionFailure("jq expression evaluation failed");
-  return handle;
-}
+export const INVALID_DATA = "expression data must be finite JSON with safe integers and bounded nesting";
 
 export function validateExpressionData(value: unknown, depth = 0, maxDepth = 64): asserts value is Json {
-  const invalid = () => new ExpressionFailure(
-    "expression data must be finite JSON with safe integers and bounded nesting", "invalid_json",
-  );
+  const invalid = () => new ExpressionFailure(INVALID_DATA, "invalid_json");
   if (depth > maxDepth) throw invalid();
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
@@ -176,50 +190,59 @@ function tokens(text: string): [string, number][] {
   return found;
 }
 
-/** Bindings are prepended on the first program line, so the prelude's line numbers are unchanged. */
-function program(source: string, bindings = ""): string {
-  return bindings + PRELUDE + source + "\n" + POSTLUDE;
+/** Everything before the prelude is on the first program line, so the prelude's line numbers are unchanged. */
+function program(source: string, bindings: string): string {
+  return bindings + COMMAND_LINE + PRELUDE + source + "\n" + POSTLUDE;
 }
 
-function bindingsFor(source: string, variables: Variables): string {
-  const used = new Set(tokens(source).filter(([token]) => token.startsWith("$")).map(([token]) => token.slice(1)));
-  let text = "";
-  for (const [name, value] of Object.entries(variables)) {
-    if (!used.has(name)) continue;
-    // Core validates each binding with the same bounds; descriptor wrappers get a little extra depth.
-    validateExpressionData(value, 0, name === "workflow" || name === "task" ? 68 : 64);
-    text += `${JSON.stringify(value)} as $${name} | `;
-  }
-  return text;
+/** The variables a source uses. */
+function usedVariables(source: string, variables: Variables): [string, Json][] {
+  const names = new Set(tokens(source).map(([token]) => token));
+  const used = Object.entries(variables).filter(([name]) => names.has(`$${name}`));
+  // Core validates each binding with the same bounds; descriptor wrappers get a little extra depth.
+  for (const [name, value] of used) validateExpressionData(value, 0, name === "workflow" || name === "task" ? 68 : 64);
+  return used;
 }
 
-/** Admission: reject denied constructs, then compile (without running) via an uncalled definition. */
-function admit(source: string, scope: readonly string[]): void {
+function admitLength(text: string): void {
+  if (Buffer.byteLength(text, "utf8") > MAX_EXPRESSION_BYTES) throw new ExpressionFailure("expression is too long", "unsupported_profile");
+}
+
+function refuseDenied(source: string): void {
   for (const [token, position] of tokens(source)) {
     if (token === "$ENV") throw new ExpressionFailure("ambient environment access is not enabled");
-    if (UNBOUND_AMBIENT.has(token) && !scope.includes(token.slice(1))) throw new ExpressionFailure("expression variables are not enabled in this profile", "unsupported_profile");
     if (token === "include" || token === "import") {
       const before = source.slice(0, position).trimEnd();
       const after = source.slice(position + token.length).trimStart();
       if (!before.endsWith(".") && !after.startsWith(":")) throw new ExpressionFailure("expression modules are not enabled");
     }
   }
+}
+
+/** Admission: reject denied constructs, then compile (without running) via an uncalled definition. */
+function admit(jq: Jq, source: string, scope: readonly string[]): void {
+  admitLength(source);
+  refuseDenied(source);
+  if (tokens(source).some(([token]) => UNBOUND_AMBIENT.has(token))) {
+    throw new ExpressionFailure("expression variables are not enabled in this profile", "unsupported_profile");
+  }
   try {
     // jq drops uncalled definitions before resolving names; a branch that never runs forces
     // full compilation (undefined variables and functions) without executing the expression.
     const declared = scope.map((name) => `null as $${name} | `).join("");
-    jq().json(null, `def __owa_admission: ${program(source, declared)};\nif false then __owa_admission else null end`);
+    jq.native.json(null, `def __owa_admission: ${program(source, declared)};\nif false then __owa_admission else null end`);
   } catch {
     throw new ExpressionFailure("invalid jq expression");
   }
 }
 
-/** Admit every `${ }` segment in a value tree; keys are never evaluated. */
-export function admitExpressions(value: unknown, scope: readonly string[] = []): void {
-  if (Array.isArray(value)) value.forEach((item) => admitExpressions(item, scope));
-  else if (value !== null && typeof value === "object") Object.values(value).forEach((item) => admitExpressions(item, scope));
+/** Admit every `${ }` segment in a value tree; keys are never evaluated. In loose mode, a bad one stays text. */
+export function admitExpressions(jq: Jq, value: unknown, scope: readonly string[]): void {
+  if (Array.isArray(value)) value.forEach((item) => admitExpressions(jq, item, scope));
+  else if (value !== null && typeof value === "object") Object.values(value).forEach((item) => admitExpressions(jq, item, scope));
+  else if (typeof value === "string" && jq.loose) admitLength(value);
   else if (typeof value === "string" && value.includes("${")) {
-    for (const [executable, source] of segments(value)) if (executable) admit(source, scope);
+    for (const [executable, source] of segments(value)) if (executable) admit(jq, source, scope);
   }
 }
 
@@ -229,34 +252,55 @@ export function hasExpression(value: unknown): boolean {
   return typeof value === "string" && value.includes("${");
 }
 
-function evaluateAtom(source: string, data: Json, variables: Variables): Json {
+/** Whether evaluating this value can give another one. */
+export function isDynamic(jq: Jq, value: unknown): boolean {
+  if (Array.isArray(value)) return value.some((item) => isDynamic(jq, item));
+  if (value !== null && typeof value === "object") return Object.values(value).some((item) => isDynamic(jq, item));
+  return typeof value === "string" && (jq.loose || value.includes("${"));
+}
+
+function evaluateAtom(jq: Jq, source: string, data: Json, variables: Variables): Json {
   validateExpressionData(data);
+  // Strict mode has done this before the run.
+  if (jq.loose) refuseDenied(source);
+  const used = usedVariables(source, variables);
+  // Variables are part of the input, not of the program text: only the text has to fit on jq's stack.
+  const bindings = used.map(([name], index) => `.[${index + 1}] as $${name} | `).join("");
   let results: unknown[];
   try {
-    // jq-wasm parses a string input as JSON text, so string data must be encoded first.
-    results = jq().json(typeof data === "string" ? JSON.stringify(data) : structuredClone(data), program(source, bindingsFor(source, variables)));
-  } catch {
-    throw new ExpressionFailure("jq expression evaluation failed");
+    results = jq.native.json([data, ...used.map(([, value]) => value)], program(source, `${bindings}.[0] | `));
+  } catch (error) {
+    throw error instanceof JqError ? new ExpressionFailure("jq expression evaluation failed") : new ExpressionCrash();
   }
   if (results.length !== 1) throw new ExpressionFailure("jq expression must produce exactly one JSON value");
   validateExpressionData(results[0]);
   return results[0] as Json;
 }
 
-export function evaluateExpression(expression: Json, data: Json, variables: Variables = {}): Json {
+export function evaluateExpression(jq: Jq, expression: Json, data: Json, variables: Variables): Json {
   validateExpressionData(data);
-  if (Array.isArray(expression)) return expression.map((item) => evaluateExpression(item, data, variables));
+  if (Array.isArray(expression)) return expression.map((item) => evaluateExpression(jq, item, data, variables));
   if (expression !== null && typeof expression === "object") {
-    return Object.fromEntries(Object.entries(expression).map(([key, item]) => [key, evaluateExpression(item, data, variables)]));
+    return Object.fromEntries(Object.entries(expression).map(([key, item]) => [key, evaluateExpression(jq, item, data, variables)]));
   }
   if (typeof expression !== "string") {
     validateExpressionData(expression);
     return structuredClone(expression);
   }
-  if (!expression.includes("${")) return expression;
+  if (!isDynamic(jq, expression)) return expression;
+  try {
+    return evaluateText(jq, expression, data, variables);
+  } catch (error) {
+    if (jq.loose && error instanceof ExpressionFailure && error.reason === undefined) return expression;
+    throw error;
+  }
+}
+
+function evaluateText(jq: Jq, expression: string, data: Json, variables: Variables): Json {
+  if (!expression.includes("${")) return evaluateAtom(jq, expression, data, variables);
   const parts = segments(expression);
   const expressions = parts.filter(([executable]) => executable).map(([, source]) => source);
   const literals = parts.filter(([executable]) => !executable).map(([, source]) => source);
-  if (expressions.length === 1 && literals.join("").trim() === "") return evaluateAtom(expressions[0], data, variables);
-  return parts.map(([executable, source]) => (executable ? expressionString(evaluateAtom(source, data, variables)) : source)).join("");
+  if (expressions.length === 1 && literals.join("").trim() === "") return evaluateAtom(jq, expressions[0], data, variables);
+  return parts.map(([executable, source]) => (executable ? expressionString(evaluateAtom(jq, source, data, variables)) : source)).join("");
 }

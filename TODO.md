@@ -225,7 +225,8 @@ treated as a deferred task or as additional feature completion.
   statuses without native identifiers or payloads. Local SQLite/PostgreSQL,
   owner isolation, failure/suspension/resume and ADK rejection evidence is
   recorded in [stream acceptance](docs/s4-02-native-streams-acceptance.md);
-  hosted qualification and remaining T50 modes remain open.
+  hosted qualification and remaining T50 modes remain open. A test with all modes in one
+  workflow passes locally on both stores; the JavaScript `tools` mode is not supported.
   A separate checkpoint-stream source profile requires state read and the base
   stream profile, and emits only opaque root checkpoint references. References
   are observations rather than proof of retained state; inspection retains its
@@ -370,19 +371,23 @@ treated as a deferred task or as additional feature completion.
 
 - [ ] **S4-03** (L) — Implement and independently qualify JavaScript/TypeScript; keep Python-only and JS-only differences visible.
   The optional TypeScript package admits official OWS definitions and executes
-  literal set/do/raise, try/catch (literal error filters), non-competing fork
+  literal set/do/raise, try/catch (literal error filters, `when`, `exceptWhen`, `retry`), fork
   jq 1.8.2 `set` expressions, `switch`, `for`, task `if`, `input.from`, `output.as` and
-  `export.as`, workflow `input.from` and `output.as`, and inline data schemas (with `$context`, `$input` and `$output`) through actual native
-  graphs. One hundred ninety-eight shared success/fault fixtures match across
-  ADK, LangGraph Python and Node, locally and hosted at `601381b`; the
+  `export.as`, workflow `input.from` and `output.as`, data schemas, inline or from documents that the host passes, core's runtime variables and workflow and task `timeout` and errors, retry policies, timeouts and functions in `use` through actual native
+  graphs. Four hundred eleven shared success/fault fixtures match across
+  ADK, LangGraph Python and Node, also in hosted CI at `f6da5e1`, like all shared cases below; the
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
-  host and match 111 more shared cases, also in hosted CI at `cc781d8`;
-  a failed fork branch stops the others as in 11 shared cases on both Python engines;
+  host and match 124 more shared cases;
+  a fork branch that fails, ends the workflow or wins a race stops the others as in 55 shared cases on both Python engines;
+  `call: http` reaches only hosts that the host allows and matches 64 shared cases; under the same limits `call: openapi` matches 224, `call: mcp` over HTTP 288 and `call: a2a` 439;
+  `run: workflow` starts workflows that the host passes and matches 103 shared cases;
+  `emit` publishes through a function of the host and matches 134 shared cases;
+  `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
+  a workflow can declare custom stream events of its own, with 25 shared runs;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 49 shared runs; the Node package has 449 tests. This remains a component, not
+  Python on 92 shared runs; the Node package has 2519 tests. This remains a component, not
   a complete engine adapter.
-  Public identity, durable services, external and regular-expression schemas, the
-  remaining runtime variables, built-in agent tools, protocol calls, and full runtime behavior
+  Public identity, durable services, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the format-validation difference explicit. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
@@ -392,11 +397,15 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. All 443 proposed tests remain unmapped; 741 of the
-  774 schema constraints are executed against the packaged schema with Python only
+  cover the full proposed inventory. Of the 443 proposed tests, 144 are
+  [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
+  LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
+  774 schema constraints are executed against the packaged schema with Python, and give the
+  same verdicts on the JavaScript engine's validator; 730 are also shown in whole workflows
   ([required](docs/validation-history/s4-04-schema-required-constraints.md),
-  [value](docs/validation-history/s4-04-schema-value-constraints.md) and
-  [masked](docs/validation-history/s4-04-schema-masked-constraints.md) evidence),
+  [value](docs/validation-history/s4-04-schema-value-constraints.md),
+  [masked](docs/validation-history/s4-04-schema-masked-constraints.md) and
+  [JavaScript](docs/validation-history/s4-04-schema-javascript-constraints.md) evidence),
   the other 33 remain unmapped with specific reasons, and none is verified. Its integrity
   checks are not conformance evidence. See the
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and

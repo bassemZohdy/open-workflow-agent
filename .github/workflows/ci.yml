@@ -28,7 +28,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
     name: JavaScript OWS 1.0.3 definition validation
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The suite runs twice, and takes about seven minutes on the two CPUs of its container.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -415,7 +416,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
     name: Windows common MCP transport and authentication controls
     runs-on: windows-latest
-    timeout-minutes: 15
+    # Five to six minutes normally. One runner with slow storage needed just over 15.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -483,13 +485,13 @@ jobs:
           # carry them, so they are skipped explicitly rather than silently
           # ignoring unknown kinds. Targeted repository tests validate their
           # deployment-owned fields.
-          kubeconform -strict -summary -kubernetes-version 1.31.0 -skip Project,HTTPRoute,ServiceMonitor,PrometheusRule deploy/kubernetes deploy/openshift
+          ci/validate_manifests.sh -skip Project,HTTPRoute,ServiceMonitor,PrometheusRule deploy/kubernetes deploy/openshift
       - name: Validate rendered Helm release
         shell: bash
         run: |
           set -euo pipefail
-          helm template owa deploy/helm/open-workflow-agent --namespace owa \
-            | kubeconform -strict -summary -kubernetes-version 1.31.0
+          helm template owa deploy/helm/open-workflow-agent --namespace owa > "$RUNNER_TEMP/release.yaml"
+          ci/validate_manifests.sh "$RUNNER_TEMP/release.yaml"
 
   root:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
@@ -497,7 +499,7 @@ jobs:
     # provide a finite aggregate budget, separate from per-fixture deadlines.
     name: Root quality gates
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       OWA_TEST_REQUIRED_JAVASCRIPT: "1"
       UV_PYTHON_PREFERENCE: only-system
@@ -554,12 +556,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 45m \
+          # This suite reached 98% at the former 45-minute cap on a slower runner.
+          timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked pytest tests -vv --durations=20 \
+              --ignore=tests/contract/test_javascript_data_schema.py \
+              --ignore=tests/contract/test_javascript_emit.py \
+              --ignore=tests/contract/test_javascript_fork_failure.py \
+              --ignore=tests/contract/test_javascript_http_call.py \
+              --ignore=tests/contract/test_javascript_literal_execution.py \
+              --ignore=tests/contract/test_javascript_loose_mode.py \
+              --ignore=tests/contract/test_javascript_model_call.py \
+              --ignore=tests/contract/test_javascript_run_workflow.py \
+              --ignore=tests/contract/test_proposed_field_tests.py \
+              --ignore=tests/contract/test_proposed_tests.py \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
               --cov-fail-under=90 --cov-precision=2
-      # The full tests/ selection above includes all shared contract fixtures.
-      # Native adapters each run that same contract suite in their own locked env.
+      # The files left out above run in root-javascript-shared. Native adapters
+      # each run the contract suite in their own locked env.
       - name: Build root and standalone core artifacts
         run: |
           uv build
@@ -636,7 +649,7 @@ jobs:
     # Full shared recovery selections exceeded eight minutes at 46-51%.
     name: ${{ matrix.engine }} native and contract tests
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 75
     env:
       OWA_TEST_JAVASCRIPT_ENGINE: ${{ matrix.engine }}
       OWA_TEST_REQUIRED_JAVASCRIPT: "1"
@@ -686,6 +699,7 @@ jobs:
           # stores, in dedicated PostgreSQL CI jobs; a guard test enforces that.
           # The hosted ADK profile reached 95% at the 30-minute cap; leave room
           # for the remaining native/shared cases and real JavaScript OS-stop proofs.
+          # The cases shared with the JavaScript engine have their own job, javascript-shared.
           timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked --extra knowledge --extra ${{ matrix.extra }} --with pytest --with pytest-asyncio \
             pytest ../../tests/${{ matrix.test_dir }} ../../tests/contract -vv --durations=20 \
@@ -704,6 +718,16 @@ jobs:
             --ignore=../../tests/contract/test_a2a_sdk_http_json_optional_methods.py \
             --ignore=../../tests/contract/test_a2a_sdk_malformed_streaming_admission.py \
             --ignore=../../tests/contract/test_a2a_initial_delivery.py \
+            --ignore=../../tests/contract/test_javascript_data_schema.py \
+            --ignore=../../tests/contract/test_javascript_emit.py \
+            --ignore=../../tests/contract/test_javascript_fork_failure.py \
+            --ignore=../../tests/contract/test_javascript_http_call.py \
+            --ignore=../../tests/contract/test_javascript_literal_execution.py \
+            --ignore=../../tests/contract/test_javascript_loose_mode.py \
+            --ignore=../../tests/contract/test_javascript_model_call.py \
+            --ignore=../../tests/contract/test_javascript_run_workflow.py \
+            --ignore=../../tests/contract/test_proposed_field_tests.py \
+            --ignore=../../tests/contract/test_proposed_tests.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
             --ignore=../../tests/langgraph/test_state_branch_api.py \
             --ignore=../../tests/langgraph/test_state_branch_example.py \
@@ -752,7 +776,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 5m \
+          # LangGraph took over four of its former five minutes for 352 cases.
+          timeout --signal=TERM --kill-after=30s 10m \
             uv run --locked --extra knowledge --extra ${{ matrix.extra }} \
             python ../../ci/literal_parity.py capture --engine "${{ matrix.engine }}" \
               --source-commit "${{ github.sha }}" \
@@ -778,6 +803,96 @@ jobs:
           name: engine-benchmark-${{ matrix.engine }}
           path: ${{ runner.temp }}/engine-benchmark-${{ matrix.engine }}.json
           if-no-files-found: warn
+
+  root-javascript-shared:
+    if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    # On a slower runner these took 41 minutes of the root job, which stopped at 60 with 41% done.
+    name: Root cases shared with the JavaScript engine (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: calls to a server
+            files: >-
+              tests/contract/test_javascript_http_call.py
+          - part: other
+            files: >-
+              tests/contract/test_javascript_data_schema.py
+              tests/contract/test_javascript_emit.py
+              tests/contract/test_javascript_fork_failure.py
+              tests/contract/test_javascript_literal_execution.py
+              tests/contract/test_javascript_loose_mode.py
+              tests/contract/test_javascript_model_call.py
+              tests/contract/test_javascript_run_workflow.py
+              tests/contract/test_proposed_field_tests.py
+              tests/contract/test_proposed_tests.py
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.26"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install "$PYTHON_VERSION"
+      - name: Sync locked root environment
+        run: uv sync --locked --extra knowledge
+      - name: Shared cases without a native engine
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 45m \
+            uv run --locked pytest ${{ matrix.files }} -vv --durations=20
+
+  javascript-shared:
+    if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    # These took a quarter of the engine job, which had used 56 of its 60 minutes.
+    name: ${{ matrix.engine }} cases shared with the JavaScript engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      OWA_TEST_REQUIRED_ENGINE: ${{ matrix.engine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: adk
+            extra: native
+          - engine: langgraph
+            extra: sqlite
+    defaults:
+      run:
+        working-directory: engines/${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.26"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install "$PYTHON_VERSION"
+      - name: Shared cases on the native engine
+        shell: bash
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 45m \
+            uv run --locked --extra knowledge --extra ${{ matrix.extra }} \
+            --with pytest --with pytest-asyncio pytest \
+            ../../tests/contract/test_javascript_data_schema.py \
+            ../../tests/contract/test_javascript_emit.py \
+            ../../tests/contract/test_javascript_fork_failure.py \
+            ../../tests/contract/test_javascript_http_call.py \
+            ../../tests/contract/test_javascript_literal_execution.py \
+            ../../tests/contract/test_javascript_loose_mode.py \
+            ../../tests/contract/test_javascript_model_call.py \
+            ../../tests/contract/test_javascript_run_workflow.py \
+            ../../tests/contract/test_proposed_field_tests.py \
+            ../../tests/contract/test_proposed_tests.py -vv --durations=20
 
   literal-outcome-parity:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'

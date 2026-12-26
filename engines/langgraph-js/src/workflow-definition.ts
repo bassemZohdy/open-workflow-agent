@@ -225,11 +225,8 @@ async function loadOfficialSchema(schemaPath: string): Promise<JsonSchema> {
   return schema as JsonSchema;
 }
 
-/** Parse and validate a YAML or JSON document against the pinned official OWS 1.0.3 schema. */
-export async function loadWorkflowDefinition(
-  source: string,
-  schemaPath = defaultSchemaPath,
-): Promise<WorkflowDefinition> {
+/** Parse YAML or JSON that holds only plain, unambiguous data. */
+export function parseWorkflowDocument(source: string): unknown {
   if (Buffer.byteLength(source, "utf8") > MAX_WORKFLOW_SOURCE_BYTES) {
     throw new WorkflowDefinitionError("workflow document exceeds the 1 MiB source limit");
   }
@@ -257,6 +254,15 @@ export async function loadWorkflowDefinition(
     throw new WorkflowDefinitionError("workflow document could not be parsed");
   }
   assertFiniteJsonValue(definition);
+  return definition;
+}
+
+/** Parse and validate a YAML or JSON document against the pinned official OWS 1.0.3 schema. */
+export async function loadWorkflowDefinition(
+  source: string,
+  schemaPath = defaultSchemaPath,
+): Promise<WorkflowDefinition> {
+  const definition = parseWorkflowDocument(source);
   if (typeof definition !== "object" || definition === null || Array.isArray(definition)) {
     throw new WorkflowDefinitionError("workflow root must be an object");
   }

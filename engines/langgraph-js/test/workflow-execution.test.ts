@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { StateGraph } from "@langchain/langgraph";
+import { loadExpressions } from "../src/expressions.js";
 import { executeLiteralWorkflow, literalExecutionCapabilities, WorkflowExecutionError } from "../src/workflow-execution.js";
 
 const cases = JSON.parse(await readFile(new URL("../../../../tests/fixtures/javascript-literal-execution.json", import.meta.url), "utf8")) as {
@@ -65,7 +66,7 @@ test("raise admission rejects references and expressions before native construct
   const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
   Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
   try {
-    for (const raised of [{ error: "declaredError" }, { error: { status: 400, type: "https://errors.test/", detail: "${ .secret }" } }]) {
+    for (const raised of [{ error: { status: 400, type: "https://errors.test/", detail: "${ .secret }" } }]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ fail: { raise: raised } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");
@@ -95,6 +96,7 @@ test("try/catch outside the literal profile rejects before constructing a native
       { try: [raise] },
       { catch: { do: handler } },
       { try: [raise], catch: { do: handler, as: 7 } },
+      { try: [raise], catch: { do: handler, when: 7 } },
       { try: [raise], catch: { errors: { with: {} }, do: handler } },
       { try: [raise], catch: { errors: { with: { status: "400" } }, do: handler } },
     ]) {
@@ -107,11 +109,7 @@ test("try/catch outside the literal profile rejects before constructing a native
     // Schema-valid shapes outside the profile reject before graph construction.
     for (const body of [
       { try: [raise], catch: {} },
-      { try: [raise], catch: { errors: { with: { status: 400 } } } },
-      { try: [raise], catch: { do: handler, when: "${ true }" } },
-      { try: [raise], catch: { do: handler, exceptWhen: "${ false }" } },
-      { try: [raise], catch: { do: handler, retry: { limit: { attempt: { count: 2 } } } } },
-      { try: [raise], catch: { do: handler, then: "end" }, then: "end" },
+      { try: [raise], catch: { do: [] } },
       { try: [raise], catch: { errors: { with: { code: "x" } }, do: handler } },
       { try: [raise], catch: { errors: { with: { type: "${ .x }" } }, do: handler } },
     ]) {
@@ -134,12 +132,9 @@ test("try/catch outside the literal profile rejects before constructing a native
 test("fork outside the literal profile rejects before constructing a native graph", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(StateGraph.prototype, "compile")!;
   Object.defineProperty(StateGraph.prototype, "compile", { ...descriptor, value() { throw new Error("must-not-compile"); } });
-  const branch = { a: { set: { v: 1 } } };
   try {
     for (const fork of [
-      { compete: true, branches: [branch] },
-      { branches: [{ a: { set: { v: 1 }, then: "end" } }] },
-      { branches: [{ a: { set: { v: 1 }, then: "continue" } }] },
+      { branches: [] },
       { branches: [{ a: { call: "agent:1.0.0@default" } }] },
       { branches: [{ a: { raise: { error: { status: 400, type: "${ .x }" } } } }] },
     ]) {
@@ -156,8 +151,7 @@ test("fork outside the literal profile rejects before constructing a native grap
 });
 
 test("the bundled jq is exactly the version core pins", async () => {
-  const { version } = await import("jq-wasm");
-  assert.equal(await version(), "jq-1.8.2");
+  assert.equal((await loadExpressions()).native.version, "jq-1.8.2");
 });
 
 test("expression admission mirrors core: errors are raised before any native graph is built", async () => {
@@ -168,6 +162,9 @@ test("expression admission mirrors core: errors are raised before any native gra
     for (const [expression, message] of [
       ["${ .a + }", "invalid jq expression"],
       ["${ $nope }", "invalid jq expression"],
+      ["${ $secrets }", "invalid jq expression"],
+      ["${ $authorization }", "invalid jq expression"],
+      ["${ $error }", "invalid jq expression"],
       ["${ .a", "unterminated runtime expression"],
       ["${ $ENV }", "ambient environment access is not enabled"],
       ["${ import \"x\" as x; 1 }", "expression modules are not enabled"],
@@ -180,8 +177,8 @@ test("expression admission mirrors core: errors are raised before any native gra
         return true;
       });
     }
-    // Variables core binds from workflow state are not bound here, so they reject as outside the profile.
-    for (const name of ["$workflow", "$task", "$event", "$secrets", "$runtime"]) {
+    // Core defines these for tasks that wait, which this profile does not have.
+    for (const name of ["$event", "$resume_input"]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ a: { set: `\${ ${name} }` } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
         assert.equal(error.code, "unsupported_workflow_feature");
@@ -205,6 +202,11 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
       [{ set: { n: 1 }, output: { as: "${ $output }" } }, "/do/0/s/output/as"],
       [{ set: { n: 1 }, export: { as: { k: "${ $nope }" } } }, "/do/0/s/export/as"],
       [{ for: { in: "${ [1] }" }, do: [{ b: { set: { n: 1 } } }], output: { as: "${ $item }" } }, "/do/0/s/output/as"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { when: "${ $output }", do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/catch/when"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { as: "e", exceptWhen: "${ $error }", do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/catch/exceptWhen"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { as: "e", do: [{ h: { set: "${ $error }" } }] } }, "/do/0/s/catch/do/0/h/set"],
+      [{ try: [{ b: { set: "${ $error }" } }], catch: { do: [{ h: { set: { n: 1 } } }] } }, "/do/0/s/try/0/b/set"],
+      [{ try: [{ b: { set: { n: 1 } } }], catch: { do: [{ h: { set: { n: 1 } } }] }, output: { as: "${ $error }" } }, "/do/0/s/output/as"],
     ] as const) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ s: task }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -215,6 +217,8 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
     const body = [{ b: { set: { n: 1 } } }];
     for (const [extras, reference] of [
       [{ input: { from: "${ $context }" } }, "/input/from"],
+      [{ input: { from: "${ $task }" } }, "/input/from"],
+      [{ output: { as: "${ $task }" } }, "/output/as"],
       [{ input: { from: "${ $input }" }, output: { as: "${ $nope }" } }, "/input/from"],
       [{ output: { as: "${ $input }" } }, "/output/as"],
       [{ output: { as: { k: "${ $output }" } } }, "/output/as"],
@@ -245,18 +249,6 @@ test("data-flow admission mirrors core: each slot sees only its own variables", 
         });
       }
     }
-    // Which branch ends the workflow is timing-dependent, at any depth inside the branch.
-    for (const branch of [
-      { do: [{ stop: { set: { n: 1 }, then: "end" } }] },
-      { do: [{ route: { switch: [{ any: { then: "end" } }] } }] },
-      { try: body, catch: { do: [{ h: { set: { n: 1 }, then: "end" } }] } },
-    ]) {
-      await assert.rejects(executeLiteralWorkflow(workflow([{ f: { fork: { branches: [{ x: branch }] } } }]), {}), (error: unknown) => {
-        assert.ok(error instanceof WorkflowExecutionError);
-        assert.equal(error.code, "unsupported_workflow_feature");
-        return true;
-      });
-    }
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
@@ -271,7 +263,7 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
     // Codes, messages and references are the ones core's compile_workflow raises.
     for (const document of [
       { type: "objekt" }, { type: [] }, { properties: { a: { minimum: "1" } } }, { anyOf: [] }, { required: ["a", "a"] },
-      { minLength: -1 }, { multipleOf: 0 }, { items: [{}] }, { title: 1 }, { pattern: "a", type: "objekt" },
+      { minLength: -1 }, { multipleOf: 0 }, { items: [{}] }, { title: 1 }, { pattern: "a++", type: "objekt" },
     ]) {
       await assert.rejects(run(document), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -295,9 +287,9 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
     for (const [document, path] of [
       [{ $ref: "https://example.test/x" }, "/$ref"],
       [{ $schema: "http://json-schema.org/draft-07/schema#" }, "/$schema"],
-      [{ properties: { a: { pattern: "^a" } } }, "/properties/a/pattern"],
-      [{ patternProperties: { a: true } }, "/patternProperties"], [{ propertyNames: true }, "/propertyNames"],
-      [{ unevaluatedProperties: false }, "/unevaluatedProperties"], [{ $id: "https://example.test/x" }, "/$id"],
+      [{ properties: { a: { pattern: "^(?=a)" } } }, "/properties/a/pattern"],
+      [{ patternProperties: { "(?=/)": true } }, "/patternProperties/(?=~1)"], [{ propertyNames: { pattern: "a", minLength: 1 } }, "/propertyNames"],
+      [{ $dynamicAnchor: "a" }, "/$dynamicAnchor"], [{ $id: "x" }, "/$id"], [{ $defs: { a: { $id: "https://example.test/x" } } }, "/$defs/a/$id"],
       [{ $dynamicRef: "#" }, "/$dynamicRef"], [{ "x-vendor": 1 }, "/x-vendor"],
       // These never finish: each reference looks at the same value again.
       [{ $ref: "#" }, ""], [{ $defs: { a: { allOf: [{ $ref: "#/$defs/b" }] }, b: { not: { $ref: "#/$defs/a" } } } }, ""],
@@ -356,16 +348,6 @@ test("switch admission mirrors core: errors are raised before any native graph i
         return true;
       });
     }
-    // Schema-valid shapes outside the profile reject as unsupported.
-    for (const cases of [
-      [{ a: { when: "${ $workflow }", then: "continue" } }],
-    ]) {
-      await assert.rejects(executeLiteralWorkflow(route(cases), {}), (error: unknown) => {
-        assert.ok(error instanceof WorkflowExecutionError);
-        assert.equal(error.code, "unsupported_workflow_feature");
-        return true;
-      });
-    }
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
@@ -398,11 +380,6 @@ test("for admission mirrors core: bindings, scopes and errors are checked before
         return true;
       });
     }
-    // Workflow-state variables stay unbound here, even inside a loop body.
-    await assert.rejects(
-      executeLiteralWorkflow(loop({ each: "x", in: "${ .items }" }, {}, [{ step: { set: { v: "${ $workflow }" } } }]), { items: [1] }),
-      (error: unknown) => error instanceof WorkflowExecutionError && error.code === "unsupported_workflow_feature",
-    );
   } finally {
     Object.defineProperty(StateGraph.prototype, "compile", descriptor);
   }
@@ -428,7 +405,6 @@ test("unsupported late tasks reject before constructing a native graph", async (
       [{ output: { set: { ok: true }, output: { schema: { resource: { endpoint: "https://example.test/schema" } } } } }],
       [{ input: { set: { ok: true }, input: { schema: { format: "avro", document: {} } } } }],
       [{ exported: { set: { ok: true }, export: { schema: { document: "text" } } } }],
-      [{ timeout: { set: { ok: true }, timeout: { after: { seconds: 1 } } } }],
     ]) {
       await assert.rejects(executeLiteralWorkflow(workflow(tasks), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -447,7 +423,36 @@ test("unsupported late tasks reject before constructing a native graph", async (
   }
 });
 
-test("invalid transitions, duplicate names, unsupported numbers and cyclic input fail closed", async () => {
+test("every run has its own ID, and the runtime variable names this package", async () => {
+  const source = workflow([{ t: { set: { id: "${ $workflow.id }", runtime: "${ $runtime }" } } }]);
+  const outputs = await Promise.all([1, 2].map(async () => (await executeLiteralWorkflow(source, {})).output as { id: string; runtime: unknown }));
+  assert.match(outputs[0].id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.notEqual(outputs[0].id, outputs[1].id);
+  const { version } = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+  assert.deepEqual(outputs[0].runtime, { name: "open-workflow-agent", version, metadata: { engine: "langgraph-js" } });
+});
+
+test("values that core refuses anywhere in a workflow or its input reject before execution", async () => {
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  let deep: unknown = 1;
+  for (let level = 0; level < 65; level++) deep = [deep];
+  const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
+  const plain = { set: { ok: true } };
+  for (const [task, input] of [
+    [{ set: { unsafe } }, {}], [{ ...plain, metadata: { unsafe } }, {}], [{ ...plain, if: "${ false }", metadata: { unsafe: -unsafe } }, {}],
+    [plain, { unsafe }], [plain, { nonfinite: Infinity }], [plain, { deep }], [plain, cyclic],
+  ]) {
+    await assert.rejects(executeLiteralWorkflow(workflow([{ t: task }]), input), (error: unknown) => {
+      assert.ok(error instanceof WorkflowExecutionError);
+      assert.deepEqual(error.asDict(), {
+        code: "expression_error", message: "expression data must be finite JSON with safe integers and bounded nesting", details: { reason: "invalid_json" },
+      });
+      return true;
+    });
+  }
+});
+
+test("invalid transitions, duplicate names and values that are not plain data fail closed", async () => {
   for (const tasks of [
     [{ first: { set: { ok: true }, then: "missing" } }],
     [{ same: { set: { one: true } } }, { same: { set: { two: true } } }],
@@ -458,10 +463,13 @@ test("invalid transitions, duplicate names, unsupported numbers and cyclic input
       return true;
     });
   }
-  const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
-  for (const input of [cyclic, { unsafe: Number.MAX_SAFE_INTEGER + 1 }, { nonfinite: Infinity }, { object: new Date() }]) {
-    await assert.rejects(executeLiteralWorkflow(workflow([{ value: { set: { ok: true } } }]), input), WorkflowExecutionError);
-  }
+  await assert.rejects(executeLiteralWorkflow(workflow([{ value: { set: { ok: true } } }]), { object: new Date() }), WorkflowExecutionError);
+});
+
+// Core sorts these keys as text: 01, 10, 9, b. A JavaScript object cannot hold that order.
+test("keys that look like array indexes come before the others", async () => {
+  const { output } = await executeLiteralWorkflow(workflow([{ t: { set: { keys: "${ keys_unsorted }" } } }]), { b: 1, "10": 2, "9": 3, "01": 4 });
+  assert.deepEqual(output, { keys: ["9", "10", "01", "b"] });
 });
 
 test("a native routing loop is finite and returns a sanitized common error", async () => {

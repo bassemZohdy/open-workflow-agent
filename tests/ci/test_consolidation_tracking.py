@@ -266,5 +266,9 @@ def test_backend_scope_decision_matches_the_preserved_tracker():
     assert all("candidate OWS runtime" in row["backends"] for row in affected)
     assert decision["tracker_fields_preserved"] is True
     assert "candidate" not in decision["effective_backends"]
-    # A scope decision never credits a row by itself.
-    assert all(row["status"] == "unmapped" for row in bridge["test_inventory"])
+    # A scope decision never credits a row by itself: a credited row names its run on JavaScript.
+    assert all(
+        "engines/langgraph-js/test/" in row["reason"]
+        for row in bridge["test_inventory"]
+        if row["status"] != "unmapped"
+    )

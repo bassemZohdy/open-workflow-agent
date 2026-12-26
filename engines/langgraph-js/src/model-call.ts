@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Json } from "./expressions.js";
 
 /** `signal` aborts when the answer is no longer needed: at the time limit, or when the run stops. */
-type ActionOptions = Readonly<{ signal: AbortSignal }>;
+export type ActionOptions = Readonly<{ signal: AbortSignal }>;
 type ModelOptions = ActionOptions & Readonly<{
   /**
    * Reports the next part of the answer's text while the model is still writing it. It is present
@@ -64,8 +64,8 @@ export class PromptProfileError extends ModelCallError {
 
 /** The action may have happened but gave no usable answer, so a workflow must not catch and repeat it. */
 export class OutcomeUnknown extends Error {
-  constructor(subject: "model" | "agent tool", readonly reason: "timeout" | "transport_failure" | "invalid_response") {
-    super(`${subject} ${reason === "invalid_response" ? "returned an unusable outcome" : "outcome remains unresolved"}`);
+  constructor(subject: "model" | "agent tool" | "HTTP request" | "OpenAPI operation" | "MCP call" | "A2A call" | "event publication", readonly reason: string, message?: string) {
+    super(message ?? `${subject} ${reason === "invalid_response" ? "returned an unusable outcome" : "outcome remains unresolved"}`);
     this.name = "OutcomeUnknown";
   }
 }
@@ -109,7 +109,7 @@ export type ModelHost = Readonly<{
   admit: Admit;
 }>;
 
-function timeLimit(value: number | undefined, name: string): number {
+export function timeLimit(value: number | undefined, name: string): number {
   const selected = value ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isInteger(selected) || selected <= 0 || selected > MAX_TIMEOUT_MS) throw new RangeError(`${name} is outside its bound`);
   return selected;
@@ -207,14 +207,14 @@ function toolRequests(answer: Json): readonly JsonObject[] {
  * Runs one host action within its time limit. Only a `Known` failure keeps its message. If the run
  * stops, the action is told to end, and the run still waits for it within the same time limit.
  */
-async function dispatch(
-  host: ModelHost, run: AbortSignal | undefined,
-  subject: "model" | "agent tool", Known: typeof ModelCallError | typeof ToolCallError, timeoutMs: number,
+export async function dispatch(
+  abort: ModelHost["abort"], run: AbortSignal | undefined,
+  subject: "model" | "agent tool" | "event publication", Known: abstract new (message: string) => Error, timeoutMs: number,
   action: (options: ActionOptions) => Promise<unknown>,
 ): Promise<unknown> {
   assertRunning(run);
   const call = new AbortController();
-  const stop = () => host.abort(call);
+  const stop = () => abort(call);
   run?.addEventListener("abort", stop, { once: true });
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, fail) => {
@@ -265,7 +265,7 @@ async function ask(
 ): Promise<Readonly<{ answer: Json; requests: readonly JsonObject[] }>> {
   const violation = profileViolation(prompt, MAX_DATA_BYTES);
   if (violation !== undefined) throw new PromptProfileError(violation);
-  const response = await dispatch(host, run, "model", ModelCallError, host.modelTimeoutMs, (options) => {
+  const response = await dispatch(host.abort, run, "model", ModelCallError, host.modelTimeoutMs, (options) => {
     const own = structuredClone(prompt);
     return report === undefined ? host.complete(own, options) : completeAloud(host, own, options, report);
   });
@@ -287,7 +287,7 @@ export async function completeModel(host: ModelHost, prompt: Json, run?: AbortSi
 async function invokeTool(host: ModelHost, name: string, request: Json, run?: AbortSignal): Promise<Json> {
   const tool = host.tools.get(name);
   if (tool === undefined) throw new ToolCallError(`agent tool is not approved for managed function context: ${name}`);
-  const result = await dispatch(host, run, "agent tool", ToolCallError, host.toolTimeoutMs,
+  const result = await dispatch(host.abort, run, "agent tool", ToolCallError, host.toolTimeoutMs,
     (options) => tool(structuredClone(request), options));
   if (result === undefined) return null;
   try {

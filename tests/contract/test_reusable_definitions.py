@@ -153,12 +153,13 @@ async def test_named_error_retry_and_timeout_preserve_original_definition(
         ],
         errors={"failure": {"type": "urn:test:failure", "status": 422, "detail": "named"}},
         retries={"once": {"limit": {"attempt": {"count": 1}}}},
-        timeouts={"short": {"after": {"seconds": 5}}},
+        # Long enough for a slow machine: the test is about the name, not about the time.
+        timeouts={"short": {"after": {"seconds": 60}}},
     )
     workflow["timeout"] = "short"
     plan = compile_workflow(workflow)
     assert plan.source == workflow
-    assert plan.execution_source["timeout"] == {"after": {"seconds": 5}}
+    assert plan.execution_source["timeout"] == {"after": {"seconds": 60}}
     result = await _invoke(services, engine_name, engine_type, workflow, {})
     assert result.status == "completed", result.error
     assert result.output == {"message": "named", "instance": "/do/1/recover/try/0/fail"}
