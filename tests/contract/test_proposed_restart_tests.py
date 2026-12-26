@@ -3,7 +3,9 @@
 ``tests/fixtures/proposed-restart-tests.json`` holds the cases, and
 ``engines/langgraph-js/test/proposed-restart-tests.test.ts`` runs them too. ``restart`` is when the
 next process starts, and ``ends`` holds the least and most seconds until the workflow ends, both
-since its start. ``calls`` are the prompts that the model gets from all processes together.
+since its start. ``calls`` are the prompts that the model gets from all processes together. It never
+answers one with ``hold``. The first process is killed while the workflow waits. If ``kill`` is
+``decision`` it is killed when it has just stored which branch of a ``fork`` won.
 """
 
 import json
@@ -58,14 +60,14 @@ def test_killed_workflows_continue_alike_on_every_engine(tmp_path, case, name, e
     with process(tmp_path, "start", name) as first:
         try:
             until = time.monotonic() + 60
-            while not (tmp_path / "waiting.json").exists():
+            while not (tmp_path / "ready.json").exists():
                 assert first.poll() is None and time.monotonic() < until, (
                     tmp_path / "start.log"
                 ).read_text(encoding="utf-8")[-4000:]
                 time.sleep(0.02)
         finally:
             first.kill()
-    started = json.loads((tmp_path / "waiting.json").read_text(encoding="utf-8"))["started"]
+    started = json.loads((tmp_path / "ready.json").read_text(encoding="utf-8"))["started"]
     time.sleep(max(0, started + case["restart"] - time.time()))
 
     expected = {key: case[key] for key in ("output", "error") if key in case}

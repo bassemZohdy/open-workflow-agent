@@ -868,8 +868,8 @@ Different from core:
   proxies of the environment, and refuses compressed responses, which it does not ask for.
 - A response with a number that JavaScript cannot hold exactly, or that is nested deeper than
   64 levels, fails the workflow with an unknown outcome instead of being changed.
-- The key is a hash and has another form than core's. It is new for every run, because a run cannot
-  be resumed. With `output: response`, the headers that the client adds itself also differ.
+- The key is a hash and has another form than core's. It is new for every run and stays
+  the same when a [stored run](#stored-runs) continues. With `output: response`, the headers that the client adds itself also differ.
 
 64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and

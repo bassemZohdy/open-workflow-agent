@@ -12,9 +12,9 @@ import { newFile } from "./stored-runs.js";
 /** `tests/contract/test_proposed_restart_tests.py` explains the fields and runs the same cases in Python. */
 type Case = {
   test: string; id: string; workflow: object; input: unknown; restart: number; ends: [least: number, most: number];
-  calls: string[]; output?: unknown; error?: unknown;
+  calls: string[]; kill?: "decision"; output?: unknown; error?: unknown;
 };
-type Line = { call?: string; output?: unknown; error?: unknown };
+type Line = { call?: string; decided?: true; output?: unknown; error?: unknown };
 
 function start(file: string, ...definition: string[]) {
   const child = spawn(process.execPath, [fileURLToPath(new URL("./restarted-run.js", import.meta.url)), file, ...definition], { stdio: ["ignore", "pipe", "inherit"] });
@@ -25,7 +25,7 @@ function start(file: string, ...definition: string[]) {
 
 for (const recorded of await readFixture<Case[]>("proposed-restart-tests.json")) {
   test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: 120_000 }, async (context) => {
-    const { id, workflow, input, restart, ends: [least, most], calls, output, error } = recorded;
+    const { id, workflow, input, restart, ends: [least, most], calls, kill, output, error } = recorded;
     const file = await newFile(context);
     const document = { dsl: "1.0.3", namespace: "tests", name: id, version: "1.0.0" };
     const definition = [JSON.stringify({ document, ...workflow }), JSON.stringify(input)];
@@ -38,9 +38,10 @@ for (const recorded of await readFixture<Case[]>("proposed-restart-tests.json"))
     };
 
     const started = Date.now();
-    const first = next(...definition);
+    const first = next(...definition, ...(kill === undefined ? [] : [kill]));
     await once(first.reader, "line");
-    await pause(1_000); // The answer is stored and the wait has begun.
+    if (kill === undefined) await pause(1_000); // The answer is stored and the wait has begun.
+    else while (!first.lines.some(({ decided }) => decided)) await once(first.reader, "line");
     first.child.kill("SIGKILL");
     await first.ended;
     await pause(started + restart * 1000 - Date.now());
@@ -51,7 +52,7 @@ for (const recorded of await readFixture<Case[]>("proposed-restart-tests.json"))
     assert.ok(took >= least * 1000 && took <= most * 1000, `ended after ${took} ms`);
     // It ends once, and its outcome is all that it says besides its calls.
     assert.deepEqual(second.lines.at(-1), expected);
-    assert.deepEqual([...first.lines, ...second.lines.slice(0, -1)], calls.map((call) => ({ call })));
+    assert.deepEqual([...first.lines, ...second.lines.slice(0, -1)].filter(({ call }) => call !== undefined), calls.map((call) => ({ call })));
 
     // The workflow has ended for good: nothing is left to continue, and its outcome stays.
     const third = next();

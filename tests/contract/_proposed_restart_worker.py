@@ -1,6 +1,7 @@
-"""One process of ``test_proposed_restart_tests.py``. The first one is killed while it waits."""
+"""One process of ``test_proposed_restart_tests.py``. The first one is killed."""
 
 import asyncio
+import contextlib
 import importlib
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import RuntimeConfig
+from open_workflow_agent.errors import InvocationStateConflict
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
 
@@ -27,9 +29,11 @@ def write(path, value):
 async def run(directory, mode, name):
     case = json.loads((directory / "case.json").read_text(encoding="utf-8"))
 
-    def answer(prompt):
+    async def answer(prompt):
         with (directory / "calls.jsonl").open("a", encoding="utf-8") as calls:
             calls.write(json.dumps(prompt["ask"]) + "\n")
+        if prompt.get("hold"):
+            await asyncio.Event().wait()
         return {"answer": prompt["ask"]}
 
     services = RuntimeServices(RuntimeConfig(), model=FakeModel(answer), database_root=directory)
@@ -37,9 +41,10 @@ async def run(directory, mode, name):
     engine = getattr(importlib.import_module(module), engine_type)()
     # From here on the engine continues stored workflows by itself.
     await engine.initialize(services)
+    engine._execution_ownership_seconds = 5  # How long a killed process keeps the workflow.
+    document = {"dsl": "1.0.3", "namespace": "tests", "name": case["id"], "version": "1.0.0"}
+    plan = compile_workflow({"document": document, **case["workflow"]})
     if mode == "start":
-        document = {"dsl": "1.0.3", "namespace": "tests", "name": case["id"], "version": "1.0.0"}
-        plan = compile_workflow({"document": document, **case["workflow"]})
         handle = services.invocations.create(
             engine=name,
             session_id=None,
@@ -48,14 +53,27 @@ async def run(directory, mode, name):
             workflow_version=plan.version,
             workflow_fingerprint=plan.fingerprint,
         )
-        started = time.time()
+        ready = {"id": handle.invocation_id, "started": time.time()}
+        claim = services.fork_decisions.claim
+
+        def claim_and_stop(*arguments, **options):
+            claim(*arguments, **options)
+            write(directory / "ready.json", ready)
+            time.sleep(600)
+
+        if case.get("kill") == "decision":
+            services.fork_decisions.claim = claim_and_stop
         result = await engine.invoke(plan, handle, case["input"])
         assert result.status == "waiting", result
-        write(directory / "waiting.json", {"id": handle.invocation_id, "started": started})
+        write(directory / "ready.json", ready)
         await asyncio.Event().wait()
-    invocation = json.loads((directory / "waiting.json").read_text(encoding="utf-8"))["id"]
+    invocation = json.loads((directory / "ready.json").read_text(encoding="utf-8"))["id"]
     while (handle := services.invocations.get(invocation)).status not in ("completed", "faulted"):
         await asyncio.sleep(0.05)
+        if handle.status == "running" and case.get("kill"):
+            # Only a waiting workflow continues by itself.
+            with contextlib.suppress(InvocationStateConflict):
+                await engine.resume(handle, None, plan)
     ended = time.time()
     await asyncio.sleep(0.5)  # Whatever would run once more has started by now.
     outcome = {"output": handle.output} if handle.status == "completed" else {"error": handle.error}

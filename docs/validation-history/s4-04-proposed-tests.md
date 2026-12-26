@@ -107,9 +107,10 @@ These rows of the same parents are not covered:
 
 ## Workflows whose process is killed
 
-T16, a workflow deadline, and T19, a durable timer, need a process that ends in the middle.
-[Five cases](../../tests/fixtures/proposed-restart-tests.json) start a workflow in a process of its own,
-kill it while the workflow waits, and start the next process some seconds later:
+T16, a workflow deadline, T19, a durable timer, and T58, the winner of a fork, need a process that ends in
+the middle. [Nine cases](../../tests/fixtures/proposed-restart-tests.json) start a workflow in a process of
+its own, kill it, and start the next process. In the five for T16 and T19 the workflow waits and the next
+process starts some seconds later:
 
 - A deadline that passed in between makes the workflow fail once, with the usual timeout error.
 - A deadline that is still ahead ends the workflow when it would have ended without the kill.
@@ -117,10 +118,20 @@ kill it while the workflow waits, and start the next process some seconds later:
 - A wait of 30 seconds ends 30 seconds after the start, not after the restart.
 - The model call before the wait is not repeated. A third process finds the same outcome and runs nothing.
 
-[Python](../../tests/contract/test_proposed_restart_tests.py) runs them on ADK and LangGraph, where the engine
-continues by itself and also reports exactly one end of the workflow.
+In the four for T58 the process is killed right after it stored which of two competing branches won:
+
+- The branch that finished first stays the winner, though it is declared last. The other one has a model
+  call that never ends, and that call is neither awaited nor sent again.
+- The same holds for a winner whose output is null, and for a branch that fails first: its error ends the workflow.
+- If both branches finish at once the first declared one wins on all three engines. Nothing promises that.
+
+Stopping the other branch does not undo what its calls did elsewhere.
+
+[Python](../../tests/contract/test_proposed_restart_tests.py) runs them on ADK and LangGraph. The engine
+continues a waiting workflow by itself, and the test asks it to resume one that was killed after a decision.
+Exactly one end of the workflow is reported.
 [Node](../../engines/langgraph-js/test/proposed-restart-tests.test.ts) continues when the host starts the run again.
-The cases fail if the JavaScript engine forgets the stored due time or start time. T19 also names worker leases
+The cases fail if the JavaScript engine forgets the stored due time, start time or decision. T19 also names worker leases
 and failover, which these cases do not cover, and a wait of 60 seconds, which is 30 here.
 
 T26 and T57 kill the process after an outside call took effect and before its answer was stored. They
@@ -129,7 +140,7 @@ instead and do not repeat the call, so the two stay unmapped.
 
 ## Bridge status
 
-172 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+173 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
