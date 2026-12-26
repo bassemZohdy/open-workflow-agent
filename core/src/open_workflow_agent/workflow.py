@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import copy
 import hashlib
 import json
@@ -33,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol, cast, runtime_checkab
 from uuid import uuid4
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
@@ -368,6 +369,33 @@ def _schema_validation_cache_key(
     return Draft202012Validator, official, source
 
 
+# Where an expression is the alternative, only its format tells a literal from an expression, and
+# exactly one of the two must match. These two rules are those of the JavaScript engine's validator.
+_FORMATS = FormatChecker(())
+_DATE_TIME = re.compile(
+    r"(\d{4}-\d\d-\d\d)[Tt \f\n\r\t\v\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]"
+    r"(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:[Zz]|[+-]\d\d(?::?\d\d)?)",
+    re.ASCII,
+)
+
+
+@_FORMATS.checks("date-time")
+def _is_date_time(value: object) -> bool:
+    if not isinstance(value, str):
+        return True
+    match = _DATE_TIME.fullmatch(value)
+    if match is None:
+        return False
+    year, month, day = map(int, match.group(1).split("-"))
+    # `datetime` has no year 0, which is a leap year like 2000.
+    return 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year or 2000, month)[1]
+
+
+@_FORMATS.checks("json-pointer")
+def _is_json_pointer(value: object) -> bool:
+    return not isinstance(value, str) or bool(re.fullmatch(r"(?:/(?:[^~/]|~[01])*)*", value))
+
+
 def validate_schema(workflow: Mapping[str, Any]) -> None:
     _validate_json_value(workflow)
     schema = _official_schema()
@@ -377,7 +405,7 @@ def validate_schema(workflow: Mapping[str, Any]) -> None:
         if cached and key is not None:
             _SCHEMA_VALIDATION_SUCCESSES.move_to_end(key)
     if not cached:
-        validator = Draft202012Validator(schema)
+        validator = Draft202012Validator(schema, format_checker=_FORMATS)
         errors = sorted(
             validator.iter_errors(workflow), key=lambda error: tuple(map(str, error.path))
         )

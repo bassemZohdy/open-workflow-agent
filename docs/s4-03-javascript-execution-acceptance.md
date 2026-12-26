@@ -78,7 +78,8 @@ named error reference was placed outside its required `raise.error` envelope.
 The fixtures now use their valid official forms; the schema and validators are
 unchanged. Python's annotation-only default accepts the former URI format,
 while the pinned JS validator rejects it. This known format-validation
-difference remains an S4-04 parity gap, with no full criterion promoted.
+difference was an S4-04 parity gap until 2026-12-26, when core began to
+[check this format](validation-history/s4-04-schema-javascript-constraints.md#difference-found-expressions-beside-a-format).
 Current-source Docker and coherent hosted qualification remain required.
 
 ## Literal `try`/`catch` (local development result)
@@ -1061,12 +1062,10 @@ Different from core:
 
 - Core stores each event together with the state of the workflow. This component stores nothing, so
   delivery is up to the host.
-- A literal `time` must be a date and time, and `time` can be an expression. Core accepts any text
-  there and rejects expressions.
 - `specversion` is not added. It belongs to how the host sends the event.
 
-134 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
-Python, and one more compares the native events with LangGraph Python. The shared cases also pass in
+147 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
+Python, and one more compares the native events with LangGraph Python. The first 134 also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
 S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
 need tests on `listen` and on differences in the schema.

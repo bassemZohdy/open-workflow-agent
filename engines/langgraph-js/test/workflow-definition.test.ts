@@ -40,6 +40,15 @@ test("rejects schema-invalid definitions without executing them", async () => {
   );
 });
 
+test("the instance of an error is a JSON Pointer or an expression, as in core", async () => {
+  const load = (instance: string) => loadWorkflowDefinition(JSON.stringify({
+    document: { dsl: "1.0.3", namespace: "tests", name: "instance", version: "1.0.0" },
+    do: [{ t: { raise: { error: { type: "https://errors.test/a", status: 400, instance } } } }],
+  }));
+  for (const instance of ["", "/do/0/a~1b/~0", "${ .where }"]) await load(instance);
+  for (const instance of ["do/0", "/a~2", "/a~"]) await assert.rejects(load(instance), WorkflowDefinitionError, instance);
+});
+
 test("rejects valid-looking documents that select a different OWS DSL version", async () => {
   await assert.rejects(
     loadWorkflowDefinition(minimalDefinition.replace("dsl: 1.0.3", "dsl: 1.0.2")),

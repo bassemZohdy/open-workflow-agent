@@ -132,7 +132,6 @@ test("what the host does with an event does not change the run", async () => {
 });
 
 test("time can be an expression, but a literal one must be a date and time", async () => {
-  // Core's schema check differs here: it takes any text and no expression.
   const { published, events } = recordingEvents();
   const at = (time: string) => executeLiteralWorkflow(
     definition([{ e: { emit: { event: { with: { type: "t", time } } } } }]), { at: "2026-01-02T03:04:05Z", none: null, number: 5 }, { events });

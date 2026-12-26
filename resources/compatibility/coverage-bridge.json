@@ -15688,7 +15688,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, which core and the JavaScript engine both do since 2026-12-26; the evidence rule is undecided.",
       "value": "json-pointer",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -16448,7 +16448,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, which core and the JavaScript engine both do since 2026-12-26; the evidence rule is undecided.",
       "value": "date-time",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },

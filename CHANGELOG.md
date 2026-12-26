@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The `time` of an emitted event and the `instance` of an error must be a date and time (RFC 3339)
+  and a JSON Pointer, or an expression. Previously other text such as `yesterday` was accepted, and
+  an expression was refused although the specification allows it.
 - A strict workflow whose expressions call a disabled jq function (`env`, `input`, `inputs`,
   `debug`, `stderr`, `modulemeta`, `halt`, `halt_error` or `now`) is refused before it starts.
   Previously it failed only when it reached the call, after earlier tasks had run. This also

@@ -52,16 +52,23 @@ empty schema that accepts everything.
 
 `error.instance` and the `time` of an emitted event may be a formatted string or a runtime
 expression, and exactly one of the two must match. The JavaScript validator checks `format`;
-Python's does not.
+Python's did not until 2026-12-26.
 
-| Value | Python core | JavaScript |
+| Value | Python core before | JavaScript, and core now |
 | --- | --- | --- |
 | Valid format, such as `/a` or `2026-01-01T00:00:00Z` | accepted | accepted |
 | Expression, such as `${ .x }` | rejected: both alternatives match | accepted |
 | Other text, such as `yesterday` | accepted | rejected |
 
-Checking these formats in core would accept such expressions and reject malformed values
-that are accepted today. That changes admission, so it needs a decision; nothing was changed.
+Core now checks these two formats by the rules of the JavaScript validator: both give the same
+verdict on 100000 generated values. So such expressions work, and malformed values that were
+accepted before are refused. [Shared cases](../../tests/fixtures/javascript-emit.json) cover the `time` of an event.
+The value that an
+expression gives is not checked, on any engine.
+
+URI fields still differ. The JavaScript validator refuses characters that a URI cannot have, as in
+`https://example.test/^`; core checks only the pattern in the schema and accepts them. Nothing was
+found that core refuses and JavaScript accepts.
 
 ## Not claimed
 
