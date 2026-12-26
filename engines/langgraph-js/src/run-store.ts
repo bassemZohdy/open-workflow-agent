@@ -395,7 +395,12 @@ export class Journal {
   }
 }
 
-export type StoredRun = Readonly<{ journal: Journal; identity: Json; end: (outcome: Json) => void; release: () => void }>;
+export type StoredRun = Readonly<{ journal: Journal; identity: Json; cancelled: AbortSignal; end: (outcome: Json) => void; release: () => void }>;
+
+/** @internal How a cancelled run ends, with the error that core gives. */
+export const CANCELLED = {
+  error: { code: "invocation_cancelled", message: "invocation cancellation requested", reference: "", problem: null, catchView: null, uncatchable: true },
+} as const;
 
 /**
  * A file on a local disk that keeps runs, so that another process can continue them. Only one store at a
@@ -406,7 +411,7 @@ export class WorkflowStore {
   /** @internal */
   readonly checkpoints: Checkpoints;
   private readonly inbox: Inbox;
-  private readonly active = new Set<string>();
+  private readonly active = new Map<string, AbortController>();
   private readonly closing = new AbortController();
   private idle?: () => void;
 
@@ -415,6 +420,10 @@ export class WorkflowStore {
     this.db = new Database(resolve(path));
     this.checkpoints = new Checkpoints(this.db);
     this.inbox = new Inbox(this.db);
+    // What a cancelled run left behind if its process ended before the run had stopped.
+    const ended = "(SELECT run FROM runs WHERE outcome IS NOT NULL)";
+    for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run IN ${ended}`);
+    for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE substr(thread, 1, instr(thread, char(10)) - 1) IN ${ended}`);
   }
 
   /**
@@ -443,8 +452,31 @@ export class WorkflowStore {
       .map(({ run, workflow, input }) => ({ run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)) }));
   }
 
+  /**
+   * Ends a run for good, also one that no process has at the moment: nothing continues it, and the same call
+   * gives an `invocation_cancelled` error. It is stored when this returns. An active run then stops its calls
+   * and ends. False if there is no such run or it had already ended, with an outcome that stays.
+   */
+  cancel(run: string): boolean {
+    this.assertOpen();
+    if (this.db.all("SELECT 1 FROM runs WHERE run = ? AND outcome IS NULL", run).length === 0) return false;
+    this.end(run, CANCELLED);
+    this.active.get(run)?.abort();
+    return true;
+  }
+
+  /** The outcome replaces everything that only continuing needed. The first one counts. */
+  private end(run: string, outcome: Json): void {
+    this.db.together(() => {
+      this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
+      for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run = ?`, run);
+      for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
+    });
+  }
+
   /** Removes the result of a run that has ended. Its name can then be used for a new run. */
   forget(run: string): void {
+    if (this.active.has(run)) throw new RunStoreError("in_use", "the run is active");
     this.db.run("DELETE FROM runs WHERE run = ? AND outcome IS NOT NULL", run);
   }
 
@@ -473,19 +505,15 @@ export class WorkflowStore {
     }
     if (row.outcome !== null) return { outcome: this.db.use(() => decode(row.outcome)) };
     const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
+    const active = new AbortController();
     const release = () => {
       this.active.delete(run);
       if (this.active.size === 0) this.idle?.();
     };
-    this.active.add(run);
+    this.active.set(run, active);
     return {
-      identity, release, journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, this.closing.signal),
-      // The outcome replaces everything that only continuing needed.
-      end: (outcome) => this.db.together(() => {
-        this.db.run("UPDATE runs SET outcome = ? WHERE run = ? AND outcome IS NULL", encode(outcome), run);
-        for (const table of ["records", "listeners"]) this.db.run(`DELETE FROM ${table} WHERE run = ?`, run);
-        for (const table of ["checkpoints", "writes"]) this.db.run(`DELETE FROM ${table} WHERE thread > ? || char(10) AND thread < ? || char(11)`, run, run);
-      }),
+      identity, cancelled: active.signal, release, end: (outcome) => this.end(run, outcome),
+      journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, this.closing.signal),
     };
   }
 }

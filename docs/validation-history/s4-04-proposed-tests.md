@@ -16,12 +16,12 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 157 cases for 19 of the
-443 proposed tests. All 157 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 159 cases for 20 of the
+443 proposed tests. All 159 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
-reads it from its native task events, except in T22: a run that listens is stored, and a stored run
+reads it from its native task events, except in T21 and T22: a run that listens is stored, and a stored run
 cannot report native events. Inside a `fork` only the order within each branch is
 fixed.
 
@@ -52,6 +52,7 @@ make at least one case fail.
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
 | T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
 | T22 | 12 | `one`, `all` in the order of arrival, `any`, and `any` until a condition or until events. With an event missing, `all` and `until` do not complete. The event that ends an `any` is taken but is not part of the result. |
+| T21 | 2 | An event with a source and ID that are already known counts once, and does not start an action again. All events here came before the listener. A [third case](#proposed-restart-run) has an event after cancellation. |
 
 Notes on the evidence:
 
@@ -107,8 +108,8 @@ These rows of the same parents are not covered:
 
 ## Workflows whose process is killed
 
-T16, a workflow deadline, T19, a durable timer, and T58, the winner of a fork, need a process that ends in
-the middle. [Nine cases](../../tests/fixtures/proposed-restart-tests.json) start a workflow in a process of
+T16, a workflow deadline, T19, a durable timer, T58, the winner of a fork, and a part of T21, late events, need a
+process that ends in the middle. [Ten cases](../../tests/fixtures/proposed-restart-tests.json) start a workflow in a process of
 its own, kill it, and start the next process. In the five for T16 and T19 the workflow waits and the next
 process starts some seconds later:
 
@@ -125,6 +126,10 @@ In the four for T58 the process is killed right after it stored which of two com
 - The same holds for a winner whose output is null, and for a branch that fails first: its error ends the workflow.
 - If both branches finish at once the first declared one wins on all three engines. Nothing promises that.
 
+In the one for T21 a workflow that listens is cancelled, and then its event arrives. The workflow has ended with
+`invocation_cancelled` and stays so in the next process; the task after the listener never runs. What happens to early,
+repeated and late events is the policy of this runtime. The specification does not define it.
+
 Stopping the other branch does not undo what its calls did elsewhere.
 
 [Python](../../tests/contract/test_proposed_restart_tests.py) runs them on ADK and LangGraph. The engine
@@ -136,11 +141,12 @@ and failover, which these cases do not cover, and a wait of 60 seconds, which is
 
 T26 and T57 kill the process after an outside call took effect and before its answer was stored. They
 expect the call to be settled through its idempotency key. All three engines let the run fail as unresolved
-instead and do not repeat the call, so the two stay unmapped.
+instead and do not repeat the call, so the two stay unmapped. T59 stays unmapped too: it wants a crash at every
+boundary between the storage of events and the checkpoints.
 
 ## Bridge status
 
-173 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+174 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance

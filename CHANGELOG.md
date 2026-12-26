@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   message events to the host. `wait` pauses within the running process. The host can
   keep a run in a SQLite file, which Node reads and writes without a new dependency; the same
   call then continues the run after a crash or restart and never repeats a call to the outside.
-  Such a run can also `listen` for events that the host gives to the file.
+  Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
 
 ### Changed
 

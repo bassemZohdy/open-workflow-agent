@@ -1178,6 +1178,11 @@ What a continued run keeps to:
 - `store.close()` lets running calls finish, starts nothing new and leaves the runs to be continued. A
   caller that gives up, such as an aborted graph, also stops a running call, which then stays
   unresolved unless it still gives an answer.
+- `store.cancel(run)` ends a run for good, also one that no process has at the moment. When it returns, the
+  outcome is stored: the same call gives an `invocation_cancelled` error with core's message, and no
+  event or restart continues the run. An active run then stops its waits, calls and child
+  workflows, and `catch` cannot handle that. What a stopped call did elsewhere stays unknown, and the error does not
+  say so. The result is `false` if there is no such run or it had already ended; its outcome then stays.
 - `store.forget(run)` removes the outcome of a run that has ended. Nothing is removed by itself.
 
 Limits:
@@ -1193,7 +1198,7 @@ Limits:
 
 Different from core:
 
-- Core has leases, PostgreSQL, a public invocation with cancel and resume, and background supervision. Here the host
+- Core has leases, PostgreSQL, a public invocation, and background supervision. Here the host
   names the run and calls again, and there is no public invocation.
 - A run cannot move between this package and the Python engines.
 

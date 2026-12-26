@@ -18,6 +18,7 @@ ENGINES = {
     "adk": ("open_workflow_agent_adk", "AdkWorkflowEngine"),
     "langgraph": ("open_workflow_agent_langgraph", "LangGraphWorkflowEngine"),
 }
+ENDS = ("completed", "faulted", "cancelled")
 
 
 def write(path, value):
@@ -63,12 +64,19 @@ async def run(directory, mode, name):
 
         if case.get("kill") == "decision":
             services.fork_decisions.claim = claim_and_stop
-        result = await engine.invoke(plan, handle, case["input"])
-        assert result.status == "waiting", result
+        running = asyncio.create_task(engine.invoke(plan, handle, case["input"]))
+        if case.get("cancel"):
+            while services.invocations.get(handle.invocation_id).status != "waiting":
+                await asyncio.sleep(0.05)
+            assert (await engine.cancel(handle)).status == "cancelled"
+            for event in case["late"]:
+                await services.event_bus.publish(event, default_source="urn:tests")
+        result = await running
+        assert result.status == ("cancelled" if case.get("cancel") else "waiting"), result
         write(directory / "ready.json", ready)
         await asyncio.Event().wait()
     invocation = json.loads((directory / "ready.json").read_text(encoding="utf-8"))["id"]
-    while (handle := services.invocations.get(invocation)).status not in ("completed", "faulted"):
+    while (handle := services.invocations.get(invocation)).status not in ENDS:
         await asyncio.sleep(0.05)
         if handle.status == "running" and case.get("kill"):
             # Only a waiting workflow continues by itself.
@@ -78,9 +86,7 @@ async def run(directory, mode, name):
     await asyncio.sleep(0.5)  # Whatever would run once more has started by now.
     outcome = {"output": handle.output} if handle.status == "completed" else {"error": handle.error}
     events = [item.type.split(".")[-3:-1] for item in services.lifecycle_events.snapshot(1000)]
-    endings = [
-        state for kind, state in events if kind == "workflow" and state in ("completed", "faulted")
-    ]
+    endings = [state for kind, state in events if kind == "workflow" and state in ENDS]
     write(directory / f"{mode}.json", {**outcome, "ended": ended, "endings": endings})
     await engine.shutdown()
     services.close()

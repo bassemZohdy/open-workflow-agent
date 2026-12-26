@@ -27,7 +27,7 @@ import {
 } from "./native-streams.js";
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
-import { type Journal, RunStoreError, type WorkflowStore } from "./run-store.js";
+import { CANCELLED, type Journal, RunStoreError, type WorkflowStore } from "./run-store.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
 import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError } from "./workflow-definition.js";
 
@@ -118,7 +118,7 @@ const State = Annotation.Root({
 
 export class WorkflowExecutionError extends Error {
   constructor(
-    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error" | "event_validation_error",
+    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error" | "event_validation_error" | "invocation_cancelled",
     message: string,
     readonly reference: string,
     readonly problem?: Readonly<Record<string, Json>>,
@@ -1568,7 +1568,7 @@ export async function executeLiteralWorkflow(
   if (options.onObservation !== undefined && typeof options.onObservation !== "function") throw new TypeError("onObservation must be a function");
   const report = options.onObservation === undefined ? undefined : AsyncLocalStorage.bind(options.onObservation);
   // Aborting the graph that called this component also stops the run.
-  const signal: AbortSignal | undefined = getConfig()?.signal;
+  const caller: AbortSignal | undefined = getConfig()?.signal;
   const jq = await loadExpressions();
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
@@ -1591,6 +1591,12 @@ export async function executeLiteralWorkflow(
   }
   const identity = (stored?.identity ?? newIdentity()) as Identity;
   const journal = stored?.journal;
+  const signal = stored === undefined ? caller : AbortSignal.any([stored.cancelled, ...(caller === undefined ? [] : [caller])]);
+  /** Once a run is cancelled that is its outcome. `end` then only removes what the run stored while it stopped. */
+  const finish = (outcome: { output: Json } | { error: Json }) => {
+    stored?.end(outcome);
+    if (stored?.cancelled.aborted) throw restoredError(CANCELLED.error);
+  };
   const shared: Run = {
     jq, path: identity.id, place: "run", journal, count: { steps: journal?.count("start") ?? 0, ended: false }, host, http, events, signal, catalog,
     depth: 0, children: { started: journal?.count("child") ?? 0 },
@@ -1598,15 +1604,16 @@ export async function executeLiteralWorkflow(
   try {
     const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput, identity), shared,
       (start) => outsideCallingGraph(() => report === undefined || workflow.extensions.required.size === 0 ? start() : observeRun(workflow.extensions, report, start)));
-    stored?.end({ output });
+    finish({ output });
     return { status: "completed", output };
   } catch (error) {
     if (error instanceof RunStoreError) throw error;
+    if (stored?.cancelled.aborted) finish(CANCELLED);
     if (stored !== undefined && !(error instanceof WorkflowExecutionError) && (signal?.aborted || journal!.closing.aborted)) {
       throw new RunStoreError("stopped", "the run was stopped before it ended");
     }
     const failure = error instanceof WorkflowExecutionError ? error : new WorkflowExecutionError("workflow_execution_error", "native JavaScript workflow execution failed", "/do");
-    stored?.end({ error: storedError(failure) });
+    finish({ error: storedError(failure) });
     throw failure;
   } finally {
     stored?.release();
