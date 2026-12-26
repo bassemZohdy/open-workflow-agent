@@ -23,7 +23,7 @@ import {
   admitNativeExtensions, NativeExtensionError, observeRun, STREAM_CUSTOM, STREAM_PROFILES, type NativeExtensions, type Observer, type RunObservation,
 } from "./native-streams.js";
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
-import { compileRetry, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy } from "./retry.js";
+import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
 import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError } from "./workflow-definition.js";
 
@@ -66,6 +66,8 @@ type Task = Readonly<{
   child?: Address;
   /** `event.with` of an `emit` task. */
   event?: Json;
+  /** The duration of a `wait` task. */
+  wait?: Json;
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -408,6 +410,25 @@ async function emitEvent(task: Task, data: Json, variables: Variables, run: Run)
   }
 }
 
+/** Core's limits for the time at which a wait ends come from what it stores. */
+async function pause(task: Task, data: Json, variables: Variables, run: Run): Promise<void> {
+  const failed = (message: string, reference: string, details: Record<string, Json>) =>
+    new WorkflowExecutionError("workflow_execution_error", message, reference, details, { status: 500, type: RUNTIME_ERROR_TYPE });
+  let delay: number | undefined;
+  try {
+    delay = waitSeconds(evaluateSlot(run.jq, task, data, task.wait!, variables));
+  } catch (error) {
+    if (!(error instanceof DurationError)) throw error;
+    throw new WorkflowExecutionError("workflow_semantic_error", error.message, task.reference, {}, { status: 400, type: VALIDATION_ERROR_TYPE });
+  }
+  if (delay === undefined) throw failed(`task ${task.name} failed`, "", { task: task.name });
+  if (!Number.isFinite(delay)) throw failed("timer arming request is invalid", task.reference, {});
+  if (Date.now() / 1000 + delay > Number.MAX_SAFE_INTEGER) {
+    throw new WorkflowExecutionError("expression_error", INVALID_DATA, task.reference, { reason: "invalid_json" }, { status: 400, type: EXPRESSION_ERROR_TYPE });
+  }
+  await sleep(delay, run.signal);
+}
+
 /** jq truthiness: only `null` and `false` are false, so a literal string is true. */
 function holds(jq: Jq, task: Task, data: Json, condition: Json, variables: Variables): boolean {
   const outcome = isDynamic(jq, condition) ? evaluateSlot(jq, task, data, condition, variables) : condition;
@@ -617,9 +638,9 @@ function compileScope(
   }
   return freeze(entries.map((entry, index): Task => {
     const { name, body, reference: taskReference, key } = entry;
-    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "emit", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
+    if (Object.keys(body).some((field) => !["set", "do", "raise", "try", "catch", "fork", "switch", "call", "with", "run", "emit", "wait", "for", "while", "then", "metadata", "if", "input", "output", "export", "timeout"].includes(field))) reject(taskReference);
     const isLoop = Object.hasOwn(body, "for");
-    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run", "emit"].filter((kind) => Object.hasOwn(body, kind));
+    const kinds = ["set", "do", "raise", "try", "fork", "switch", "call", "run", "emit", "wait"].filter((kind) => Object.hasOwn(body, kind));
     // A loop is `for` with its `do` body; `while` is only meaningful on a loop.
     if (isLoop ? kinds.length !== 1 || kinds[0] !== "do" : kinds.length !== 1) reject(taskReference);
     if (Object.hasOwn(body, "while") && !isLoop) reject(taskReference);
@@ -643,7 +664,7 @@ function compileScope(
     const flow = compileDataFlow(budget, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "event" | "wait">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -708,6 +729,11 @@ function compileScope(
       const declared = bounded(event, at) as Record<string, Json>;
       admitSlotExpressions(budget.jq, declared, at, visible);
       operation = { event: declared.with };
+    }
+    else if (Object.hasOwn(body, "wait")) {
+      const wait = bounded(body.wait, `${taskReference}/wait`);
+      if (isDynamic(budget.jq, wait)) admitSlotExpressions(budget.jq, wait, `${taskReference}/wait`, visible);
+      operation = { wait };
     }
     else if (Object.hasOwn(body, "switch")) {
       const at = `${taskReference}/switch`;
@@ -958,6 +984,9 @@ async function perform(
     result = { data: await runChild(task, task.child, callInput(budget.jq, task, data, vars), budget), context: state.context, ended: false };
   } else if (task.event !== undefined) {
     await emitEvent(task, data, vars, budget);
+    result = { data, context: state.context, ended: false };
+  } else if (task.wait !== undefined) {
+    await pause(task, data, vars, budget);
     result = { data, context: state.context, ended: false };
   } else if (task.completion !== undefined) {
     result = { data: await callHost(task, data, vars, budget), context: state.context, ended: false };
@@ -1215,8 +1244,8 @@ const DEFAULT_WORKFLOW = {
 export function literalExecutionCapabilities() {
   return {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
-    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit"], runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
-    expressions: true, expressionScope: ["set", "with", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
+    tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit", "wait"], waits: "in_process", runs: ["workflow"], transitions: ["continue", "exit", "end", "scope_task_name"],
+    expressions: true, expressionScope: ["set", "with", "wait", "emit.event", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
     expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: false,
     timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: false, recovery: false, publicInvocationIdentity: false,

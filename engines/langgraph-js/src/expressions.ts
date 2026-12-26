@@ -57,7 +57,8 @@ const POSTLUDE = `
 
 const DISABLED_FUNCTIONS = new Set(Array.from(PRELUDE.matchAll(/^def (\w+)/gm), ([, name]) => name));
 
-// Core defines these for tasks that wait, which this profile does not have. Every other variable
+// Core defines these for events that a task listens to and for input that ends a wait early, which this
+// profile does not have. Every other variable
 // is undefined outside the slots that declare it, exactly as in core.
 const UNBOUND_AMBIENT = new Set(["$event", "$resume_input"]);
 

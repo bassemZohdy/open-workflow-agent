@@ -177,7 +177,7 @@ test("expression admission mirrors core: errors are raised before any native gra
         return true;
       });
     }
-    // Core defines these for tasks that wait, which this profile does not have.
+    // Core defines these for `listen` and for input that ends a wait early, which this profile does not have.
     for (const name of ["$event", "$resume_input"]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ a: { set: `\${ ${name} }` } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);

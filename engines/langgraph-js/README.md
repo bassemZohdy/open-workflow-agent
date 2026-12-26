@@ -43,6 +43,8 @@ run when the host passes `options.model`. The agent can use only the tools in
 [schema documents](../../docs/s4-03-javascript-execution-acceptance.md#schema-documents).
 `emit` publishes events through the function in `options.events`; see
 [emitted events](../../docs/s4-03-javascript-execution-acceptance.md#emitted-events).
+`wait` pauses within the running process and does not survive a restart; see
+[waiting](../../docs/s4-03-javascript-execution-acceptance.md#waiting).
 Fixed `continue`, scope-local named transitions, `exit`, and workflow `end`, also from a fork branch, are supported. Whole-definition admission precedes native graph construction.
 Missing source generates the canonical one-task `agent:1.0.0@default` workflow,
 which rejects unless the host passes a model.
@@ -82,7 +84,7 @@ common invocation identity is qualified by these cases.
 
 Four additional shared fault fixtures cover inline errors, detail/title/type
 message precedence, nested propagation and escaped canonical task references.
-The current package suite passes 2541 tests; each actual Python SDK passes all
+The current package suite passes 2637 tests; each actual Python SDK passes all
 411 shared success/fault cases, 124 shared model-call cases, 55 shared fork cases, 64 shared HTTP cases, 224 shared OpenAPI cases, 288 shared MCP cases, 439 shared A2A cases and 103 shared child-workflow cases. This finite comparison does not establish full
 schema or runtime parity. The pinned JS validator and core both check the `date-time`
 and `json-pointer` formats; only the JS validator checks URI formats.

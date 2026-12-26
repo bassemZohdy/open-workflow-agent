@@ -1,6 +1,7 @@
 import timers from "node:timers/promises";
 
 import type { Json } from "./expressions.js";
+import { isSpace } from "./pattern.js";
 
 /** Core's retry policy. Times are in seconds. */
 export type RetryPolicy = Readonly<{
@@ -23,22 +24,68 @@ export class DurationError extends RetryPolicyError {}
 type Declaration = { readonly [key: string]: Json | undefined };
 
 const UNITS = { days: 86_400, hours: 3_600, minutes: 60, seconds: 1, milliseconds: 0.001 } as const;
-const ISO_DURATION = /^P(?:([0-9]+(?:\.[0-9]+)?)D)?(?:T(?:([0-9]+(?:\.[0-9]+)?)H)?(?:([0-9]+(?:\.[0-9]+)?)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)?$/;
+const ISO_DURATION = /^P(?:([0-9]+(?:\.[0-9]+)?)D)?(?:T(?:([0-9]+(?:\.[0-9]+)?)H)?(?:([0-9]+(?:\.[0-9]+)?)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)?$/i;
+
+function isoSeconds(text: string): number | undefined {
+  const parts = ISO_DURATION.exec(text)?.slice(1);
+  if (parts === undefined || parts.every((part) => part === undefined)) return undefined;
+  return [UNITS.days, UNITS.hours, UNITS.minutes, UNITS.seconds].reduce((sum, unit, index) => sum + Number(parts[index] ?? 0) * unit, 0);
+}
 
 /** Core has no years, months or weeks, and evaluates no expression here. */
 export function seconds(value: Json | undefined): number | undefined {
   if (value === undefined) return undefined;
   let total = 0;
   if (typeof value === "string") {
-    const parts = ISO_DURATION.exec(value)?.slice(1);
-    if (parts === undefined || parts.every((part) => part === undefined)) throw new DurationError(`invalid duration: ${value}`);
-    const units = [UNITS.days, UNITS.hours, UNITS.minutes, UNITS.seconds];
-    for (const [index, unit] of units.entries()) total += Number(parts[index] ?? 0) * unit;
+    const read = isoSeconds(value);
+    if (read === undefined) throw new DurationError(`invalid duration: ${value}`);
+    total = read;
   } else {
     for (const [unit, size] of Object.entries(UNITS)) total += Number((value as Declaration)[unit] ?? 0) * size;
   }
   if (!Number.isFinite(total) || total < 0) throw new RetryPolicyError("retry durations must be finite and nonnegative");
   return total;
+}
+
+const SUFFIXES: Readonly<Record<string, number>> = { ms: UNITS.milliseconds, s: UNITS.seconds, m: UNITS.minutes, h: UNITS.hours };
+/** Python's `float` allows the same space around a number, but not the control characters that `strip` removes. */
+const AMOUNT = /^(?:[^\S\ufeff]|\x85)*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:[^\S\ufeff]|\x85)*$/i;
+
+/** `text` without the space around it that Python's `strip` removes. */
+function stripped(text: string): string {
+  const characters = Array.from(text);
+  const kept = (character: string) => !isSpace(character.codePointAt(0)!);
+  return characters.slice(Math.max(characters.findIndex(kept), 0), characters.findLastIndex(kept) + 1).join("");
+}
+
+/** What a unit of a duration counts, or nothing if it is no number. */
+function amount(value: Json | undefined): number | undefined {
+  const read = typeof value === "string" ? AMOUNT.exec(value)?.[1] : value;
+  return ["string", "number", "boolean"].includes(typeof read) ? Number(read) : undefined;
+}
+
+/**
+ * How long a `wait` lasts, in seconds, or nothing if a unit has no number. An expression can give more
+ * than the language allows: core also takes a number of seconds, `5 ms`, null and lowercase text.
+ */
+export function waitSeconds(value: Json): number | undefined {
+  if (value === null) return 0;
+  if (typeof value === "number" || typeof value === "boolean") return Number(value);
+  if (typeof value === "string") {
+    const text = stripped(value).toLowerCase();
+    const [, count, space = "", unit = "s"] = /^([0-9]+(?:\.[0-9]+)?)([^a-z0-9]*)(ms|s|m|h)?$/.exec(text) ?? [];
+    if (count !== undefined && stripped(space) === "") return Number(count) * SUFFIXES[unit];
+    const read = isoSeconds(text);
+    if (read !== undefined) return read;
+  } else if (!Array.isArray(value)) {
+    const declared = value as Declaration;
+    if (declared.after !== undefined) return waitSeconds(declared.after);
+    const units = Object.entries(UNITS).filter(([unit]) => declared[unit] !== undefined);
+    const counts = units.map(([unit]) => amount(declared[unit]));
+    if (counts.includes(undefined)) return undefined;
+    if (units.length > 0) return units.reduce((sum, [, size], index) => sum + counts[index]! * size, 0);
+  }
+  throw new DurationError(`invalid duration: ${typeof value === "string" ? value : JSON.stringify(value)}`);
 }
 
 /** `value` has passed the official schema. */

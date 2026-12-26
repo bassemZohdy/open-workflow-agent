@@ -382,10 +382,11 @@ treated as a deferred task or as additional feature completion.
   `call: http` reaches only hosts that the host allows and matches 64 shared cases; under the same limits `call: openapi` matches 224, `call: mcp` over HTTP 288 and `call: a2a` 439;
   `run: workflow` starts workflows that the host passes and matches 103 shared cases;
   `emit` publishes through a function of the host and matches 147 shared cases;
+  `wait` pauses within the running process, not durably, and matches 91 shared cases;
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
   a workflow can declare custom stream events of its own, with 25 shared runs;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 92 shared runs; the Node package has 2541 tests. This remains a component, not
+  Python on 92 shared runs; the Node package has 2637 tests. This remains a component, not
   a complete engine adapter.
   Public identity, durable services, built-in agent tools, other protocol calls, and full runtime behavior
   remain missing. Keep the different checks of URI fields explicit. See the

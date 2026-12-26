@@ -561,6 +561,7 @@ jobs:
             uv run --locked pytest tests -vv --durations=20 \
               --ignore=tests/contract/test_javascript_data_schema.py \
               --ignore=tests/contract/test_javascript_emit.py \
+              --ignore=tests/contract/test_javascript_wait.py \
               --ignore=tests/contract/test_javascript_fork_failure.py \
               --ignore=tests/contract/test_javascript_http_call.py \
               --ignore=tests/contract/test_javascript_literal_execution.py \
@@ -720,6 +721,7 @@ jobs:
             --ignore=../../tests/contract/test_a2a_initial_delivery.py \
             --ignore=../../tests/contract/test_javascript_data_schema.py \
             --ignore=../../tests/contract/test_javascript_emit.py \
+            --ignore=../../tests/contract/test_javascript_wait.py \
             --ignore=../../tests/contract/test_javascript_fork_failure.py \
             --ignore=../../tests/contract/test_javascript_http_call.py \
             --ignore=../../tests/contract/test_javascript_literal_execution.py \
@@ -821,6 +823,7 @@ jobs:
             files: >-
               tests/contract/test_javascript_data_schema.py
               tests/contract/test_javascript_emit.py
+              tests/contract/test_javascript_wait.py
               tests/contract/test_javascript_fork_failure.py
               tests/contract/test_javascript_literal_execution.py
               tests/contract/test_javascript_loose_mode.py
@@ -885,6 +888,7 @@ jobs:
             --with pytest --with pytest-asyncio pytest \
             ../../tests/contract/test_javascript_data_schema.py \
             ../../tests/contract/test_javascript_emit.py \
+            ../../tests/contract/test_javascript_wait.py \
             ../../tests/contract/test_javascript_fork_failure.py \
             ../../tests/contract/test_javascript_http_call.py \
             ../../tests/contract/test_javascript_literal_execution.py \

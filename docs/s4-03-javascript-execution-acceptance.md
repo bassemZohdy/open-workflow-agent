@@ -1069,3 +1069,25 @@ Python, and one more compares the native events with LangGraph Python. The first
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
 S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
 need tests on `listen` and on differences in the schema.
+
+## Waiting
+
+`wait` pauses its branch of the workflow and passes the data on unchanged. As in core:
+
+- The duration is an object with units, ISO 8601 text such as `PT1M30S`, or an expression. Years,
+  months and weeks have no fixed length: the task fails with `invalid duration` when it starts.
+- An expression can also give a number of seconds, text such as `500ms` or `2 h`, or null for no
+  wait. A negative total does not wait.
+- A timeout, another branch that fails or wins, or the end of the workflow ends a wait early.
+
+Different from core:
+
+- Core stores a wait and can continue it after a restart. Here the run stays in memory and holds its
+  process, so a wait ends with the process. The capabilities say `waits: "in_process"`. Durable waits need a
+  place to store runs, which this package does not have.
+- Nothing outside the workflow can end a wait early, so `$resume_input` is rejected before the run.
+- An object that is no duration appears as JSON in the error message, and as a Python value in core.
+- A number in a text, as in `{seconds: "1.5"}`, must be an ASCII decimal number.
+
+91 shared cases compare the result, and for 13 of them also the least time, on Node, ADK and LangGraph Python.
+S4-03 remains open.

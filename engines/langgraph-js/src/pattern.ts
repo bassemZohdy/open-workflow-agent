@@ -28,7 +28,7 @@ const MAX_NESTING = 50;
 const isDigit: Test = (character) => /^\p{Nd}$/u.test(String.fromCodePoint(character));
 const isWord: Test = (character) => /^[\p{L}\p{N}_]$/u.test(String.fromCodePoint(character));
 /** What Python's `str.isspace` accepts. `\s` in JavaScript differs in five characters. */
-const isSpace: Test = (character) => (character >= 9 && character <= 13) || (character >= 28 && character <= 32)
+export const isSpace: Test = (character) => (character >= 9 && character <= 13) || (character >= 28 && character <= 32)
   || [0x85, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000].includes(character) || (character >= 0x2000 && character <= 0x200a);
 const not = (test: Test): Test => (character) => !test(character);
 const CATEGORIES: Readonly<Record<string, Test>> = {
