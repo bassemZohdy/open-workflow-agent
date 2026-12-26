@@ -248,7 +248,12 @@ async def test_api_schedule_is_durable_and_idempotent(tmp_path):
                 await asyncio.sleep(0.005)
             assert current.json()["status"] == "active"
             assert current.json().get("last_status") == "completed", current.text
-            handle = services.invocations.get(current.json()["last_invocation_id"])
+            # A millisecond after the first run the next one starts, so this may be a later one.
+            for _ in range(1000):
+                handle = services.invocations.get(current.json()["last_invocation_id"])
+                if handle is not None and handle.status == "completed":
+                    break
+                await asyncio.sleep(0.005)
             assert handle is not None and handle.status == "completed"
             assert handle.output == {"done": True}
             assert services.invocations.read_input(handle) == {"from": "api"}
