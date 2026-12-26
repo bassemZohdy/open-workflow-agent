@@ -1314,8 +1314,9 @@ says what they hold and which ones never come. That is the same here, with two d
 - `workflow.started`, `task.created` and `task.started` that are repeated also keep their time.
 
 32 [shared cases](../tests/fixtures/invocation-identity.json) compare the events, their order and their errors on Node, ADK
-and LangGraph Python, with local evidence. Seven of them wait, run out of time, retry or listen in ways that give different
-common events. S4-03 remains open.
+and LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52011827850) at `1e1777b`. Seven of them are
+only compared in this form, because the common events of a long wait differ. S4-03 remains open.
 
 ## Stored runs
 
