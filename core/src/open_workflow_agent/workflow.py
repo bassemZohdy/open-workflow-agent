@@ -2258,6 +2258,8 @@ class WorkflowExecutor:
                         state.variables[as_name] = catch_error
                     if not _catch_matches(catch, catch_error, state, self._expressions(state)):
                         raise
+                    # The failed task may have been waiting, such as for an event.
+                    self._leave_waiting(state)
                     schedule_identity = self._effect_identity(state, "policy:retry-schedule:v1")
                     journal = getattr(self.services, "effect_journal", None)
                     scheduled = journal is not None and journal.get(schedule_identity) is not None
@@ -3428,9 +3430,7 @@ class WorkflowExecutor:
                     )
                 store.mark_drained(identity, execution_lease=self._execution_lease(state))
         self._token(state).checkpoint()
-        handle = state.metadata.get("_invocation_handle")
-        if handle is not None and handle.status == "waiting":
-            self._set_invocation_status(state, "running")
+        self._leave_waiting(state)
         return self._fork_decision_result(decision, state)
 
     @staticmethod
@@ -4248,6 +4248,11 @@ class WorkflowExecutor:
                 else None,
                 **changes,
             )
+
+    def _leave_waiting(self, state: ExecutionState) -> None:
+        handle = state.metadata.get("_invocation_handle")
+        if handle is not None and handle.status == "waiting":
+            self._set_invocation_status(state, "running")
 
     def _task_event(self, reference: str, name: Any, state: ExecutionState) -> dict[str, Any]:
         context = state.metadata

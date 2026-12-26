@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A workflow that handles the failure of a `listen` with `catch`, for example its timeout, now
+  completes. Previously it failed at its end with `invalid invocation transition: waiting -> completed`.
 - With `model.bounds` configured, a model call that is still running when the
   `timeout` of a surrounding scope ends now fails the workflow, as without
   `model.bounds`. Previously `catch` or a retry could repeat the call, although it
