@@ -212,7 +212,7 @@ starts again on the same storage, and more events arrive:
 
 [Python](../../tests/contract/test_proposed_tenant_tests.py) runs them on ADK and LangGraph, and asks the engine to resume
 the waiting runs after the restart. [Node](../../engines/langgraph-js/test/proposed-tenant-tests.test.ts) starts them again.
-They passed locally on 2026-12-26. The cases do not cover limits per tenant or a deployment for several tenants.
+They passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. The cases do not cover limits per tenant or a deployment for several tenants.
 
 ## Bridge status
 

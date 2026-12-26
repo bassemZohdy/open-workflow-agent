@@ -578,7 +578,8 @@ await executeLiteralWorkflow(source, input, { model, agentTools: memory.tools("a
   call of a stored run, the call is not repeated, so nothing is remembered twice.
 
 Different from core: there is no retention time, the limits are fixed, and a number such as `1.0` counts as `1`.
-39 shared cases match core on ADK and LangGraph. This is local evidence. S4-03 remains open.
+39 shared cases match core on ADK and LangGraph, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
 
 ## Protocol tools
 
@@ -1200,7 +1201,8 @@ Different from core:
 - A listening run stays in memory, like one that [waits](#waiting).
 
 185 shared cases compare the result, and which events are refused, on Node, ADK and LangGraph Python; 35 of
-them were generated at random. This is local evidence. S4-03 remains open.
+them were generated at random. They also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
 
 ## Run identity
 
@@ -1235,7 +1237,8 @@ await executeLiteralWorkflow(source, input, {
   left to the host.
 
 24 [shared cases](../tests/fixtures/invocation-identity.json) compare fingerprints and the identities of children on Node,
-ADK and LangGraph Python, with local evidence. S4-03 remains open.
+ADK and LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
 
 ## Owners
 
@@ -1259,7 +1262,8 @@ store.receive(event, { owner: "customer-12" });
   the host do not ask for an owner. The host checks who may use them.
 
 [Four shared cases](validation-history/s4-04-proposed-tests.md#proposed-tenant-run) with a restart give the same result on Node, ADK and
-LangGraph Python, with local evidence.
+LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`.
 
 ## Lifecycle events
 
@@ -1297,7 +1301,8 @@ Different from core:
 - `store.cancel` of a run that no process has gives no event, because nobody observes it.
 
 25 [shared cases](../tests/fixtures/invocation-identity.json) compare the events and their order on Node, ADK and LangGraph
-Python, with local evidence. S4-03 remains open.
+Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
 
 ## Stored runs
 
