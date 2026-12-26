@@ -90,9 +90,12 @@ test("a run that has ended gives its result again, and nothing else is kept", as
   const source = definition([{ a: { call: LLM, with: { ask: "${ .q }" } } }]);
   const failing = definition([{ a: { call: LLM } }, { b: { raise: { error: { type: "about:blank", status: 418, title: "no" } } } }]);
   const input = { q: 1, other: null };
+  const SCHEMA = "https://example.com/s";
+  const typed = definition([{ s: { set: { x: 1 } } }], { input: { schema: { resource: { endpoint: SCHEMA } } } });
   await during(file, async (store) => {
     assert.deepEqual((await execute(store, source, { model }, input)).output, { said: { ask: 1 } });
     await assert.rejects(execute(store, failing, { model }, {}, "f"), WorkflowExecutionError);
+    await execute(store, typed, { schemas: { [SCHEMA]: "true" } }, input, "t");
   });
   await during(file, async (store) => {
     assert.deepEqual(store.unfinished(), []);
@@ -100,9 +103,12 @@ test("a run that has ended gives its result again, and nothing else is kept", as
     assert.deepEqual((await execute(store, source, { model }, { other: null, q: 1 })).output, { said: { ask: 1 } });
     assert.deepEqual(await outcome(execute(store, failing, { model }, {}, "f")), await outcome(executeLiteralWorkflow(failing, {}, { model: countingModel().model })));
     assert.equal(calls.length, 2);
-    for (const [other, value, options] of [[definition([{ a: { call: LLM } }]), input, {}], [source, {}, {}], [source, input, { schemas: { "https://example.com/s": "true" } }]] as const) {
-      await assert.rejects(execute(store, other, { model, ...options }, value), refused("conflict"));
+    for (const [run, other, value, options] of [["r", definition([{ a: { call: LLM } }]), input, {}], ["r", source, {}, {}], ["t", typed, input, { schemas: { [SCHEMA]: "{}" } }]] as const) {
+      await assert.rejects(execute(store, other, { model, ...options }, value, run), refused("conflict"));
     }
+    // A schema document that the workflow does not use is no part of it.
+    await execute(store, source, { model, schemas: { [SCHEMA]: "{}" } }, input);
+    assert.equal(calls.length, 2);
     store.forget("r");
     assert.deepEqual((await execute(store, source, { model }, { q: 2 })).output, { said: { ask: 2 } });
   });

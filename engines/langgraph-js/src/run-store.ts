@@ -33,7 +33,7 @@ const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __sche
 /** Everything below `place`. No place has another control character than the line break that divides its parts. */
 const BELOW = "place > ? || char(10) AND place < ? || char(11)";
 
-const FORMAT: Format = { name: "workflow storage", application: 0x4f57414a, version: 4, schema: `
+const FORMAT: Format = { name: "workflow storage", application: 0x4f57414a, version: 5, schema: `
   CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT, parent TEXT, root TEXT NOT NULL, depth INTEGER NOT NULL) STRICT;
   CREATE TABLE children (root TEXT PRIMARY KEY, started INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE schedules (name TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
@@ -521,7 +521,9 @@ export class WorkflowStore {
   }
 
   /** @internal Begins or continues a run, or returns the outcome of one that has ended. */
-  open(run: string, workflow: string, fingerprint: string, input: Json, create: () => { id: string } & Record<string, Json>): StoredRun | { outcome: Json } {
+  open(
+    run: string, workflow: string, fingerprint: string, input: Json, origin: Readonly<Record<string, string | undefined>>, create: () => { id: string } & Record<string, Json>,
+  ): StoredRun | { identity: Json; outcome: Json } {
     assertName(run, MAX_RUN_NAME_BYTES, "run");
     this.assertOpen();
     if (this.active.has(run)) throw new RunStoreError("in_use", "the run is already active");
@@ -534,8 +536,11 @@ export class WorkflowStore {
     } else if (row.fingerprint !== fingerprint || row.input !== text) {
       throw new RunStoreError("conflict", "the run was started with another workflow or input");
     }
-    if (row.outcome !== null) return { outcome: this.db.use(() => decode(row.outcome)) };
     const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
+    if (Object.entries(origin).some(([field, value]) => value !== undefined && identity[field] !== value)) {
+      throw new RunStoreError("conflict", "the run was started with another session or user");
+    }
+    if (row.outcome !== null) return { identity, outcome: this.db.use(() => decode(row.outcome)) };
     return {
       identity, depth: row.depth as number, ...this.activate(run), end: (outcome) => this.end(run, outcome),
       journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, row.root as string, this.closing.signal),

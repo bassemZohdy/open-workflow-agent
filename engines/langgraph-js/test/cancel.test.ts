@@ -40,6 +40,7 @@ for (const [name, tasks, asked] of [
     const options = { model, workflows: [definition([{ w: LONG }], {}, "child")] };
     await during(file, async (store) => {
       const run = outcome(execute(store, source, options));
+      while (store.unfinished().length === 0) await pause(5);
       await pause(300);
       const started = performance.now();
       assert.equal(store.cancel("r"), true);

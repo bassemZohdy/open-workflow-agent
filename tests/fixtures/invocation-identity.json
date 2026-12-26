@@ -1,0 +1,766 @@
+{
+ "fingerprints": [
+  {
+   "id": "the-default-workflow",
+   "fingerprint": "bc8ad72edecfb5b8b33ab40bf319255345422c75a057c033814fa676d8492009"
+  },
+  {
+   "id": "yaml",
+   "workflow": "document:\n  dsl: 1.0.3\n  namespace: tests\n  name: n\n  version: 1.0.0\ndo:\n  - t:\n      set: {x: 1}\n",
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "the-same-as-json-in-another-order",
+   "workflow": "{\"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"document\": {\"version\": \"1.0.0\", \"name\": \"n\", \"namespace\": \"tests\", \"dsl\": \"1.0.3\"}}",
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "floats-keep-their-point",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": 1.0, \"b\": 1, \"c\": -0.0, \"d\": 100000.0, \"e\": 0.1, \"f\": 123456789.125, \"g\": 0.0001}}}]}",
+   "fingerprint": "c89fb1a6826aec826d57aec501bd34c30e5e0507176ca8a9fd44297b5c9fbbfa"
+  },
+  {
+   "id": "floats-with-an-exponent",
+   "workflow": "{\"document\":{\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"},\"do\":[{\"t\":{\"set\":{\"b\":0.00001,\"c\":1.0e-7,\"d\":900719925474099.5,\"e\":5.0e-324,\"f\":0.00000123}}}]}",
+   "fingerprint": "3ea3408d54a3f616cf8569e3206113d751bff40b742f08a8230c98f92c68e970"
+  },
+  {
+   "id": "large-numbers",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": 9007199254740991, \"b\": -9007199254740991, \"c\": 9007199254740991.0}}}]}",
+   "fingerprint": "3edb7937225f4ca08f8765af5a720a9e889b26d46bc448fc3a1eaf0318881cb5"
+  },
+  {
+   "id": "text",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": \"\u00e9\ud83d\ude00\\u2028\\u007f\", \"b\": \"\\u0001\\t\\n\\\"\\\\/\", \"\ud83d\ude00\": 1, \"\\uffff\": 2, \"10\": 3, \"9\": 4}}}]}",
+   "fingerprint": "96e0782470820a46e70ce9e3522789a6a2846be4d8a1fd6cba0cf76f5c74d65c"
+  },
+  {
+   "id": "anchors",
+   "workflow": "document: {dsl: 1.0.3, namespace: tests, name: n, version: 1.0.0}\ndo:\n  - a: &t {set: {x: 1.0}}\n  - b: *t\n",
+   "fingerprint": "8fd4e418aac9523143e08003a4c1fdd22c6022006e1932e0e5758dfec20af737"
+  },
+  {
+   "id": "null-and-empty",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": null, \"b\": [], \"c\": {}, \"d\": false, \"e\": \"\"}}}]}",
+   "fingerprint": "deef91bad56c4dfdd1aad7b7c768df818b2e142fd3da45263c47b9585024dcc7"
+  },
+  {
+   "id": "schema-documents",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"input\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/a.json\"}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "d908f9bd30f461d85f27fce270874c72d64e2842bafc7bd92026f0154567d80e"
+  },
+  {
+   "id": "one-schema-document",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"input\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/b.json\"}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "b2d6e07020fd69eb0bc9bdd9da459e73ad084e0324e8662a324b1b406ba82e8d"
+  },
+  {
+   "id": "schema-documents-that-nothing-uses",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "schema-document-of-a-reference",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}, \"output\": {\"schema\": {\"document\": {\"properties\": {\"x\": {\"$ref\": \"https://s.test/b.json\"}}}}}}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "ce47865e2b513049232d78aff2a16b5a2abd6a797d0b9122a3f223bde329a9d3"
+  },
+  {
+   "id": "schema-document-of-a-function",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"use\": {\"functions\": {\"f\": {\"set\": {\"x\": 1}, \"export\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/c.json\"}}}}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "7ccb1a29f98def0d24ba8d32d5e1892058542f0233825393936c36fa84353777"
+  },
+  {
+   "id": "schema-document-in-a-loop",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"l\": {\"for\": {\"in\": \"${ [1] }\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}, \"output\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/b.json\"}}}}}]}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "bd36d125add9786926623668c9dac84287cda6f8a9b96d6d5ff2aff4c22ea5bb"
+  }
+ ],
+ "invocations": [
+  {
+   "id": "plain",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     }
+    ]
+   },
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "6b79b0a38bb467af52497ff562a221c7e6913c2fdc054956ea9e43dcf664bc01",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    }
+   ]
+  },
+  {
+   "id": "session-and-user",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     }
+    ]
+   },
+   "session": "s-1",
+   "user": "someone",
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": "s-1",
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "6b79b0a38bb467af52497ff562a221c7e6913c2fdc054956ea9e43dcf664bc01",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    }
+   ]
+  },
+  {
+   "id": "child",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "session": "s-1",
+   "user": "someone",
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": "s-1",
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "0c80a32178e67aa28103bd25b32b20c5fa49d053f6e609708849cc73972697db",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c"
+    }
+   ]
+  },
+  {
+   "id": "grandchild",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "middle",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "middle",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "d": {
+        "run": {
+         "workflow": {
+          "namespace": "lib",
+          "name": "child",
+          "version": "1.0.0"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "user": "someone",
+   "output_id": 2,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "64413c8e138e3c498f7546573ba9d9ec9082e8c25675b8bd630a307745255223",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "middle",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "ce45f5b847219caf62b7ba7abc5d6065d0ea49592caa14f0e92aac0cadb21b09",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 1,
+     "parent_task_reference": "/do/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-loop",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "for": {
+        "in": "${ [1, 2] }"
+       },
+       "do": [
+        {
+         "c": {
+          "run": {
+           "workflow": {
+            "namespace": "lib",
+            "name": "child",
+            "version": "1.0.0"
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 2,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "1ce4326d1680165cea74cf5989f6394f9fc7531ed829a349f72a5780aa8a13ae",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/l/do/0/c"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/l/do/0/c"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-function",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "call": "f"
+      }
+     }
+    ],
+    "use": {
+     "functions": {
+      "f": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    }
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "37833030911fe2158f319c59ff98bd8af22d886da4ea89a576abfb4991b58bcb",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/use/functions/f"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-catch",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "try": [
+        {
+         "r": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 500
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "do": [
+         {
+          "d": {
+           "run": {
+            "workflow": {
+             "namespace": "lib",
+             "name": "child",
+             "version": "1.0.0"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "c39a544ea7ea75de5b74ad47aab0c5cacd8f304a0658c93146336cd16f46931c",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/catch/do/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-that-is-tried-again",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "try": [
+        {
+         "d": {
+          "run": {
+           "workflow": {
+            "namespace": "lib",
+            "name": "child",
+            "version": "1.0.0"
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "retry": {
+         "limit": {
+          "attempt": {
+           "count": 1
+          }
+         }
+        },
+        "do": [
+         {
+          "t": {
+           "set": {
+            "id": "${ $workflow.id }"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "r": {
+        "raise": {
+         "error": {
+          "type": "https://e.test/x",
+          "status": 500
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3b34bc68f265811d6384607f328d981d5ca5fd80012664a92a1a5878fe98ed5e",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3173726b5a0607e1aaa560205a8884044fe0ed6ec8e528b40abb40f67f5b1620",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/try/0/d"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3173726b5a0607e1aaa560205a8884044fe0ed6ec8e528b40abb40f67f5b1620",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/try/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-that-nothing-waits-for",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     },
+     {
+      "c": {
+       "run": {
+        "await": false,
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "user": "someone",
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "10a16b84dbbdd4a64639d02fd2b3d9c256790416dbc4a1ddbf7ad2582f5a1abe",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/1/c"
+    }
+   ]
+  }
+ ]
+}

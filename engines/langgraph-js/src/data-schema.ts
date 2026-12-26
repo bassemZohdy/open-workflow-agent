@@ -188,6 +188,8 @@ export class SchemaDocuments {
   /** The schemas that have been checked, and those from which every chain of references ends. */
   readonly seen = new Set<Json>();
   readonly done = new Set<Json>();
+  /** The addresses of the documents that the schemas use. */
+  readonly opened = new Set<string>();
   private readonly claims = new Map<string, Json>();
 
   constructor(private readonly documents: ReadonlyMap<string, Json> = new Map()) {}
@@ -195,6 +197,7 @@ export class SchemaDocuments {
   open(uri: string): Resource | undefined {
     const root = this.documents.get(uri);
     if (root === undefined) return undefined;
+    this.opened.add(uri);
     const resources = resourcesIn(uri, root);
     for (const [address, schema] of [[uri, root] as const, ...resources.map((resource) => [resource.base, resource.root] as const)]) {
       const other = this.claims.get(address);

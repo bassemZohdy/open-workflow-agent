@@ -15,6 +15,28 @@ export function canonicalJson(value: Json): string {
   return `{${Object.keys(value).sort(byCodePoint).map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
 }
 
+/** A number as core writes it: a float always has a point or an exponent. */
+function numberText(value: number | bigint): string {
+  if (typeof value === "bigint") return String(value);
+  if (value === 0) return Object.is(value, -0) ? "-0.0" : "0.0";
+  const [digits, exponent] = value.toExponential().split("e");
+  const power = Number(exponent);
+  if (power < -4 || power >= 16) return `${digits}e${power < 0 ? "-" : "+"}${String(Math.abs(power)).padStart(2, "0")}`;
+  const text = String(value);
+  return text.includes(".") ? text : `${text}.0`;
+}
+
+/**
+ * The text that core keeps of a document and takes the fingerprint of. The document must have been read
+ * with `bigint` for integers, because `1` and `1.0` are not the same text.
+ */
+export function sourceJson(value: unknown): string {
+  if (typeof value === "number" || typeof value === "bigint") return numberText(value);
+  if (Array.isArray(value)) return `[${value.map(sourceJson).join(",")}]`;
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  return `{${Object.entries(value).sort(([left], [right]) => byCodePoint(left, right)).map(([key, item]) => `${JSON.stringify(key)}:${sourceJson(item)}`).join(",")}}`;
+}
+
 /** `JSON.parse` keeps the last of two equal keys without a word. Here they are an error. */
 export function parseJson(text: string): Json {
   const value = JSON.parse(text) as Json;

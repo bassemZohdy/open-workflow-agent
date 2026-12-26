@@ -1202,6 +1202,41 @@ Different from core:
 185 shared cases compare the result, and which events are refused, on Node, ADK and LangGraph Python; 35 of
 them were generated at random. This is local evidence. S4-03 remains open.
 
+## Run identity
+
+`options.onInvocation` receives the public identity of a run before its first task, and then that of each workflow
+that it starts:
+
+```ts
+await executeLiteralWorkflow(source, input, {
+  session: "conversation-7", user: "customer-12",
+  onInvocation: ({ invocationId, workflowFingerprint }) => log(invocationId, workflowFingerprint),
+});
+```
+
+| Field | Meaning, as in core |
+| --- | --- |
+| `invocationId` | A new ID for each run and each child. Expressions read it as `$workflow.id`. |
+| `sessionId` | `options.session`, or a new ID. A child has a session of its own. |
+| `userId` | `options.user`, also for children, or `null`. It is a note and gives no rights. |
+| `workflowName`, `workflowVersion` | From `document`. |
+| `workflowFingerprint` | SHA-256 of the definition and of the schema documents that it uses. |
+| `parentInvocationId`, `parentTaskReference` | The invocation and task that started a child, or `null`. |
+
+- The fingerprint is the same on all engines, so it tells whether two of them run the same workflow. The order of
+  keys and the choice of YAML or JSON do not change it; `1` and `1.0` are different. The two YAML parsers read a few plain
+  values differently, such as `010`, `1_000` or `1e3`. A workflow with such a value has another fingerprint here, because it is
+  another workflow. Quote the value or write a plain decimal number.
+- A stored run keeps its identity after a restart and reports it again, also when it has already ended. Another `session` or
+  `user` for the same run is a `conflict`; leaving them out is not.
+- Runs of a [schedule](#schedules) have a session of their own and no user, as in core.
+- An error of `onInvocation` is ignored.
+- Core also records the engine, its private execution reference, the status and the authenticated owner. This package has no API
+  server and no authentication, so that part is left to the host.
+
+24 [shared cases](../tests/fixtures/invocation-identity.json) compare fingerprints and the identities of children on Node,
+ADK and LangGraph Python, with local evidence. S4-03 remains open.
+
 ## Stored runs
 
 By default a run exists only in memory. With `options.storage` it is kept in a file, and the same
@@ -1223,8 +1258,8 @@ How a call ends:
 - With the output, or with a `WorkflowExecutionError`: the run has ended. Its outcome is stored, and the
   same call gives it again without running anything. The records of its tasks are removed.
 - With a `RunStoreError`: the run has not started or not ended. Its `reason` is `in_use` (another process has the
-  file, or the run is active), `conflict` (this name was used with another workflow, input or set of
-  schema documents), `stopped` (the store was closed or the caller gave up) or `failed` (the file cannot be used).
+  file, or the run is active), `conflict` (this name was used with another workflow, input, session or user, or with
+  other schema documents that the workflow uses), `stopped` (the store was closed or the caller gave up) or `failed` (the file cannot be used).
 
 What a continued run keeps to:
 
@@ -1262,8 +1297,8 @@ Limits:
 
 Different from core:
 
-- Core has leases, PostgreSQL, a public invocation, and background supervision. Here the host
-  names the run and calls again, and there is no public invocation.
+- Core has leases, PostgreSQL, an invocation API and background supervision. Here the host
+  names the run and calls again. The run has the same [public identity](#run-identity).
 - A run cannot move between this package and the Python engines.
 
 The tests stop runs at writes of their file and compare the continued run with one that was never

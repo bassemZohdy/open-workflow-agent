@@ -31,7 +31,7 @@ import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
 import { CANCELLED, type Journal, RunStoreError, type StoredSchedule, type WorkflowStore } from "./run-store.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
-import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError } from "./workflow-definition.js";
+import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError, workflowSource } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
 /**
@@ -102,6 +102,7 @@ const MAX_STEPS = 512;
 const MAX_SCOPE_DEPTH = 8;
 const MAX_VALUE_BYTES = 1_048_576;
 const MAX_WORKFLOWS = 256;
+const MAX_ORIGIN_BYTES = 256;
 /** Core's limits for the schema documents of one workflow. Here they count all that the host passes. */
 const MAX_SCHEMAS = 32;
 const MAX_SCHEMAS_BYTES = 16_000_000;
@@ -167,6 +168,9 @@ type Run = Readonly<{
   catalog: WorkflowCatalog<AdmittedWorkflow>; depth: number; children: { started: number };
   /** Starts a run that is stored under the name `run`, and does not wait for it. Only a stored run has this. */
   detach?: (run: string, text: string, workflow: AdmittedWorkflow, input: Json) => void;
+  identity: Identity;
+  /** Reports the identity of a workflow that this one starts. */
+  announce: (invocation: Invocation) => void;
 }>;
 
 /**
@@ -644,11 +648,48 @@ function admitReusable(definition: Record<string, Json>, source: Record<string, 
   return reusable;
 }
 
-type Identity = { id: string; startedAt: Json };
+type Identity = { id: string; startedAt: Json; session: string; user: string | null; parent: { id: string; task: string } | null };
 /** What a stored run remembers of a workflow that it started. */
 type Child = Identity & { fingerprint: string };
 
-const newIdentity = (): Identity => ({ id: randomUUID(), startedAt: startTime() });
+const newIdentity = (session: string = randomUUID(), user: string | null = null, parent: Identity["parent"] = null): Identity =>
+  ({ id: randomUUID(), startedAt: startTime(), session, user, parent });
+
+/** The public identity of one run of a workflow. The fields mean the same as in core. */
+export type Invocation = Readonly<{
+  /** The ID that expressions read as `$workflow.id`. */
+  invocationId: string;
+  sessionId: string;
+  /** Who the host says the run is for. It gives no rights. */
+  userId: string | null;
+  workflowName: string;
+  workflowVersion: string;
+  /** SHA-256 of the definition and the schema documents that it uses. The Python engines have the same one. */
+  workflowFingerprint: string;
+  /** The invocation and the task that started this workflow, if another workflow did. */
+  parentInvocationId: string | null;
+  parentTaskReference: string | null;
+}>;
+
+function invocationOf({ definition, fingerprint }: AdmittedWorkflow, { id, session, user, parent }: Identity): Invocation {
+  const { name, version } = (definition as { document: { name: string; version: string } }).document;
+  return {
+    invocationId: id, sessionId: session, userId: user, workflowName: name, workflowVersion: version, workflowFingerprint: fingerprint,
+    parentInvocationId: parent?.id ?? null, parentTaskReference: parent?.task ?? null,
+  };
+}
+
+/** What the host says about a run. A stored run keeps what it was started with. */
+type Origin = Readonly<{ session?: string; user?: string }>;
+
+function admitOrigin({ session, user }: WorkflowOptions): Origin {
+  for (const [field, value] of Object.entries({ session, user })) {
+    if (value === undefined) continue;
+    if (typeof value !== "string" || value === "" || /\p{Surrogate}/u.test(value)) throw new TypeError(`${field} must be a text that is not empty`);
+    if (Buffer.byteLength(value, "utf8") > MAX_ORIGIN_BYTES) throw new RangeError(`${field} is outside its bound`);
+  }
+  return { session, user };
+}
 
 /** The variables of a whole run. The ID names this run only. */
 function runVariables(definition: Json, input: Json, { id, startedAt }: Identity): Variables {
@@ -1351,16 +1392,17 @@ async function runScope(
 
 /** A workflow whose complete definition has been admitted. */
 type AdmittedWorkflow = Readonly<{
-  jq: Jq; definition: Json; fingerprint: string; tasks: readonly Task[]; extensions: NativeExtensions;
+  jq: Jq; definition: Json; source: string; fingerprint: string; tasks: readonly Task[]; extensions: NativeExtensions;
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number; schedule?: Schedule;
 }>;
 
-type HostFunctions = Pick<Admission, "calls" | "events" | "stored"> & Readonly<{ documents: ReadonlyMap<string, Json>; documentsDigest: string }>;
-const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-
+type HostFunctions = Pick<Admission, "calls" | "events" | "stored"> & Readonly<{ schemas: SchemaSources }>;
+/** The schema documents of the host, and the text of each that is a part of the fingerprint. */
+type SchemaSources = Readonly<{ documents: ReadonlyMap<string, Json>; records: ReadonlyMap<string, string> }>;
+const digest = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, stored, documents, documentsDigest }: HostFunctions, observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, text: string, loaded: Record<string, Json>, { calls, events, stored, schemas: { documents, records } }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate", "schedule"].includes(field))) reject("/");
   const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
@@ -1380,7 +1422,10 @@ function admitWorkflow(jq: Jq, loaded: Record<string, Json>, { calls, events, st
   const schedule = definition.schedule === undefined ? undefined : compileSchedule(jq, definition.schedule as Record<string, Json>);
   // As in core, functions that nothing calls must be valid too.
   for (const name of reusable.functions.keys()) if (!admission.used.has(name)) compileFunction(name, "/use/functions", admission, 0);
-  return { jq, definition, fingerprint: digest([definition, documentsDigest]), tasks, extensions, from, as, inputSchema, outputSchema, timeout, schedule };
+  const source = workflowSource(text);
+  const used = [...schemas.opened].sort(byCodePoint).map((uri) => records.get(uri)!);
+  const fingerprint = digest(used.length === 0 ? source : `{"imports":[],"resources":[${used.join(",")}],"source":${source}}`);
+  return { jq, definition, source, fingerprint, tasks, extensions, from, as, inputSchema, outputSchema, timeout, schedule };
 }
 
 /** When a schedule starts the workflow. Times are in milliseconds. */
@@ -1414,13 +1459,13 @@ function compileSchedule(jq: Jq, { every, after, cron, on, read = "data", ...oth
 /** The workflows of the host. One that cannot run here is refused even if nothing starts it. */
 async function admitCatalog(jq: Jq, sources: readonly string[], functions: HostFunctions): Promise<WorkflowCatalog<AdmittedWorkflow>> {
   const catalog = new WorkflowCatalog<AdmittedWorkflow>();
-  for (const [index, source] of sources.entries()) {
+  for (const [index, text] of sources.entries()) {
     try {
-      const loaded = await loadWorkflowDefinition(source) as Record<string, Json>;
+      const loaded = await loadWorkflowDefinition(text) as Record<string, Json>;
       // Nobody receives the native events of a child, so it cannot require them.
-      const workflow = admitWorkflow(jq, loaded, functions, false);
+      const workflow = admitWorkflow(jq, text, loaded, functions, false);
       const { namespace, name, version } = loaded.document as Record<string, string>;
-      const refusal = catalog.register({ namespace, name, version }, JSON.stringify(workflow.definition), workflow);
+      const refusal = catalog.register({ namespace, name, version }, workflow.source, workflow);
       if (refusal !== undefined) throw new WorkflowExecutionError("workflow_semantic_error", refusal, "/document/version");
     } catch (error) {
       if (error instanceof WorkflowDefinitionError || error instanceof WorkflowExecutionError) error.message = `workflows[${index}]: ${error.message}`;
@@ -1431,11 +1476,12 @@ async function admitCatalog(jq: Jq, sources: readonly string[], functions: HostF
 }
 
 /** The schema documents of the host. Their addresses are written as in core's configuration. */
-function admitSchemas(schemas: Readonly<Record<string, string>>): Map<string, Json> {
+function admitSchemas(schemas: Readonly<Record<string, string>>): SchemaSources {
   const entries = Object.entries(schemas);
   if (entries.length > MAX_SCHEMAS || entries.some(([, source]) => typeof source !== "string")
     || entries.reduce((size, [, source]) => size + Buffer.byteLength(source, "utf8"), 0) > MAX_SCHEMAS_BYTES) throw new RangeError("schemas is outside its bound");
-  return new Map(entries.map(([uri, source]) => {
+  const records = new Map<string, string>();
+  const documents = new Map(entries.map(([uri, source]): [string, Json] => {
     const url = URL.parse(uri);
     if (url?.protocol !== "https:" || url.href !== uri || url.hash !== "" || uri.endsWith("#") || url.username !== "" || url.password !== "") {
       throw new TypeError("schemas needs exact https addresses without a fragment or credentials");
@@ -1443,12 +1489,14 @@ function admitSchemas(schemas: Readonly<Record<string, string>>): Map<string, Js
     try {
       const document = parseWorkflowDocument(source);
       if (typeof document !== "boolean" && !object(document)) throw new WorkflowDefinitionError("schema resource must be a JSON Schema object or boolean");
+      records.set(uri, `{"digest":"${digest(source)}","document":${workflowSource(source)},"uri":${JSON.stringify(uri)}}`);
       return [uri, sortKeys(document as Json)];
     } catch (error) {
       if (error instanceof WorkflowDefinitionError) error.message = `schemas[${uri}]: ${error.message}`;
       throw error;
     }
   }));
+  return { documents, records };
 }
 
 /** One run of an admitted workflow, from its input schema to its output schema. */
@@ -1503,20 +1551,22 @@ async function runChild(task: Task, address: Address, data: Json, input: Json, r
     }
     run.children.started++;
   }
-  const identity = known ?? { ...newIdentity(), fingerprint: workflow.fingerprint };
+  // As in core, a child has a session of its own.
+  const identity = known ?? { ...newIdentity(undefined, run.identity.user, { id: run.identity.id, task: reference }), fingerprint: workflow.fingerprint };
   const { id } = identity;
   if (task.detached) {
-    const [text, depth] = [JSON.stringify(workflow.definition), run.depth + 1];
+    const [text, depth] = [workflow.source, run.depth + 1];
     run.journal!.detachChild(run.place, identity, { workflow: text, fingerprint: workflow.fingerprint, input, depth }, data);
     run.detach!(id, text, workflow, input);
     return data;
   }
   if (known === undefined) run.journal?.startChild(run.place, identity, reference);
+  run.announce(invocationOf(workflow, identity));
   const journal = run.journal?.of(id);
   const variables = runVariables(workflow.definition, input, identity);
   const shared: Run = {
     // A child that is started again is another run, so its calls are new operations.
-    ...run, path: id, journal, count: { steps: journal?.started() ?? 0, ended: false }, end: undefined, depth: run.depth + 1,
+    ...run, path: id, identity, journal, count: { steps: journal?.started() ?? 0, ended: false }, end: undefined, depth: run.depth + 1,
     // The child stops with these too, but only this task answers for what it left unresolved.
     deadlines: run.deadlines?.map(({ signal, check }) => ({ signal, check })),
   };
@@ -1590,6 +1640,15 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
    * start a workflow with `await: false`. That one is a run of its own, named by its ID, and goes on after this call.
    */
   storage?: Readonly<{ store: WorkflowStore; run: string }>;
+  /** The session that the run belongs to. A run without one gets a session of its own. */
+  session?: string;
+  /** Who the run is for, also for the workflows that it starts. It gives no rights. */
+  user?: string;
+  /**
+   * Receives the identity of the run before its first task, and that of each workflow that it starts. A stored run
+   * reports the same one again when it goes on or has ended. What it throws is ignored.
+   */
+  onInvocation?: (invocation: Invocation) => void;
   /** Receives the outcome of each run that was started with `await: false` and ends in this process. What it throws is ignored. */
   onRun?: (run: string, outcome: Outcomes) => void;
 }>;
@@ -1617,7 +1676,15 @@ type Prepared = Readonly<{
   host?: ModelHost; http?: HttpHost; events?: EventHost;
   /** Reports how a run ended that nothing waits for. */
   tell: (run: string, outcome: Outcomes) => void;
+  announce: (invocation: Invocation) => void; origin: Origin;
 }>;
+
+/** No run depends on its observer. */
+const heard = <T extends unknown[]>(observer: ((...values: T) => void) | undefined) => (...values: T): void => {
+  try {
+    observer?.(...values);
+  } catch { /* It is not a part of the run. */ }
+};
 
 async function prepare(source: string | undefined, options: WorkflowOptions): Promise<Prepared> {
   // No depth limit here (`-Infinity`): the model profile has a lower one and reports it as core does.
@@ -1634,20 +1701,13 @@ async function prepare(source: string | undefined, options: WorkflowOptions): Pr
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
   ]);
-  const documents = admitSchemas(options.schemas ?? {});
-  const documentsDigest = digest([...documents].sort(([left], [right]) => byCodePoint(left, right)));
-  const functions: HostFunctions = { calls, events: events !== undefined, stored: options.storage !== undefined, documents, documentsDigest };
+  const functions: HostFunctions = { calls, events: events !== undefined, stored: options.storage !== undefined, schemas: admitSchemas(options.schemas ?? {}) };
   const text = source ?? JSON.stringify(DEFAULT_WORKFLOW);
-  const workflow = admitWorkflow(jq, await loadWorkflowDefinition(text) as Record<string, Json>, functions, report !== undefined);
+  const workflow = admitWorkflow(jq, text, await loadWorkflowDefinition(text) as Record<string, Json>, functions, report !== undefined);
   const catalog = await admitCatalog(jq, workflows, functions);
   // The events before a restart would be missing.
   if (options.storage !== undefined && workflow.extensions.required.size > 0) reject("/document/metadata/owa");
-  const tell = (run: string, outcome: Outcomes) => {
-    try {
-      options.onRun?.(run, outcome);
-    } catch { /* No run depends on its observer. */ }
-  };
-  return { text, workflow, catalog, report, caller, host, http, events, tell };
+  return { text, workflow, catalog, report, caller, host, http, events, tell: heard(options.onRun), announce: heard(options.onInvocation), origin: admitOrigin(options) };
 }
 
 /**
@@ -1659,21 +1719,23 @@ export async function executeLiteralWorkflow(
   source: string | undefined, input: unknown,
   options: WorkflowOptions = {},
 ): Promise<{ status: "completed"; output: Json }> {
-  return execute(await prepare(source, options), sortKeys(bounded(input, "/input")), options.storage);
+  const prepared = await prepare(source, options);
+  return execute(prepared, sortKeys(bounded(input, "/input")), options.storage, prepared.origin);
 }
 
 async function execute(
-  prepared: Prepared, selectedInput: Json, storage: WorkflowOptions["storage"],
+  prepared: Prepared, selectedInput: Json, storage: WorkflowOptions["storage"], origin: Origin = {},
 ): Promise<{ status: "completed"; output: Json }> {
-  const { text, workflow, catalog, report, caller, host, http, events, tell } = prepared;
+  const { text, workflow, catalog, report, caller, host, http, events, tell, announce } = prepared;
   const { jq } = workflow;
-  const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, newIdentity);
+  const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, origin, () => newIdentity(origin.session, origin.user));
+  const identity = (stored?.identity ?? newIdentity(origin.session, origin.user)) as Identity;
+  announce(invocationOf(workflow, identity));
   if (stored !== undefined && "outcome" in stored) {
     const { output, error } = stored.outcome as { output: Json; error?: Json };
     if (error !== undefined) throw restoredError(error);
     return { status: "completed", output };
   }
-  const identity = (stored?.identity ?? newIdentity()) as Identity;
   const journal = stored?.journal;
   const signal = stored === undefined ? caller : AbortSignal.any([stored.cancelled, ...(caller === undefined ? [] : [caller])]);
   /** Once a run is cancelled that is its outcome. `end` then only removes what the run stored while it stopped. */
@@ -1688,7 +1750,7 @@ async function execute(
     })));
   const shared: Run = {
     jq, path: identity.id, place: "run", journal, count: { steps: journal?.started() ?? 0, ended: false }, host, http, events, signal, catalog,
-    depth: stored?.depth ?? 0, children: { started: 0 }, detach,
+    depth: stored?.depth ?? 0, children: { started: 0 }, detach, announce, identity,
   };
   try {
     const output = await runWorkflow(workflow, selectedInput, runVariables(workflow.definition, selectedInput, identity), shared,
@@ -1714,7 +1776,7 @@ const MAX_SCHEDULED_RUNS = 16;
 /** The clock can be set while a schedule waits, so it looks at it this often, in seconds. */
 const CLOCK_INTERVAL = 60;
 
-export type ScheduleOptions = Omit<WorkflowOptions, "storage" | "onObservation" | "onRun"> & Readonly<{
+export type ScheduleOptions = Omit<WorkflowOptions, "storage" | "onObservation" | "onRun" | "session" | "user"> & Readonly<{
   /** Where the schedule and its runs are kept. The runs have the name of the schedule and a number, such as `daily/1`. */
   storage: Readonly<{ store: WorkflowStore; schedule: string }>;
   /** The time zone of `cron`, such as `Europe/Berlin`; UTC if it is missing. */
@@ -1750,7 +1812,7 @@ export async function runSchedule(source: string, input: unknown, options: Sched
   const stored = store.openSchedule(name, {
     workflow: text, fingerprint: workflow.fingerprint, input: value, timezone,
     due: "after" in schedule ? now + schedule.after : following(now), pause: "after" in schedule ? schedule.after : null,
-  }, newIdentity);
+  }, () => newIdentity());
   const stop = AbortSignal.any([stored.cancelled, stored.closing, ...(caller === undefined ? [] : [caller])]);
   const running = new Map<string, Promise<void>>();
   let failure: { error: unknown } | undefined;

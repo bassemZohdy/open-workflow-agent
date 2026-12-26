@@ -6,6 +6,8 @@ import { Validator } from "@cfworker/json-schema";
 import { isAlias, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument } from "yaml";
 import type { Node as YamlNode, Scalar as YamlScalar } from "yaml";
 
+import { sourceJson } from "./json-text.js";
+
 export const OPEN_WORKFLOW_DSL = "1.0.3";
 export const MAX_WORKFLOW_SOURCE_BYTES = 1_048_576;
 export const OFFICIAL_SCHEMA_SHA256 =
@@ -266,6 +268,9 @@ export function parseWorkflowDocument(source: string): unknown {
   assertFiniteJsonValue(definition);
   return definition;
 }
+
+/** The text of a document that `parseWorkflowDocument` accepts, as core keeps it. */
+export const workflowSource = (source: string): string => sourceJson(parseDocument(source, { intAsBigInt: true }).toJS());
 
 /** Parse and validate a YAML or JSON document against the pinned official OWS 1.0.3 schema. */
 export async function loadWorkflowDefinition(

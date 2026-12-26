@@ -1,0 +1,125 @@
+"""The identity of runs that all engines share: definition fingerprints and who started whom."""
+
+import asyncio
+import hashlib
+import json
+import os
+from dataclasses import fields
+from pathlib import Path
+
+import httpx
+import pytest
+from engine_cases import engine_cases
+from open_workflow_agent.catalog import FunctionCatalog
+from open_workflow_agent.config import ExternalCatalogConfig, RuntimeConfig
+from open_workflow_agent.external_catalog import ExternalCatalogResolver
+from open_workflow_agent.persistence import ExecutionHandle
+from open_workflow_agent.protocols import HttpClient
+from open_workflow_agent.services import RuntimeServices
+from open_workflow_agent.workflow import (
+    compile_workflow,
+    generate_default_workflow,
+    load_workflow_text,
+    resolve_and_compile_workflow,
+)
+
+CASES = json.loads(
+    (Path(__file__).resolve().parents[1] / "fixtures/invocation-identity.json").read_text(
+        encoding="utf-8"
+    )
+)
+# What only one engine has, or what names a run of the engine itself.
+PRIVATE = {"engine", "engine_execution_reference", "owner_principal", "output", "error", "status"}
+
+
+def _resolver(schemas):
+    raw = {uri: text.encode() for uri, text in schemas.items()}
+
+    async def respond(request):
+        return httpx.Response(200, content=raw[str(request.url)])
+
+    policy = ExternalCatalogConfig(
+        allowed_hosts=["s.test"],
+        allowed_endpoints=list(raw),
+        integrity_pins={uri: hashlib.sha256(body).hexdigest() for uri, body in raw.items()},
+    )
+    http = HttpClient(transport=httpx.MockTransport(respond))
+    return ExternalCatalogResolver({}, resource_policies={"schemas": policy}, http=http)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", CASES["fingerprints"], ids=lambda case: case["id"])
+async def test_fingerprint(case):
+    definition = (
+        load_workflow_text(case["workflow"]) if "workflow" in case else generate_default_workflow()
+    )
+    if "schemas" in case:
+        resolver = _resolver(case["schemas"])
+        plan = await resolve_and_compile_workflow(
+            definition,
+            resolver=resolver,
+            catalog=FunctionCatalog(),
+            trusted_catalogs=resolver.policies,
+        )
+    else:
+        plan = compile_workflow(definition)
+    assert plan.fingerprint == case["fingerprint"]
+
+
+async def _run(case, tmp_path, name, engine_type):
+    services = RuntimeServices(RuntimeConfig(), database_root=tmp_path)
+    engine = engine_type()
+    if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
+        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+        assert available, "selected identity fixture SDK must be actual native execution"
+    await engine.initialize(services)
+    try:
+        for workflow in case.get("workflows", []):
+            services.workflow_catalog.register(workflow)
+        plan = compile_workflow(case["workflow"])
+        handle = services.invocations.create(
+            engine=name,
+            session_id=case.get("session"),
+            user_id=case.get("user"),
+            workflow_name=plan.name,
+            workflow_version=plan.version,
+            workflow_fingerprint=plan.fingerprint,
+        )
+        result = await asyncio.wait_for(engine.invoke(plan, handle, {}), timeout=60)
+        for _ in range(600):
+            rows = services.invocations.connection.execute(
+                "SELECT invocation_id FROM invocations ORDER BY rowid"
+            ).fetchall()
+            handles = [services.invocations.get(row[0]) for row in rows]
+            if all(handle.status in {"completed", "faulted"} for handle in handles):
+                break
+            await asyncio.sleep(0.05)
+        return result, handles
+    finally:
+        await engine.shutdown()
+        services.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", CASES["invocations"], ids=lambda case: case["id"])
+@pytest.mark.parametrize("name,engine_type", engine_cases())
+async def test_invocations(tmp_path, case, name, engine_type):
+    result, handles = await _run(case, tmp_path, name, engine_type)
+    public = [item.name for item in fields(ExecutionHandle) if item.init]
+    places = {handle.invocation_id: index for index, handle in enumerate(handles)}
+    given = case.get("session")
+    sessions = [handle.session_id for handle in handles]
+    assert len({*sessions, *places}) == 2 * len(handles)
+    found = [
+        {
+            **{key: getattr(handle, key) for key in public if key not in PRIVATE},
+            "invocation_id": places[handle.invocation_id],
+            "session_id": handle.session_id if handle.session_id == given else None,
+            "parent_invocation_id": places.get(handle.parent_invocation_id),
+        }
+        for handle in handles
+    ]
+    assert found == case["invocations"]
+    assert result.invocation_id == handles[0].invocation_id
+    if result.status == "completed" and "id" in result.output:
+        assert places[result.output["id"]] == case["output_id"]
