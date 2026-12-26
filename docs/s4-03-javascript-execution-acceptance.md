@@ -1068,8 +1068,8 @@ Different from core:
 147 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
 Python, and one more compares the native events with LangGraph Python. They also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`;
-S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
-need tests on differences in the schema.
+S4-03 remains open. The tracker's row for `emit` itself, `P-AS145`, stays unmapped, because it also
+needs tests on differences in the schema.
 
 ## Waiting
 
@@ -1136,7 +1136,7 @@ Different from core:
 - A listening run stays in memory, like one that [waits](#waiting).
 
 185 shared cases compare the result, and which events are refused, on Node, ADK and LangGraph Python; 35 of
-them were generated at random. S4-03 remains open.
+them were generated at random. This is local evidence. S4-03 remains open.
 
 ## Stored runs
 
@@ -1202,4 +1202,5 @@ stopped: result, calls and events. Six workflows cover tasks of every kind, retr
 workflows, forks with calls in flight, and listeners; locally they were stopped at every write, and the package's own
 tests take every 1st to 11th. HTTP, OpenAPI, MCP and A2A requests are stopped at every write there. A
 sample of stops also passed for most shared cases of literal execution, forks, model calls and child
-workflows. One more test kills another process with `SIGKILL`. This is local evidence. S4-03 remains open.
+workflows. One more test kills another process with `SIGKILL`. Except for listeners, the package's own tests also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51947945217) at `a023183`. S4-03 remains open.

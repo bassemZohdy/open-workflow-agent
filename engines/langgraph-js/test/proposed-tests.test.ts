@@ -1,19 +1,31 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import type { HttpPolicy } from "../src/http-call.js";
 import type { Observation } from "../src/native-streams.js";
 import { loadWorkflowDefinition, WorkflowDefinitionError } from "../src/workflow-definition.js";
-import { executeLiteralWorkflow, WorkflowExecutionError } from "../src/workflow-execution.js";
+import { executeLiteralWorkflow, WorkflowExecutionError, type WorkflowOptions } from "../src/workflow-execution.js";
 import { type HttpCase, withServer } from "./http-server.js";
 import { type ModelScript, readFixture, scriptedModel } from "./scripted-host.js";
+import { during, newFile } from "./stored-runs.js";
+
+type Received = { type: string; [name: string]: unknown };
+
+/** Runs a case that has events with a store that received them. Published events reach the store too. */
+async function withEvents<T>(context: TestContext, received: Received[] | undefined, use: (options: Pick<WorkflowOptions, "events" | "storage">) => Promise<T>): Promise<T> {
+  if (received === undefined) return use({});
+  return during(await newFile(context), (store) => {
+    for (const event of received) store.receive(event as Parameters<typeof store.receive>[0]);
+    return use({ storage: { store, run: "case" }, events: { publish: async (event) => { store.receive(event); } } });
+  });
+}
 
 /** `tests/contract/test_proposed_tests.py` explains the fields and runs the same cases in Python. */
 type Case = HttpCase & {
   test: string; id: string; workflow?: object; tasks: unknown[]; input: unknown; model?: ModelScript; prompts?: number;
   history: string[]; completes?: string[]; waits?: [least: number, most: number][]; output?: unknown; error?: unknown;
   requests?: string[]; operations?: number[]; workflows?: object[]; within?: number;
-  extensions?: string[]; unsupported?: { engines: string[]; error: unknown };
+  received?: Received[]; extensions?: string[]; unsupported?: { engines: string[]; error: unknown };
 };
 
 const sources = (workflows: object[] = []) => workflows.map((workflow) => JSON.stringify(workflow));
@@ -49,7 +61,7 @@ function checkWaits(waits: [number, number][], events: { time: number; event: st
 }
 
 for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
-  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: (recorded.within ?? 30) * 1000 }, () => withServer(recorded, async (given, http, seen = []) => {
+  test(`proposed test ${recorded.test}: ${recorded.id}`, { timeout: (recorded.within ?? 30) * 1000 }, (context) => withServer(recorded, async (given, http, seen = []) => {
     const run = given.unsupported?.engines.includes("javascript") ? { ...given, history: [], error: given.unsupported.error } : given;
     const outcome = async (observed: boolean) => {
       const prompts: unknown[] = [];
@@ -59,7 +71,7 @@ for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
         if (event.mode === "tasks") events.push({ time: performance.now(), event: `${MARKS[event.data.status]}${event.task_reference}` });
       };
       const options = { http, workflows: sources(run.workflows), model: scriptedModel(run.model ?? {}, prompts), ...(observed ? { onObservation } : {}) };
-      const result = await executeLiteralWorkflow(source(run, observed), run.input as never, options).then(({ output }) => ({ output }), (error: unknown) => {
+      const result = await withEvents(context, run.received, (more) => executeLiteralWorkflow(source(run, observed), run.input as never, { ...options, ...more })).then(({ output }) => ({ output }), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError, String(error));
         return { error: error.asDict() };
       });
@@ -73,6 +85,8 @@ for (const recorded of await readFixture<Case[]>("proposed-tests.json")) {
       return events;
     };
 
+    // A run that is stored, as listening requires, cannot report its history.
+    if (run.received !== undefined) return void await outcome(false);
     const events = await outcome(true);
     const history = events.map(({ event }) => event);
     assert.deepEqual(byBranch(history), byBranch(run.history));
@@ -92,7 +106,7 @@ type Change = { value?: unknown };
 type Expected = { output?: unknown; error?: unknown; refused?: string };
 /** `tests/contract/test_proposed_field_tests.py` explains the rows and runs them in Python. */
 type Field = HttpCase & {
-  id: string; at: string; workflow: Record<string, unknown>; workflows?: object[]; input: unknown; model?: ModelScript;
+  id: string; at: string; received?: Received[]; workflow: Record<string, unknown>; workflows?: object[]; input: unknown; model?: ModelScript;
   expected: Expected; other: Change & { expected: Expected }; invalid: Change[];
 };
 
@@ -109,7 +123,7 @@ function changed({ workflow, at }: Field, change: Change): Record<string, unknow
 const fieldSource = ({ id }: Field, workflow: object) =>
   JSON.stringify({ document: { dsl: "1.0.3", namespace: "tests", name: id.toLowerCase(), version: "1.0.0" }, ...workflow });
 
-async function checkField(field: Field, workflow: object, expected: Expected, http?: HttpPolicy): Promise<void> {
+async function checkField(context: TestContext, field: Field, workflow: object, expected: Expected, http?: HttpPolicy): Promise<void> {
   let definition: object;
   try {
     definition = await loadWorkflowDefinition(fieldSource(field, workflow));
@@ -119,7 +133,8 @@ async function checkField(field: Field, workflow: object, expected: Expected, ht
     return;
   }
   assert.deepEqual(definition, JSON.parse(fieldSource(field, workflow)));
-  const actual = await executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { http, workflows: sources(field.workflows), model: scriptedModel(field.model ?? {}) })
+  const actual = await withEvents(context, field.received, (more) =>
+    executeLiteralWorkflow(fieldSource(field, workflow), field.input as never, { http, workflows: sources(field.workflows), model: scriptedModel(field.model ?? {}), ...more }))
     .then(({ output }): Expected => ({ output }), (error: unknown): Expected => {
       assert.ok(error instanceof WorkflowExecutionError, String(error));
       return expected.refused === undefined ? { error: error.asDict() } : { refused: error.code };
@@ -128,9 +143,9 @@ async function checkField(field: Field, workflow: object, expected: Expected, ht
 }
 
 for (const recorded of await readFixture<Field[]>("proposed-field-tests.json")) {
-  test(`proposed test ${recorded.id}: ${recorded.at}`, { timeout: 30_000 }, () => withServer(recorded, async (field, http) => {
-    await checkField(field, field.workflow, field.expected, http);
-    await checkField(field, changed(field, field.other), field.other.expected, http);
+  test(`proposed test ${recorded.id}: ${recorded.at}`, { timeout: 30_000 }, (context) => withServer(recorded, async (field, http) => {
+    await checkField(context, field, field.workflow, field.expected, http);
+    await checkField(context, field, changed(field, field.other), field.other.expected, http);
     for (const change of field.invalid) {
       await assert.rejects(loadWorkflowDefinition(fieldSource(field, changed(field, change))),
         (error) => error instanceof WorkflowDefinitionError && error.message.startsWith("schema validation failed"));

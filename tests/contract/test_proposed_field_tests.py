@@ -4,6 +4,7 @@ Each row of ``tests/fixtures/proposed-field-tests.json`` holds a workflow with a
 field and its outcome. With ``other`` instead, or without the field if ``other`` has no value, the
 outcome is a different one, so the field is not ignored. With an ``invalid`` value, or without a
 required field, the schema refuses the workflow. ``workflows`` holds what ``run`` can start.
+``received`` holds the events that arrive before each run, and emitted events reach listeners too.
 ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same rows.
 """
 
@@ -47,7 +48,30 @@ def definition(row, workflow):
     return {"document": document, **workflow}
 
 
-async def run(row, workflow, services, engine, name):
+async def check(row, variants, tmp_path, engine_type, name):
+    services = RuntimeServices(RuntimeConfig(), model=FakeModel(), database_root=tmp_path)
+    engine = engine_type()
+    if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
+        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+        assert available, "the proposed tests must run on the engine's own SDK"
+    await engine.initialize(services)
+    try:
+        for workflow in row.get("workflows", []):
+            services.workflow_catalog.register(workflow)
+        for event in row.get("received", []):
+            await services.event_bus.publish(event, default_source="urn:open-workflow-agent:api")
+        with http_case(row, services, tmp_path) as (row, _):
+            for variant in variants:
+                other = variant == "other"
+                workflow = changed(row, row["other"]) if other else row["workflow"]
+                expected = row["other"]["expected"] if other else row["expected"]
+                assert await outcome(row, workflow, services, engine, name) == expected
+    finally:
+        await engine.shutdown()
+        services.close()
+
+
+async def outcome(row, workflow, services, engine, name):
     model = services.model
     script = row.get("model", {})
     model.response = copy.deepcopy(script.get("responses"))
@@ -80,23 +104,12 @@ async def test_field_has_its_effect_and_wrong_values_are_refused(tmp_path, row, 
         with pytest.raises(WorkflowSchemaError):
             compile_workflow(definition(row, changed(row, change)))
 
-    services = RuntimeServices(RuntimeConfig(), model=FakeModel(), database_root=tmp_path)
-    engine = engine_type()
-    if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
-        available = engine.native.available if name == "adk" else engine.native.task_nodes_available
-        assert available, "the proposed tests must run on the engine's own SDK"
-    await engine.initialize(services)
-    try:
-        assert row["expected"] != row["other"]["expected"]
-        for workflow in row.get("workflows", []):
-            services.workflow_catalog.register(workflow)
-        with http_case(row, services, tmp_path) as (row, _):
-            assert await run(row, row["workflow"], services, engine, name) == row["expected"]
-            other = changed(row, row["other"])
-            assert await run(row, other, services, engine, name) == row["other"]["expected"]
-    finally:
-        await engine.shutdown()
-        services.close()
+    assert row["expected"] != row["other"]["expected"]
+    # Both runs share a server, but must not get each other's events.
+    parts = [["own"], ["other"]] if "received" in row else [["own", "other"]]
+    for variants in parts:
+        (tmp_path / variants[0]).mkdir()
+        await check(row, variants, tmp_path / variants[0], engine_type, name)
 
 
 def test_rows_change_the_field_that_the_tracker_names():
@@ -104,7 +117,7 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 127
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 151
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None

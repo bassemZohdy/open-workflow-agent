@@ -1,7 +1,7 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25, T13 added 2026-12-26. This is a local development run and not a
-conformance result. All tests also pass in
+Recorded 2026-12-25, T13, T22 and its field rows added 2026-12-26. This is a local development run
+and not a conformance result. All tests except T22 and its rows also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`.
 
 <a id="proposed-tests-run"></a>
@@ -16,12 +16,13 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 145 cases for 19 of the
-443 proposed tests. All 145 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 157 cases for 19 of the
+443 proposed tests. All 157 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
-reads it from its native task events. Inside a `fork` only the order within each branch is
+reads it from its native task events, except in T22: a run that listens is stored, and a stored run
+cannot report native events. Inside a `fork` only the order within each branch is
 fixed.
 
 Eight deliberate faults in the Node engine, such as linear instead of exponential backoff,
@@ -50,6 +51,7 @@ make at least one case fail.
 | T63 | 3 | `exit` in a nested scope of a branch leaves only that scope. `end` there ends the workflow, two forks up as well: active siblings never complete, and neither their output nor their exported context is kept. |
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
 | T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
+| T22 | 12 | `one`, `all` in the order of arrival, `any`, and `any` until a condition or until events. With an event missing, `all` and `until` do not complete. The event that ends an `any` is taken but is not part of the result. |
 
 Notes on the evidence:
 
@@ -65,7 +67,7 @@ Notes on the evidence:
 - T46 also names all shared fixtures. Those of the JavaScript engine run on all three engines in their own
   test files; the cases here add what they do not state in one place. Numbers are compared by value, so
   `1` and `1.0` are equal.
-- The branch delays in T06, T63 and T64 come from retries, because Node does not support `wait`.
+- The branch delays in T06, T63 and T64 come from retries, because Node did not support `wait` then.
 
 <a id="proposed-field-run"></a>
 
@@ -74,13 +76,16 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 127 of them, whose parents are T04, T06, T12, T17, T18, T36 and T40:
+covers 151 of them, whose parents are T04, T06, T12, T17, T18, T22, T36 and T40:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields
-  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For nine
+  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For twelve
   rows one of the two is a refusal before the run. For `run: workflow` another workflow runs.
 - The schema refuses values of the wrong type and, for most required fields, a missing one.
+
+`P-AS290` is about an `until` inside an `until`. The schema allows no value for it, so the row shows that
+every value is refused. `P-AS286`, the `data` of an event, has no wrong values, because the schema allows all.
 
 These rows of the same parents are not covered:
 
@@ -100,7 +105,7 @@ These rows of the same parents are not covered:
 
 ## Bridge status
 
-145 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+170 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
