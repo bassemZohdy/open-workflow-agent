@@ -1167,7 +1167,7 @@ without `options.storage` such a workflow is rejected before the run. The host g
 store.receive({ type: "order.paid", source: "urn:shop", id: "17", data: { total: 5 } });
 ```
 
-An event is stored when `receive` returns, and every run of the file can take it, also one that starts
+An event is stored when `receive` returns, and every run of the file with the same [owner](#owners) can take it, also one that starts
 later. This package has no connection to an event broker. An event that a workflow emits reaches
 listeners only if the host's `publish` function passes it to `store.receive`.
 
@@ -1231,11 +1231,35 @@ await executeLiteralWorkflow(source, input, {
   `user` for the same run is a `conflict`; leaving them out is not.
 - Runs of a [schedule](#schedules) have a session of their own and no user, as in core.
 - An error of `onInvocation` is ignored.
-- Core also records the engine, its private execution reference, the status and the authenticated owner. This package has no API
-  server and no authentication, so that part is left to the host.
+- Core also records the engine, its private execution reference and the status. This package has no API server, so that part is
+  left to the host.
 
 24 [shared cases](../tests/fixtures/invocation-identity.json) compare fingerprints and the identities of children on Node,
 ADK and LangGraph Python, with local evidence. S4-03 remains open.
+
+## Owners
+
+If one host serves several customers, `options.owner` says whose run it is. This package does not authenticate anybody: the
+host does, and passes the name on. The rules are core's:
+
+```ts
+await executeLiteralWorkflow(source, input, { owner: "customer-12", storage: { store, run } });
+store.receive(event, { owner: "customer-12" });
+```
+
+- An event only reaches runs and schedules of the owner that `store.receive` got. What the event itself says about an owner or a
+  tenant does not count. The same `source` and `id` for two owners are two events.
+- Children, also those that nothing waits for, and the runs of a schedule belong to the same owner. The host's `publish`
+  function gets the `owner` of the run that emits an event.
+- A stored run or schedule is not given to another owner, whether it has ended or not: that is a `conflict`. Unlike with `session`
+  and `user`, leaving the owner out is another owner too. `store.unfinished()` and `store.schedules()` therefore list the `owner`,
+  and the host passes it on to continue them.
+- Without `options.owner` everything belongs to the owner `anonymous`, as in core, and works as before.
+- The names of runs and schedules are shared by all owners, and so are the limits of the file. `store.cancel` and the other methods for
+  the host do not ask for an owner. The host checks who may use them.
+
+[Four shared cases](validation-history/s4-04-proposed-tests.md#proposed-tenant-run) with a restart give the same result on Node, ADK and
+LangGraph Python, with local evidence.
 
 ## Lifecycle events
 
@@ -1311,7 +1335,7 @@ What a continued run keeps to:
 - A child workflow that has started must still be the same definition. Whether the model, tools and
   allowed hosts are the same is up to the host.
 
-- `store.unfinished()` lists the runs to continue, each with its workflow and input.
+- `store.unfinished()` lists the runs to continue, each with its workflow, its input and, if it has one, its [owner](#owners).
 - `store.close()` lets running calls finish, starts nothing new and leaves the runs to be continued. A
   caller that gives up, such as an aborted graph, also stops a running call, which then stays
   unresolved unless it still gives an answer.

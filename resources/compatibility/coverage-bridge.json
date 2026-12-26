@@ -3,9 +3,9 @@
   "purpose": "Coverage guard for the preserved compatibility inventory; this is not a conformance result.",
   "current_mapping_blockers": {
     "test_inventory": {
-      "mapped_count": 213,
-      "unmapped_count": 230,
-      "blocker": "213 rows, 186 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, approvals, several tenants, lifecycle events, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
+      "mapped_count": 214,
+      "unmapped_count": 229,
+      "blocker": "214 rows, 186 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, approvals, lifecycle events in the specification's own form, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
     },
     "schema_constraint_inventory": {
       "mapped_count": 741,
@@ -235,10 +235,14 @@
     },
     {
       "id": "T20",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tenant_tests.py::test_events_stay_with_their_tenant"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tenant-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tenant-tests.test.ts with the same fixture: only the matching listener of the same authenticated owner resumes, without an expectation the first event binds it, and both hold after a restart. Not verified."
     },
     {
       "id": "T21",

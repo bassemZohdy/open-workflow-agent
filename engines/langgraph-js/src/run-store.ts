@@ -23,6 +23,7 @@ const MAX_EVENTS_BYTES = 67_108_864;
 const EVENT_BATCH = 128;
 /** How many runs that nothing waits for go on at the same time. As in core. */
 const MAX_DETACHED = 16;
+const MAX_ORIGIN_BYTES: Readonly<Record<string, number>> = { session: 256, user: 256, owner: 1024 };
 const DEFAULT_EVENT_SOURCE = "urn:open-workflow-agent:api";
 /** Core accepts this event only from its approval service, which this package does not have. */
 const APPROVAL_DECISION = "io.openworkflow.agent.approval.decided";
@@ -33,15 +34,16 @@ const SPECIAL_WRITES: Readonly<Record<string, number>> = { __error__: -1, __sche
 /** Everything below `place`. No place has another control character than the line break that divides its parts. */
 const BELOW = "place > ? || char(10) AND place < ? || char(11)";
 
-const FORMAT: Format = { name: "workflow storage", application: 0x4f57414a, version: 5, schema: `
+const FORMAT: Format = { name: "workflow storage", application: 0x4f57414a, version: 6, schema: `
   CREATE TABLE runs (run TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, identity TEXT NOT NULL, outcome TEXT, schedule TEXT, parent TEXT, root TEXT NOT NULL, depth INTEGER NOT NULL) STRICT;
   CREATE TABLE children (root TEXT PRIMARY KEY, started INTEGER NOT NULL) STRICT, WITHOUT ROWID;
-  CREATE TABLE schedules (name TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
+  CREATE TABLE schedules (name TEXT PRIMARY KEY, owner TEXT NOT NULL, fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, input TEXT NOT NULL, timezone TEXT NOT NULL, status TEXT NOT NULL, due REAL, pause REAL, sequence INTEGER NOT NULL, found TEXT) STRICT;
   CREATE TABLE records (run TEXT, place TEXT, kind TEXT, workflow TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (run, place, kind)) STRICT, WITHOUT ROWID;
   CREATE TABLE checkpoints (thread TEXT, ns TEXT, id TEXT NOT NULL, parent TEXT, checkpoint TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (thread, ns)) STRICT;
   CREATE TABLE writes (thread TEXT, ns TEXT, checkpoint TEXT, task TEXT, idx INTEGER, path TEXT NOT NULL, channel TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (thread, ns, checkpoint, task, idx)) STRICT;
-  CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, id TEXT NOT NULL, event TEXT NOT NULL, bytes INTEGER NOT NULL, received INTEGER NOT NULL, UNIQUE (source, id)) STRICT;
-  CREATE TABLE listeners (run TEXT, place TEXT, cursor INTEGER NOT NULL, PRIMARY KEY (run, place)) STRICT, WITHOUT ROWID;
+  CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, source TEXT NOT NULL, id TEXT NOT NULL, event TEXT NOT NULL, bytes INTEGER NOT NULL, received INTEGER NOT NULL, UNIQUE (owner, source, id)) STRICT;
+  CREATE INDEX arrivals ON events (owner, sequence);
+  CREATE TABLE listeners (run TEXT, place TEXT, owner TEXT NOT NULL, cursor INTEGER NOT NULL, PRIMARY KEY (run, place)) STRICT, WITHOUT ROWID;
 ` };
 
 /**
@@ -113,16 +115,16 @@ export class Checkpoints extends BaseCheckpointSaver {
   }
 }
 
-/** The events that were received, in the order of their arrival, for all runs of the file. */
+/** Whose runs, schedules and events those are that name no owner. As in core. */
+export const NO_OWNER = "anonymous";
+
+/** The events that were received, in the order of their arrival. Each is only for the runs of its owner. */
 class Inbox {
-  private readonly waiting = new Set<() => void>();
-  private newest: number;
+  private readonly waiting = new Map<() => void, string>();
 
-  constructor(private readonly db: Database) {
-    this.newest = (db.all("SELECT max(sequence) AS newest FROM events")[0].newest ?? 0) as number;
-  }
+  constructor(private readonly db: Database) {}
 
-  receive(properties: Json): WorkflowEvent {
+  receive(properties: Json, owner: string): WorkflowEvent {
     if (typeof properties !== "object" || properties === null || Array.isArray(properties)) throw new EventRejectedError("event envelope is invalid or exceeds configured bounds");
     try {
       // A record adds one level to the event.
@@ -133,7 +135,7 @@ class Inbox {
     }
     const event = sortKeys(eventOf(properties, DEFAULT_EVENT_SOURCE) as Json) as WorkflowEvent;
     if (event.type === APPROVAL_DECISION) throw new EventRejectedError("approval decisions must be submitted through the approval API");
-    const [known] = this.db.all("SELECT event FROM events WHERE source = ? AND id = ?", event.source, event.id);
+    const [known] = this.db.all("SELECT event FROM events WHERE owner = ? AND source = ? AND id = ?", owner, event.source, event.id);
     if (known !== undefined) {
       const saved = this.db.use(() => decode(known.event)) as WorkflowEvent;
       // A generated time does not make it another event.
@@ -145,34 +147,34 @@ class Inbox {
     const bytes = Buffer.byteLength(text, "utf8");
     const [kept] = this.db.all("SELECT count(*) AS events, coalesce(sum(bytes), 0) AS bytes FROM events");
     if (kept.events as number >= MAX_EVENTS || kept.bytes as number + bytes > MAX_EVENTS_BYTES) throw new EventRejectedError("durable event storage capacity is exhausted");
-    this.newest = this.db.all("INSERT INTO events (source, id, event, bytes, received) VALUES (?, ?, ?, ?, ?) RETURNING sequence", event.source, event.id, text, bytes, Date.now())[0].sequence as number;
-    for (const wake of this.waiting) wake();
+    this.db.run("INSERT INTO events (owner, source, id, event, bytes, received) VALUES (?, ?, ?, ?, ?, ?)", owner, event.source, event.id, text, bytes, Date.now());
+    for (const [wake, waits] of [...this.waiting]) if (waits === owner) wake();
     return event;
   }
 
-  after(cursor: number): { sequence: number; event: WorkflowEvent }[] {
-    return this.db.all("SELECT sequence, event FROM events WHERE sequence > ? ORDER BY sequence LIMIT ?", cursor, EVENT_BATCH)
+  after(owner: string, cursor: number): { sequence: number; event: WorkflowEvent }[] {
+    return this.db.all("SELECT sequence, event FROM events WHERE owner = ? AND sequence > ? ORDER BY sequence LIMIT ?", owner, cursor, EVENT_BATCH)
       .map(({ sequence, event }) => ({ sequence: sequence as number, event: this.db.use(() => decode(event)) as WorkflowEvent }));
   }
 
   /** Waits for an event after `cursor`, or until one of the signals stops this. */
-  async arrival(cursor: number, signals: readonly AbortSignal[]): Promise<void> {
+  async arrival(owner: string, cursor: number, signals: readonly AbortSignal[]): Promise<void> {
     const stop = AbortSignal.any([...signals]);
-    if (stop.aborted || this.newest > cursor) return;
+    if (stop.aborted || this.db.all("SELECT 1 FROM events WHERE owner = ? AND sequence > ? LIMIT 1", owner, cursor).length > 0) return;
     await new Promise<void>((wake) => {
       const done = () => {
         this.waiting.delete(done);
         stop.removeEventListener("abort", done);
         wake();
       };
-      this.waiting.add(done);
+      this.waiting.set(done, owner);
       stop.addEventListener("abort", done);
     });
   }
 
-  /** An event that a listener has not looked at yet stays. */
+  /** An event that a listener of its owner has not looked at yet stays. */
   forget(before: number): void {
-    this.db.run("DELETE FROM events WHERE received < ? AND NOT EXISTS (SELECT 1 FROM listeners WHERE cursor < events.sequence)", before);
+    this.db.run("DELETE FROM events WHERE received < ? AND NOT EXISTS (SELECT 1 FROM listeners WHERE listeners.owner = events.owner AND cursor < events.sequence)", before);
   }
 }
 
@@ -190,7 +192,7 @@ function apart(left: string, right: string): boolean {
  */
 export class Journal {
   constructor(
-    private readonly db: Database, readonly checkpoints: Checkpoints, private readonly inbox: Inbox, private readonly run: string, private readonly workflow: string,
+    private readonly db: Database, readonly checkpoints: Checkpoints, private readonly inbox: Inbox, private readonly run: string, private readonly owner: string, private readonly workflow: string,
     /** The first run of all that led to this one. */
     private readonly root: string,
     /** Aborts when the store closes: running calls end normally, but nothing new starts. */
@@ -199,7 +201,7 @@ export class Journal {
 
   /** The records of a workflow that this run started. */
   of(workflow: string): Journal {
-    return new Journal(this.db, this.checkpoints, this.inbox, this.run, workflow, this.root, this.closing);
+    return new Journal(this.db, this.checkpoints, this.inbox, this.run, this.owner, workflow, this.root, this.closing);
   }
 
   thread(place: string): string {
@@ -297,12 +299,12 @@ export class Journal {
     if (known !== undefined) return known.cursor as number;
     const taken = this.db.all("SELECT place, value ->> 'sequence' AS sequence FROM records WHERE run = ? AND kind = 'event' AND workflow = ?", this.run, this.workflow);
     const cursor = Math.max(0, ...taken.filter((event) => !apart(place, event.place as string)).map(({ sequence }) => sequence as number));
-    this.db.run("INSERT INTO listeners VALUES (?, ?, ?)", this.run, place, cursor);
+    this.db.run("INSERT INTO listeners VALUES (?, ?, ?, ?)", this.run, place, this.owner, cursor);
     return cursor;
   }
 
   events(cursor: number): { sequence: number; event: WorkflowEvent }[] {
-    return this.inbox.after(cursor);
+    return this.inbox.after(this.owner, cursor);
   }
 
   /** The listener at `place` needs none of the events up to `cursor`. */
@@ -320,7 +322,7 @@ export class Journal {
   }
 
   arrival(cursor: number, signal: AbortSignal | undefined): Promise<void> {
-    return this.inbox.arrival(cursor, signal === undefined ? [this.closing] : [signal, this.closing]);
+    return this.inbox.arrival(this.owner, cursor, signal === undefined ? [this.closing] : [signal, this.closing]);
   }
 
   /** Whether the scope at `place` has a checkpoint. Its tasks cannot have records without one. */
@@ -356,6 +358,15 @@ export type StoredSchedule = Readonly<{
   arrival: (cursor: number, stop: AbortSignal) => Promise<void>;
   release: () => void;
 }>;
+
+/** @internal What the host says about who a run or an event belongs to. */
+export function assertText(field: string, value: unknown): asserts value is string {
+  if (typeof value !== "string" || value === "" || /\p{Surrogate}/u.test(value)) throw new TypeError(`${field} must be a text that is not empty`);
+  if (Buffer.byteLength(value, "utf8") > MAX_ORIGIN_BYTES[field]) throw new RangeError(`${field} is outside its bound`);
+}
+
+/** A run whose identity is damaged has none. It is listed like the others, and continuing it fails. */
+const ownerOf = (owner: unknown) => (owner === NO_OWNER || owner === null ? {} : { owner: owner as string });
 
 function assertName(name: unknown, limit: number, what: string): asserts name is string {
   if (typeof name !== "string" || name === "" || Buffer.byteLength(name, "utf8") > limit || /[\p{Cc}\p{Cs}]/u.test(name)) {
@@ -404,10 +415,14 @@ export class WorkflowStore {
    * Keeps an event for the `listen` tasks of all runs in this file, also those that start later. It is stored
    * when this returns. An event with a known `source` and `id` is the same one: it is not kept again, and
    * refused with an `EventRejectedError` if its content differs. A missing `id`, `source` or `time` is filled in.
+   *
+   * Only the runs and schedules of the same `owner` get the event. The host has to authenticate who sends it: an
+   * owner that the event itself names does not count.
    */
-  receive(event: Readonly<Partial<WorkflowEvent> & { type: string }>): WorkflowEvent {
+  receive(event: Readonly<Partial<WorkflowEvent> & { type: string }>, { owner = NO_OWNER }: Readonly<{ owner?: string }> = {}): WorkflowEvent {
     this.assertOpen();
-    return this.inbox.receive(event as Json);
+    assertText("owner", owner);
+    return this.inbox.receive(event as Json, owner);
   }
 
   /** Removes the events that were received before a time, except those that a listener still has to read. */
@@ -422,12 +437,13 @@ export class WorkflowStore {
 
   /**
    * The runs that have not ended, in the order of their names, with what a call needs to continue them. Those of
-   * schedules are not here. `parent` is the run that started this one with `await: false`.
+   * schedules are not here. `parent` is the run that started this one with `await: false`. A run with an owner is
+   * only continued for this `owner`.
    */
-  unfinished(): { run: string; workflow: string; input: Json; parent?: string }[] {
-    return this.db.all("SELECT run, workflow, input, parent FROM runs WHERE outcome IS NULL AND schedule IS NULL ORDER BY run")
-      .map(({ run, workflow, input, parent }) => ({
-        run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)), ...(parent === null ? {} : { parent: parent as string }),
+  unfinished(): { run: string; workflow: string; input: Json; owner?: string; parent?: string }[] {
+    return this.db.all("SELECT run, workflow, input, CASE WHEN json_valid(identity) THEN identity ->> 'owner' END AS owner, parent FROM runs WHERE outcome IS NULL AND schedule IS NULL ORDER BY run")
+      .map(({ run, workflow, input, owner, parent }) => ({
+        run: run as string, workflow: workflow as string, input: this.db.use(() => decode(input)), ...ownerOf(owner), ...(parent === null ? {} : { parent: parent as string }),
       }));
   }
 
@@ -461,9 +477,9 @@ export class WorkflowStore {
   }
 
   /** The schedules that have not ended, in the order of their names, with what a call needs to continue them. */
-  schedules(): { schedule: string; workflow: string; input: Json; timezone: string }[] {
-    return this.db.all("SELECT name, workflow, input, timezone FROM schedules WHERE status = 'active' ORDER BY name")
-      .map(({ name, workflow, input, timezone }) => ({ schedule: name as string, workflow: workflow as string, input: this.db.use(() => decode(input)), timezone: timezone as string }));
+  schedules(): { schedule: string; workflow: string; input: Json; timezone: string; owner?: string }[] {
+    return this.db.all("SELECT name, workflow, input, timezone, owner FROM schedules WHERE status = 'active' ORDER BY name")
+      .map(({ name, workflow, input, timezone, owner }) => ({ schedule: name as string, workflow: workflow as string, input: this.db.use(() => decode(input)), timezone: timezone as string, ...ownerOf(owner) }));
   }
 
   /** Ends a schedule and all its runs for good, as `cancel` ends one. False if there is no such schedule or it had already ended. */
@@ -538,12 +554,12 @@ export class WorkflowStore {
     }
     const identity = this.db.use(() => decode(row.identity)) as { id: string } & Record<string, Json>;
     if (Object.entries(origin).some(([field, value]) => value !== undefined && identity[field] !== value)) {
-      throw new RunStoreError("conflict", "the run was started with another session or user");
+      throw new RunStoreError("conflict", "the run was started with another session, user or owner");
     }
     if (row.outcome !== null) return { identity, outcome: this.db.use(() => decode(row.outcome)) };
     return {
       identity, depth: row.depth as number, ...this.activate(run), end: (outcome) => this.end(run, outcome),
-      journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.id, row.root as string, this.closing.signal),
+      journal: new Journal(this.db, this.checkpoints, this.inbox, run, identity.owner as string, identity.id, row.root as string, this.closing.signal),
     };
   }
 
@@ -561,7 +577,7 @@ export class WorkflowStore {
 
   /** @internal Begins or continues a schedule. `pause` is for `after`, and `create` makes the identity of a run. */
   openSchedule(
-    name: string, definition: Readonly<{ workflow: string; fingerprint: string; input: Json; timezone: string; due: number | null; pause: number | null }>,
+    name: string, definition: Readonly<{ owner: string; workflow: string; fingerprint: string; input: Json; timezone: string; due: number | null; pause: number | null }>,
     create: () => { id: string } & Record<string, Json>,
   ): StoredSchedule {
     assertName(name, MAX_SCHEDULE_NAME_BYTES, "schedule");
@@ -569,15 +585,15 @@ export class WorkflowStore {
     // No run can have this name, so nothing mistakes one for the other.
     const key = `\n${name}`;
     if (this.active.has(key)) throw new RunStoreError("in_use", "the schedule is already active");
-    const { workflow, fingerprint, timezone, due, pause } = definition;
+    const { owner, workflow, fingerprint, timezone, due, pause } = definition;
     const input = encode(definition.input);
     const [row] = this.db.all("SELECT * FROM schedules WHERE name = ?", name);
-    if (row === undefined) this.db.run("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 1, NULL)", name, fingerprint, workflow, input, timezone, due, pause);
+    if (row === undefined) this.db.run("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, 1, NULL)", name, owner, fingerprint, workflow, input, timezone, due, pause);
     else if (row.fingerprint !== fingerprint || row.input !== input || row.timezone !== timezone) {
       throw new RunStoreError("conflict", "the schedule was started with another workflow, input or time zone");
-    }
+    } else if (row.owner !== owner) throw new RunStoreError("conflict", "the schedule was started with another owner");
     const cursor = () => (this.db.all("SELECT cursor FROM listeners WHERE run = ? AND place = ''", key)[0]?.cursor ?? 0) as number;
-    const advance = (to: number) => this.db.run("INSERT OR REPLACE INTO listeners VALUES (?, '', ?)", key, to);
+    const advance = (to: number) => this.db.run("INSERT OR REPLACE INTO listeners VALUES (?, '', ?, ?)", key, owner, to);
     return {
       ...this.activate(key), closing: this.closing.signal,
       state: () => this.db.all("SELECT status, due FROM schedules WHERE name = ?", name)[0] as ReturnType<StoredSchedule["state"]>,
@@ -595,13 +611,13 @@ export class WorkflowStore {
         const [{ found }] = this.db.all("SELECT found FROM schedules WHERE name = ?", name);
         const at = cursor();
         const progress = found === null ? { found: NOTHING_FOUND, events: [] } : this.db.use(() => decode(found)) as unknown as TriggerProgress;
-        return { ...progress, cursor: at, next: this.inbox.after(at) };
+        return { ...progress, cursor: at, next: this.inbox.after(owner, at) };
       },
       advance: (to, progress) => this.db.together(() => {
         if (progress !== undefined) this.db.run("UPDATE schedules SET found = ? WHERE name = ?", encode(progress), name);
         advance(to);
       }),
-      arrival: (at, stop) => this.inbox.arrival(at, [stop]),
+      arrival: (at, stop) => this.inbox.arrival(owner, at, [stop]),
     };
   }
 }

@@ -214,7 +214,7 @@ test("the store keeps a limited number of events, and the host can remove old on
   };
   const fill = (count: number, bytes: number) => {
     const db = new DatabaseSync(file);
-    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count}) INSERT INTO events (source, id, event, bytes, received) SELECT 'fill', i, '{}', ${bytes}, 0 FROM n`);
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count}) INSERT INTO events (owner, source, id, event, bytes, received) SELECT 'anonymous', 'fill', i, '{}', ${bytes}, 0 FROM n`);
     db.close();
   };
   const full = rejection("durable event storage capacity is exhausted");

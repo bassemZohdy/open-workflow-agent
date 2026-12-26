@@ -197,9 +197,26 @@ At the end the schedule is cancelled. Runs that have ended stay completed, and t
 [Node](../../engines/langgraph-js/test/proposed-schedule-tests.test.ts) on the JavaScript engine. They
 passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51976362278) at `5b73d9e`.
 
+<a id="proposed-tenant-run"></a>
+
+## Events of several tenants
+
+T20, the correlation of events, is [four cases](../../tests/fixtures/proposed-tenant-tests.json) with runs and events of
+different owners. An owner is the tenant that the runtime authenticated. The runs wait, events arrive, the runtime stops and
+starts again on the same storage, and more events arrive:
+
+- An event with the right order number resumes the run of its own owner, and never that of another owner or of nobody.
+- Without `expect` the first event binds the run to its order. After the restart an event of the other order changes nothing.
+- The same source and ID in the events of two owners are two events.
+- An owner that is only named inside the event does not count.
+
+[Python](../../tests/contract/test_proposed_tenant_tests.py) runs them on ADK and LangGraph, and asks the engine to resume
+the waiting runs after the restart. [Node](../../engines/langgraph-js/test/proposed-tenant-tests.test.ts) starts them again.
+They passed locally on 2026-12-26. The cases do not cover limits per tenant or a deployment for several tenants.
+
 ## Bridge status
 
-213 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+214 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance

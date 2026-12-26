@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
   The host receives the identity of each run and its children; the workflow fingerprint is the one that the Python engines give.
   It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form.
+  Runs, schedules and events can have an owner, so that events of one customer never reach the runs of another one.
+  Storage files of earlier development versions are refused.
   A workflow with a `schedule` can be followed with such a file: `every`, `after`, `cron` and `on` start its runs.
   A stored run can start another workflow with `await: false`, which goes on as a run of its own.
   `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,

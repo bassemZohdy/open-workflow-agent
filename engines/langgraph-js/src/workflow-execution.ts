@@ -29,7 +29,7 @@ import {
 } from "./native-streams.js";
 import { Reusable, ReusableError, REUSABLE_SECTIONS } from "./reusable.js";
 import { compileRetry, DurationError, MAX_TIMER_MS, retryDelay, RetryPolicyError, seconds, sleep, type RetryPolicy, waitSeconds } from "./retry.js";
-import { CANCELLED, type Journal, RunStoreError, type StoredSchedule, type WorkflowStore } from "./run-store.js";
+import { assertText, CANCELLED, type Journal, NO_OWNER, RunStoreError, type StoredSchedule, type WorkflowStore } from "./run-store.js";
 import { type Detail, lifecycleEvent, type LifecycleEvent, type LifecycleEventType } from "./lifecycle-events.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
 import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError, workflowSource } from "./workflow-definition.js";
@@ -103,7 +103,6 @@ const MAX_STEPS = 512;
 const MAX_SCOPE_DEPTH = 8;
 const MAX_VALUE_BYTES = 1_048_576;
 const MAX_WORKFLOWS = 256;
-const MAX_ORIGIN_BYTES = 256;
 /** Core's limits for the schema documents of one workflow. Here they count all that the host passes. */
 const MAX_SCHEMAS = 32;
 const MAX_SCHEMAS_BYTES = 16_000_000;
@@ -480,7 +479,7 @@ async function emitEvent(task: Task, data: Json, variables: Variables, run: Run,
   }
   intend();
   try {
-    await publishEvent(run.events!, properties, `urn:open-workflow-agent:${name}:${version}`, run.signal);
+    await publishEvent(run.events!, properties, `urn:open-workflow-agent:${name}:${version}`, run.identity.owner, run.signal);
   } catch (error) {
     if (error instanceof OutcomeUnknown) {
       throw new UncatchableError("workflow_execution_error", error.message, task.reference, { reason: error.reason });
@@ -657,12 +656,12 @@ function admitReusable(definition: Record<string, Json>, source: Record<string, 
   return reusable;
 }
 
-type Identity = { id: string; startedAt: Json; session: string; user: string | null; parent: { id: string; task: string } | null };
+type Identity = { id: string; startedAt: Json; session: string; user: string | null; owner: string; parent: { id: string; task: string } | null };
 /** What a stored run remembers of a workflow that it started. */
 type Child = Identity & { fingerprint: string };
 
-const newIdentity = (session: string = randomUUID(), user: string | null = null, parent: Identity["parent"] = null): Identity =>
-  ({ id: randomUUID(), startedAt: startTime(), session, user, parent });
+const newIdentity = ({ session = randomUUID(), user = null, owner = NO_OWNER, parent = null }: Partial<Identity>): Identity =>
+  ({ id: randomUUID(), startedAt: startTime(), session, user, owner, parent });
 
 /** The public identity of one run of a workflow. The fields mean the same as in core. */
 export type Invocation = Readonly<{
@@ -731,15 +730,11 @@ function invocationOf({ definition, fingerprint }: AdmittedWorkflow, { id, sessi
 }
 
 /** What the host says about a run. A stored run keeps what it was started with. */
-type Origin = Readonly<{ session?: string; user?: string }>;
+type Origin = Readonly<{ session?: string; user?: string; owner?: string }>;
 
-function admitOrigin({ session, user }: WorkflowOptions): Origin {
-  for (const [field, value] of Object.entries({ session, user })) {
-    if (value === undefined) continue;
-    if (typeof value !== "string" || value === "" || /\p{Surrogate}/u.test(value)) throw new TypeError(`${field} must be a text that is not empty`);
-    if (Buffer.byteLength(value, "utf8") > MAX_ORIGIN_BYTES) throw new RangeError(`${field} is outside its bound`);
-  }
-  return { session, user };
+function admitOrigin({ session, user, owner = NO_OWNER }: WorkflowOptions): Origin {
+  for (const [field, value] of Object.entries({ session, user, owner })) if (value !== undefined) assertText(field, value);
+  return { session, user, owner };
 }
 
 /** The variables of a whole run. The ID names this run only. */
@@ -1617,7 +1612,7 @@ async function runChild(task: Task, address: Address, data: Json, input: Json, r
     run.children.started++;
   }
   // As in core, a child has a session of its own.
-  const identity = known ?? { ...newIdentity(undefined, run.identity.user, { id: run.identity.id, task: reference }), fingerprint: workflow.fingerprint };
+  const identity = known ?? { ...newIdentity({ user: run.identity.user, owner: run.identity.owner, parent: { id: run.identity.id, task: reference } }), fingerprint: workflow.fingerprint };
   const { id } = identity;
   if (task.detached) {
     const [text, depth] = [workflow.source, run.depth + 1];
@@ -1710,6 +1705,11 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
   /** Who the run is for, also for the workflows that it starts. It gives no rights. */
   user?: string;
   /**
+   * Whose run it is, as authenticated by the host. Its listeners only take events that `store.receive` got for this
+   * owner, its children belong to the same one, and a stored run is not given to another one.
+   */
+  owner?: string;
+  /**
    * Receives the identity of the run before its first task, and that of each workflow that it starts. A stored run
    * reports the same one again when it goes on or has ended. What it throws is ignored.
    */
@@ -1799,8 +1799,8 @@ async function execute(
 ): Promise<{ status: "completed"; output: Json }> {
   const { text, workflow, catalog, report, caller, host, http, events, tell, announce } = prepared;
   const { jq } = workflow;
-  const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, origin, () => newIdentity(origin.session, origin.user));
-  const identity = (stored?.identity ?? newIdentity(origin.session, origin.user)) as Identity;
+  const stored = storage?.store.open(storage.run, text, workflow.fingerprint, selectedInput, origin, () => newIdentity(origin));
+  const identity = (stored?.identity ?? newIdentity(origin)) as Identity;
   const notify = announce(workflow, identity);
   if (stored !== undefined && "outcome" in stored) {
     const { output, error } = stored.outcome as { output: Json; error?: Json };
@@ -1873,6 +1873,7 @@ export async function runSchedule(source: string, input: unknown, options: Sched
   const clock = zoneClock(timezone);
   const prepared = await prepare(source, { ...options, storage: { store, run: name }, onObservation: undefined } as WorkflowOptions);
   const { workflow, text, caller, tell } = prepared;
+  const owner = prepared.origin.owner!;
   const { schedule } = workflow;
   if (schedule === undefined) throw new WorkflowExecutionError("workflow_semantic_error", "workflow schedule must be an object", "/schedule");
   const value = sortKeys(bounded(input, "/input"));
@@ -1887,9 +1888,9 @@ export async function runSchedule(source: string, input: unknown, options: Sched
   const listener = "on" in schedule ? scheduleListener(workflow, schedule, value) : undefined;
   const now = Date.now();
   const stored = store.openSchedule(name, {
-    workflow: text, fingerprint: workflow.fingerprint, input: value, timezone,
+    owner, workflow: text, fingerprint: workflow.fingerprint, input: value, timezone,
     due: "after" in schedule ? now + schedule.after : following(now), pause: "after" in schedule ? schedule.after : null,
-  }, () => newIdentity());
+  }, () => newIdentity({ owner }));
   const stop = AbortSignal.any([stored.cancelled, stored.closing, ...(caller === undefined ? [] : [caller])]);
   const running = new Map<string, Promise<void>>();
   let failure: { error: unknown } | undefined;

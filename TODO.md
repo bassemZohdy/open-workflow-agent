@@ -392,9 +392,10 @@ treated as a deferred task or as additional feature completion.
   Python on 92 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
   agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
   the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25;
-  the Node package has 3169 tests. This remains a component, not
+  runs, schedules and events belong to an owner that the host authenticates;
+  the Node package has 3177 tests. This remains a component, not
   a complete engine adapter.
-  Authenticated owners of runs, other durable services, the built-in knowledge tool, other protocol calls, and full runtime behavior
+  Other durable services, the built-in knowledge tool, other protocol calls, and full runtime behavior
   remain missing. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
@@ -404,7 +405,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 213 are
+  cover the full proposed inventory. Of the 443 proposed tests, 214 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the
