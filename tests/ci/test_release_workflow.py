@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -226,4 +227,11 @@ def test_kubernetes_controller_removes_build_only_python_tooling() -> None:
     )
 
     assert "python -m pip uninstall -y pip setuptools" in dockerfile
-    assert "/usr/local/lib/python3.14/ensurepip" in dockerfile
+    # A path that names one Python version removes nothing after a base image update.
+    assert "/usr/local/lib/python3.*/ensurepip" in dockerfile
+    assert re.search(r"/python3\.\d", dockerfile) is None
+    # The build itself fails when a packaging tool is left in the final image.
+    final = dockerfile.rpartition("\nFROM ")[2]
+    cleanup, _, check = final.partition("/usr/local/lib/python3.*/ensurepip")
+    assert "pip uninstall" in cleanup
+    assert "find_spec" in check and "'pip', 'setuptools', 'ensurepip'" in check
