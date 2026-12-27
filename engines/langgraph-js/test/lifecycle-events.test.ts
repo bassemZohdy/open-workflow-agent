@@ -120,17 +120,18 @@ test("a task that is stopped is cancelled", async () => {
   assert.deepEqual(await run(branches(SET, true)), [`TaskCompleted ${b}`, `TaskCancelled ${a} cancelled`, "TaskCompleted /do/0/f", "WorkflowCompleted"]);
   assert.deepEqual(await run(branches(STATUS)), [`TaskFaulted ${b}`, `TaskCancelled ${a} cancelled`, "TaskFaulted /do/0/f", "WorkflowFaulted"]);
   assert.deepEqual(await run(branches({ ...SET, then: "end" })), [`TaskCompleted ${b}`, `TaskCancelled ${a} workflow_end`, "TaskCompleted /do/0/f", "WorkflowCompleted"]);
-  // The task whose own time is over has failed; a time limit around it stops it.
+  // The task whose own time is over has failed; a time limit around it stops it. That limit
+  // leaves a slow machine the time to start the task, which is not cancelled otherwise.
   assert.deepEqual(await run([{ w: { ...LONG, timeout: { after: { milliseconds: 30 } } } }]), ["TaskFaulted /do/0/w", "WorkflowFaulted"]);
-  assert.deepEqual(await run([{ w: LONG }], { timeout: { after: { milliseconds: 30 } } }), ["TaskCancelled /do/0/w cancelled", "WorkflowFaulted"]);
-  assert.deepEqual(await run([{ o: { do: [{ w: LONG }], timeout: { after: { milliseconds: 30 } } } }]), ["TaskCancelled /do/0/o/do/0/w cancelled", "TaskFaulted /do/0/o", "WorkflowFaulted"]);
+  assert.deepEqual(await run([{ w: LONG }], { timeout: { after: { seconds: 1 } } }), ["TaskCancelled /do/0/w cancelled", "WorkflowFaulted"]);
+  assert.deepEqual(await run([{ o: { do: [{ w: LONG }], timeout: { after: { seconds: 1 } } } }]), ["TaskCancelled /do/0/o/do/0/w cancelled", "TaskFaulted /do/0/o", "WorkflowFaulted"]);
 });
 
 test("a child that is stopped is cancelled", async () => {
   const { seen: events, onLifecycleEvent } = observer();
   const child = definition([{ w: LONG }], {}, "child");
   const start = { run: { workflow: { namespace: "tests", name: "child", version: "1.0.0" } } };
-  await assert.rejects(executeLiteralWorkflow(definition([{ c: start }], { timeout: { after: { milliseconds: 80 } } }), {}, { workflows: [child], onLifecycleEvent }));
+  await assert.rejects(executeLiteralWorkflow(definition([{ c: start }], { timeout: { after: { seconds: 1 } } }), {}, { workflows: [child], onLifecycleEvent }));
   assert.deepEqual(events.map(({ data }) => [data.event_type, data.workflow_name]), [
     ["WorkflowStarted", "stored"], ["TaskStarted", "stored"], ["WorkflowStarted", "child"], ["TaskStarted", "child"], ["TaskWaiting", "child"], ["WorkflowWaiting", "child"],
     ["TaskCancelled", "child"], ["WorkflowCancelled", "child"], ["TaskCancelled", "stored"], ["WorkflowFaulted", "stored"],
