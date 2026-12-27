@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_process_crash_recovery import _environment
+from contract.test_process_crash_recovery import _environment
 
 WORKER = Path(__file__).with_name("_a2a_initial_delivery_race_worker.py")
 

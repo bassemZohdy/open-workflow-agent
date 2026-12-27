@@ -17,12 +17,16 @@ verified status; this page only gathers the open ends.
 | Decision | What depends on it |
 | --- | --- |
 | Dependabot #144, #145, #146, #147, #148, #151 and #154 | Dependency updates. None has run its checks. #147 changes the LangGraph packages and #151 twenty root packages, so test these two on their own. |
+| The branch `docs/backlog-runtime-decision` | It adds acceptance tasks S5-01 to S5-04 from an external report to an old `TODO.md`. Adopt what still applies, or drop it; see the [open decisions](docs/open-decisions-2026-11-01.md#5-stage-5-backlog-branch). |
 | A local embedding model for the JavaScript engine | The built-in knowledge tool. It needs a new package. |
 | Which other calls the JavaScript engine gets: gRPC, AsyncAPI, MCP over stdio | S4-03, and the proposed tests for these calls. |
 | Approvals and sandboxed processes in the JavaScript engine | S4-03; T27, T28, T40 and T41. |
 | A way to suspend a run | The events `suspended` and `resumed`, and so T24. |
 | What a branch that fails does in a fork with `compete: true` | T07. The specification does not say; all engines do what core does. |
 | Agent Framework support, a transport for external events, multi-tenancy | S4-09, S4-10 and S4-11. Each needs a concrete user or requirement first. |
+
+The branch `fix/strict-yaml-duplicate-keys` can be deleted: `main` refuses duplicate keys in workflows and in functions of
+external catalogs with a stricter loader of its own.
 
 ## Open backlog
 
@@ -34,8 +38,6 @@ verified status; this page only gathers the open ends.
 
 ## Small differences that are known and not fixed
 
-- Python accepts an unknown property at the top of a workflow; JavaScript refuses it.
+- Python accepts an unknown property at the top of a workflow, which the official schema allows; JavaScript refuses it.
 - Core reads YAML 1.1, so `010`, `1_000` and `1e45` mean something else than in YAML 1.2, which JavaScript reads.
-- Core's older `delete_memory` takes `true` as the ID 1.
-- `tests/core/test_initial_delivery_file_handoff.py` cannot be collected on its own.
 - `test_cancellation_terminates_descendant_process_tree` needs privileges that some containers do not give.
