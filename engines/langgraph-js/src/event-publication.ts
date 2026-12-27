@@ -18,6 +18,9 @@ export type WorkflowEvent = Readonly<{
   [extension: string]: Json | undefined;
 }>;
 
+/** `owner` is whose run publishes the event. `store.receive` takes it, so that the event only reaches their runs. */
+export type PublicationOptions = ActionOptions & Readonly<{ owner: string }>;
+
 export type EventOptions = Readonly<{
   events?: Readonly<{
     /**
@@ -25,7 +28,7 @@ export type EventOptions = Readonly<{
      * only then does the workflow continue. `source` and `id` together identify an event: if both
      * are known with other content, throw an `EventRejectedError`.
      */
-    publish(event: WorkflowEvent, options: ActionOptions): Promise<void>;
+    publish(event: WorkflowEvent, options: PublicationOptions): Promise<void>;
   }>;
   eventTimeoutMs?: number;
 }>;
@@ -42,7 +45,7 @@ export class EventRejectedError extends Error {
 }
 
 export type EventHost = Readonly<{
-  publish: (event: WorkflowEvent, options: ActionOptions) => Promise<void>;
+  publish: (event: WorkflowEvent, options: PublicationOptions) => Promise<void>;
   abort: (call: AbortController) => void;
   timeoutMs: number;
 }>;
@@ -57,7 +60,7 @@ export function admitEvents({ events, eventTimeoutMs }: EventOptions): EventHost
   if (events === undefined) return undefined;
   if (typeof events?.publish !== "function") throw new TypeError("events.publish must be a function");
   return {
-    publish: AsyncLocalStorage.bind((event: WorkflowEvent, options: ActionOptions) => events.publish(event, options)),
+    publish: AsyncLocalStorage.bind((event: WorkflowEvent, options: PublicationOptions) => events.publish(event, options)),
     abort: AsyncLocalStorage.bind((call: AbortController) => call.abort()),
     timeoutMs,
   };
@@ -67,8 +70,8 @@ export function admitEvents({ events, eventTimeoutMs }: EventOptions): EventHost
 const isEmpty = (value: Json | undefined): boolean =>
   !value || (typeof value === "object" && Object.keys(value).length === 0);
 
-/** The event that `event.with` describes. */
-function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
+/** The event that `properties` describe, such as `event.with`. */
+export function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
   const { id, source, type, time, data, ...rest } = properties as Record<string, Json>;
   const event: Record<string, Json> = {
     id: isEmpty(id) ? randomUUID() : id, source: isEmpty(source) ? defaultSource : source, type, time: time ?? new Date().toISOString(), ...rest,
@@ -76,14 +79,14 @@ function eventOf(properties: Json, defaultSource: string): WorkflowEvent {
   };
   for (const name of TEXT_ATTRIBUTES) if (event[name] === null) delete event[name];
   const valid = ["id", "source", "type", "time", ...TEXT_ATTRIBUTES].every((name) => event[name] === undefined || typeof event[name] === "string")
-    && type !== "" && [...event.id as string].length <= MAX_ID_LENGTH
+    && type !== undefined && type !== "" && [...event.id as string].length <= MAX_ID_LENGTH
     && Buffer.byteLength(JSON.stringify(event), "utf8") <= MAX_EVENT_BYTES;
   if (!valid) throw new EventRejectedError("event envelope is invalid or exceeds configured bounds");
   return event as WorkflowEvent;
 }
 
 /** Hands the event to the host, together with `properties`, and waits until it is published. */
-export async function publishEvent(host: EventHost, properties: Json, defaultSource: string, run: AbortSignal | undefined): Promise<void> {
+export async function publishEvent(host: EventHost, properties: Json, defaultSource: string, owner: string, run: AbortSignal | undefined): Promise<void> {
   const event = eventOf(properties, defaultSource);
-  await dispatch(host.abort, run, "event publication", EventRejectedError, host.timeoutMs, (options) => host.publish(event, options));
+  await dispatch(host.abort, run, "event publication", EventRejectedError, host.timeoutMs, (options) => host.publish(event, { ...options, owner }));
 }

@@ -116,6 +116,34 @@ class InvocationStore:
         )
         self.connection.commit()
 
+    def prepare_origins(self) -> None:
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS invocation_origins "
+            "(invocation_id TEXT PRIMARY KEY, namespace TEXT NOT NULL, started_at TEXT NOT NULL)"
+        )
+        self.connection.commit()
+
+    def workflow_origin(
+        self, handle: ExecutionHandle, namespace: str | None, started_at: str
+    ) -> tuple[str, str] | None:
+        """The namespace of a run's workflow and the first time that the run started.
+
+        A handle has neither. The first caller that knows the namespace records both.
+        `prepare_origins` must have been called.
+        """
+        if namespace is not None:
+            self.connection.execute(
+                "INSERT INTO invocation_origins(invocation_id, namespace, started_at) "
+                "VALUES (?, ?, ?) ON CONFLICT(invocation_id) DO NOTHING",
+                (handle.invocation_id, namespace, started_at),
+            )
+        row = self.connection.execute(
+            "SELECT namespace, started_at FROM invocation_origins WHERE invocation_id = ?",
+            (handle.invocation_id,),
+        ).fetchone()
+        self.connection.commit()
+        return None if row is None else (str(row[0]), str(row[1]))
+
     def bind_input(self, handle: ExecutionHandle, input_data: Any) -> Any:
         """Retain the first raw workflow input separately from resume messages."""
 

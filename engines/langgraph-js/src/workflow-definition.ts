@@ -6,6 +6,8 @@ import { Validator } from "@cfworker/json-schema";
 import { isAlias, isMap, isNode, isPair, isScalar, isSeq, parse, parseDocument } from "yaml";
 import type { Node as YamlNode, Scalar as YamlScalar } from "yaml";
 
+import { sourceJson } from "./json-text.js";
+
 export const OPEN_WORKFLOW_DSL = "1.0.3";
 export const MAX_WORKFLOW_SOURCE_BYTES = 1_048_576;
 export const OFFICIAL_SCHEMA_SHA256 =
@@ -194,6 +196,17 @@ function assertFiniteJsonValue(value: unknown, ancestors = new Set<object>(), de
   }
 }
 
+const validators = new Map<string, Validator>();
+
+/** The file is pinned, so it is read, checked and parsed once in a process. A failure is not kept. */
+async function officialValidator(schemaPath: string): Promise<Validator> {
+  const known = validators.get(schemaPath);
+  if (known !== undefined) return known;
+  const validator = new Validator(await loadOfficialSchema(schemaPath), "2020-12");
+  validators.set(schemaPath, validator);
+  return validator;
+}
+
 async function loadOfficialSchema(schemaPath: string): Promise<JsonSchema> {
   let raw: string;
   try {
@@ -222,7 +235,17 @@ async function loadOfficialSchema(schemaPath: string): Promise<JsonSchema> {
   ) {
     throw new WorkflowDefinitionError("pinned Open Workflow schema has an unexpected identity or dialect");
   }
-  return schema as JsonSchema;
+  return withoutTemplateFormat(schema) as JsonSchema;
+}
+
+/**
+ * As in core, the format `uri-template` is a note and not a check. The validator's own check refuses the
+ * names `{pet.id}` and `{pet-id}`. Admission checks the templates of the addresses that a workflow calls.
+ */
+function withoutTemplateFormat(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutTemplateFormat);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => key !== "format" || item !== "uri-template").map(([key, item]) => [key, withoutTemplateFormat(item)]));
 }
 
 /** Parse YAML or JSON that holds only plain, unambiguous data. */
@@ -257,6 +280,9 @@ export function parseWorkflowDocument(source: string): unknown {
   return definition;
 }
 
+/** The text of a document that `parseWorkflowDocument` accepts, as core keeps it. */
+export const workflowSource = (source: string): string => sourceJson(parseDocument(source, { intAsBigInt: true }).toJS());
+
 /** Parse and validate a YAML or JSON document against the pinned official OWS 1.0.3 schema. */
 export async function loadWorkflowDefinition(
   source: string,
@@ -267,8 +293,7 @@ export async function loadWorkflowDefinition(
     throw new WorkflowDefinitionError("workflow root must be an object");
   }
 
-  const schema = await loadOfficialSchema(schemaPath);
-  const result = new Validator(schema, "2020-12").validate(definition);
+  const result = (await officialValidator(schemaPath)).validate(definition);
   if (!result.valid) {
     const issue = result.errors?.[0];
     const path = issue?.instanceLocation || "root";

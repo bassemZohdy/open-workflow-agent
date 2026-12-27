@@ -559,8 +559,14 @@ jobs:
           # This suite reached 98% at the former 45-minute cap on a slower runner.
           timeout --signal=TERM --kill-after=30s 60m \
             uv run --locked pytest tests -vv --durations=20 \
+              --ignore=tests/contract/test_javascript_invocation_identity.py \
+              --ignore=tests/contract/test_javascript_agent_memory.py \
+              --ignore=tests/contract/test_javascript_cron.py \
               --ignore=tests/contract/test_javascript_data_schema.py \
               --ignore=tests/contract/test_javascript_emit.py \
+              --ignore=tests/contract/test_javascript_listen.py \
+              --ignore=tests/contract/test_javascript_protocol_tools.py \
+              --ignore=tests/contract/test_javascript_wait.py \
               --ignore=tests/contract/test_javascript_fork_failure.py \
               --ignore=tests/contract/test_javascript_http_call.py \
               --ignore=tests/contract/test_javascript_literal_execution.py \
@@ -568,6 +574,9 @@ jobs:
               --ignore=tests/contract/test_javascript_model_call.py \
               --ignore=tests/contract/test_javascript_run_workflow.py \
               --ignore=tests/contract/test_proposed_field_tests.py \
+              --ignore=tests/contract/test_proposed_restart_tests.py \
+              --ignore=tests/contract/test_proposed_schedule_tests.py \
+              --ignore=tests/contract/test_proposed_tenant_tests.py \
               --ignore=tests/contract/test_proposed_tests.py \
               --cov=core/src/open_workflow_agent --cov-report=term-missing \
               --cov-fail-under=90 --cov-precision=2
@@ -718,8 +727,14 @@ jobs:
             --ignore=../../tests/contract/test_a2a_sdk_http_json_optional_methods.py \
             --ignore=../../tests/contract/test_a2a_sdk_malformed_streaming_admission.py \
             --ignore=../../tests/contract/test_a2a_initial_delivery.py \
+            --ignore=../../tests/contract/test_javascript_invocation_identity.py \
+            --ignore=../../tests/contract/test_javascript_agent_memory.py \
+            --ignore=../../tests/contract/test_javascript_cron.py \
             --ignore=../../tests/contract/test_javascript_data_schema.py \
             --ignore=../../tests/contract/test_javascript_emit.py \
+            --ignore=../../tests/contract/test_javascript_listen.py \
+            --ignore=../../tests/contract/test_javascript_protocol_tools.py \
+            --ignore=../../tests/contract/test_javascript_wait.py \
             --ignore=../../tests/contract/test_javascript_fork_failure.py \
             --ignore=../../tests/contract/test_javascript_http_call.py \
             --ignore=../../tests/contract/test_javascript_literal_execution.py \
@@ -727,6 +742,9 @@ jobs:
             --ignore=../../tests/contract/test_javascript_model_call.py \
             --ignore=../../tests/contract/test_javascript_run_workflow.py \
             --ignore=../../tests/contract/test_proposed_field_tests.py \
+            --ignore=../../tests/contract/test_proposed_restart_tests.py \
+            --ignore=../../tests/contract/test_proposed_schedule_tests.py \
+            --ignore=../../tests/contract/test_proposed_tenant_tests.py \
             --ignore=../../tests/contract/test_proposed_tests.py \
             --ignore=../../tests/langgraph/test_state_replay_api.py \
             --ignore=../../tests/langgraph/test_state_branch_api.py \
@@ -819,14 +837,23 @@ jobs:
               tests/contract/test_javascript_http_call.py
           - part: other
             files: >-
+              tests/contract/test_javascript_invocation_identity.py
+              tests/contract/test_javascript_agent_memory.py
+              tests/contract/test_javascript_cron.py
               tests/contract/test_javascript_data_schema.py
               tests/contract/test_javascript_emit.py
+              tests/contract/test_javascript_listen.py
+              tests/contract/test_javascript_protocol_tools.py
+              tests/contract/test_javascript_wait.py
               tests/contract/test_javascript_fork_failure.py
               tests/contract/test_javascript_literal_execution.py
               tests/contract/test_javascript_loose_mode.py
               tests/contract/test_javascript_model_call.py
               tests/contract/test_javascript_run_workflow.py
               tests/contract/test_proposed_field_tests.py
+              tests/contract/test_proposed_restart_tests.py
+              tests/contract/test_proposed_schedule_tests.py
+              tests/contract/test_proposed_tenant_tests.py
               tests/contract/test_proposed_tests.py
     steps:
       - uses: actions/checkout@v7
@@ -852,7 +879,7 @@ jobs:
     # These took a quarter of the engine job, which had used 56 of its 60 minutes.
     name: ${{ matrix.engine }} cases shared with the JavaScript engine
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
       OWA_TEST_REQUIRED_ENGINE: ${{ matrix.engine }}
     strategy:
@@ -880,11 +907,17 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 45m \
+          timeout --signal=TERM --kill-after=30s 55m \
             uv run --locked --extra knowledge --extra ${{ matrix.extra }} \
             --with pytest --with pytest-asyncio pytest \
+            ../../tests/contract/test_javascript_invocation_identity.py \
+            ../../tests/contract/test_javascript_agent_memory.py \
+            ../../tests/contract/test_javascript_cron.py \
             ../../tests/contract/test_javascript_data_schema.py \
             ../../tests/contract/test_javascript_emit.py \
+            ../../tests/contract/test_javascript_listen.py \
+            ../../tests/contract/test_javascript_protocol_tools.py \
+            ../../tests/contract/test_javascript_wait.py \
             ../../tests/contract/test_javascript_fork_failure.py \
             ../../tests/contract/test_javascript_http_call.py \
             ../../tests/contract/test_javascript_literal_execution.py \
@@ -892,6 +925,9 @@ jobs:
             ../../tests/contract/test_javascript_model_call.py \
             ../../tests/contract/test_javascript_run_workflow.py \
             ../../tests/contract/test_proposed_field_tests.py \
+            ../../tests/contract/test_proposed_restart_tests.py \
+            ../../tests/contract/test_proposed_schedule_tests.py \
+            ../../tests/contract/test_proposed_tenant_tests.py \
             ../../tests/contract/test_proposed_tests.py -vv --durations=20
 
   literal-outcome-parity:

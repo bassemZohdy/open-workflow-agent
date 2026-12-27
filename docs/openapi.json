@@ -845,6 +845,20 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "form",
+            "required": false,
+            "schema": {
+              "default": "common",
+              "enum": [
+                "common",
+                "specification"
+              ],
+              "title": "Form",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -920,6 +934,20 @@
               "minimum": 1,
               "title": "Queue Size",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form",
+            "required": false,
+            "schema": {
+              "default": "common",
+              "enum": [
+                "common",
+                "specification"
+              ],
+              "title": "Form",
+              "type": "string"
             }
           },
           {

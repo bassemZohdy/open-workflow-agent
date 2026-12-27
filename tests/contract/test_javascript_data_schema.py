@@ -69,7 +69,7 @@ def _resolver(documents):
 
 @pytest.mark.asyncio
 async def test_shared_schema_documents_give_core_s_results():
-    assert len(RESOURCE_CASES) == 55
+    assert len(RESOURCE_CASES) == 113
     catalog = FunctionCatalog()
     executor = WorkflowExecutor(catalog)
     for index, case in enumerate(RESOURCE_CASES):

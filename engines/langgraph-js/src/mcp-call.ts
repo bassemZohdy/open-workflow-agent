@@ -106,7 +106,7 @@ const cursor = record({}, nullable({ cursor: text }));
 const named = (shape: Shape) => record({ name: text }, nullable({ arguments: shape }));
 
 /** For every method the parameters it takes, the one that the `Mcp-Name` header repeats, and its result. */
-const METHODS = new Map<Json, Readonly<{ parameters: Shape; name?: string; result: Shape; asks?: boolean }>>([
+export const MCP_METHODS = new Map<Json, Readonly<{ parameters: Shape; name?: string; result: Shape; asks?: boolean }>>([
   ["tools/list", { parameters: cursor, result: page("tools", tool) }],
   ["prompts/list", { parameters: cursor, result: page("prompts", prompt) }],
   ["resources/list", { parameters: cursor, result: page("resources", resource) }],
@@ -226,7 +226,7 @@ export async function callMcp(host: HttpHost, payload: Json, key: string, run: A
   if (protocolVersion !== MCP_VERSION) {
     throw new HttpCallError(`unsupported MCP protocol version: ${protocolVersion ?? "None"}; supported version is ${MCP_VERSION}`);
   }
-  const operation = METHODS.get(method);
+  const operation = MCP_METHODS.get(method);
   if (operation === undefined) throw new HttpCallError(`unsupported MCP method: ${method}`);
   if (!isObject(transport) || Object.keys(transport).some((name) => name !== "http")) throw failure("invalid_transport");
   const { endpoint, headers = {} } = isObject(transport.http) ? transport.http : {} as JsonObject;

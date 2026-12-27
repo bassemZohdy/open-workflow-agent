@@ -18,7 +18,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   runtime variables, matching both Python engines on shared fixtures. It also runs the
   `llm:1.0.0@default` and `agent:1.0.0@default` calls, and so the default workflow, with a
   model and tools supplied by the host, and it can report native value, update, task and
-  message events to the host.
+  message events to the host. `wait` pauses within the running process. The host can
+  keep a run in a SQLite file, which Node reads and writes without a new dependency; the same
+  call then continues the run after a crash or restart and never repeats a call to the outside.
+  Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
+  The host receives the identity of each run and its children; the workflow fingerprint is the one that the Python engines give.
+  It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form, and those of the specification.
+  Runs, schedules and events can have an owner, so that events of one customer never reach the runs of another one.
+  Storage files of earlier development versions are refused.
+  A workflow with a `schedule` can be followed with such a file: `every`, `after`, `cron` and `on` start its runs.
+  A stored run can start another workflow with `await: false`, which goes on as a run of its own.
+  `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,
+  and `protocolTools` the MCP, A2A and OpenAPI tools that the host configures.
+
+- The lifecycle events that Open Workflow 1.0.3 defines (`io.serverlessworkflow.…`), as a second form of
+  `/v1/events/lifecycle` and its stream with `form=specification`. They are off by default
+  (`observability.specification_events`), hold no outputs, and leave the common events as they are.
+
+### Changed
+
+- Templates such as `https://example.test/items/{id}` in the addresses of `http`, `openapi`, `mcp`,
+  `a2a` and `grpc` calls now follow the specification. A name without a value becomes empty text;
+  previously the task failed. A dot belongs to the name, so `{pet.id}` is the property `pet.id` and no
+  longer `id` in `pet`. Values are percent-encoded. Objects and arrays are an `expression_error`. Only
+  addresses written in the workflow are templates, not those that an expression computes. **To migrate**,
+  write nested values and runtime variables such as `{$context}` as an expression:
+  `${ "https://example.test/items/" + (.pet.id | tostring | @uri) }`. `{$context}`, `{.id}` and other forms that the
+  specification does not support are refused before the run. The JavaScript engine component
+  supports the same templates.
+- The `time` of an emitted event and the `instance` of an error must be a date and time (RFC 3339)
+  and a JSON Pointer, or an expression. Previously other text such as `yesterday` was accepted, and
+  an expression was refused although the specification allows it.
+- A strict workflow whose expressions call a disabled jq function (`env`, `input`, `inputs`,
+  `debug`, `stderr`, `modulemeta`, `halt`, `halt_error` or `now`) is refused before it starts.
+  Previously it failed only when it reached the call, after earlier tasks had run. This also
+  refuses workflows that never reach the call or handle its failure in jq.
 
 ### Security
 
@@ -32,6 +66,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A workflow that handles the failure of a `listen` with `catch`, for example its timeout, now
+  completes. Previously it failed at its end with `invalid invocation transition: waiting -> completed`.
 - With `model.bounds` configured, a model call that is still running when the
   `timeout` of a surrounding scope ends now fails the workflow, as without
   `model.bounds`. Previously `catch` or a retry could repeat the call, although it
@@ -39,6 +75,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A task that contains nested tasks (`do`, `try`/`catch`) now follows its own `then`
   when its last nested task used `then: continue` or `then: exit`. Previously the
   outer `then`, including `then: end`, was ignored and the next task ran.
+- References in data schemas start from the nearest `$id`. Previously a relative reference in a
+  schema document whose `$id` differs from its address could pass admission and fail during the
+  run, and `not`, `if`, `oneOf` and `contains` ignored the `$id` of their own subschema.
+- A schema document with a malformed `$id` or keyword is refused as an invalid data schema instead
+  of ending admission with an internal error.
 - The common runtime type check no longer fails on the optional `psycopg`
   imports in native memory storage when the `postgres` extra is not installed.
 

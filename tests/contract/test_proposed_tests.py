@@ -13,7 +13,9 @@ can start; ``history`` leaves out their tasks, and every ID in a result is ``@in
 ``history`` means that the workflow is refused before any task starts. ``operations`` numbers the
 idempotency keys of the requests in the order in which they first appear. ``extensions`` holds the
 native extensions that the workflow requires, and ``unsupported`` the error of the engines without
-them. An engine whose SDK is not installed has none of them.
+them. An engine whose SDK is not installed has none of them. ``received`` holds the events that
+arrive before the workflow starts. ``refused`` holds only the code of the refusal, because
+engines word some of them differently.
 """
 
 import asyncio
@@ -72,13 +74,16 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
     model = FakeModel(list(script.get("responses", ())), failures=script.get("failures", 0))
     services = RuntimeServices(RuntimeConfig(), model=model, database_root=tmp_path)
     engine = engine_type()
-    available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+    native = engine.native
+    available = native.task_nodes_available if name == "langgraph" else native.available
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
         assert available, "the proposed tests must run on the engine's own SDK"
     await engine.initialize(services)
     try:
         for workflow in case.get("workflows", []):
             services.workflow_catalog.register(workflow)
+        for event in case.get("received", []):
+            await services.event_bus.publish(event, default_source="urn:open-workflow-agent:api")
         with http_case(case, services, tmp_path) as (case, requests):
             required = [
                 {"name": extension, "version": "1.0.0", "required": True}
@@ -117,11 +122,14 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
                 with pytest.raises(OwaError) as refused:
                     await start()
                 error = refused.value
-                assert {
-                    "code": error.code,
-                    "message": error.message,
-                    "details": error.details,
-                } == case["error"]
+                if "refused" in case:
+                    assert error.code == case["refused"]
+                else:
+                    assert {
+                        "code": error.code,
+                        "message": error.message,
+                        "details": error.details,
+                    } == case["error"]
                 assert not model.calls and not requests
                 events = (item.as_dict()["type"] for item in services.lifecycle_events.snapshot(9))
                 assert not [event for event in events if ".task." in event]
@@ -148,10 +156,10 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
         if event["data"].get("invocation_id") == handle.invocation_id
     ]
     ending = "faulted" if "error" in case else "completed"
-    assert [kind[:2] for kind, _ in lifecycle if kind[0] == "workflow"] == [
-        ["workflow", "started"],
-        ["workflow", ending],
-    ]
+    states = [kind[1] for kind, _ in lifecycle if kind[0] == "workflow"]
+    if "received" in case:  # How often a workflow waits for an event is up to the engine.
+        states = [state for state in states if state not in ("waiting", "resumed")]
+    assert states == ["started", ending]
     assert lifecycle[0][0][0] == lifecycle[-1][0][0] == "workflow"
     events = [
         (

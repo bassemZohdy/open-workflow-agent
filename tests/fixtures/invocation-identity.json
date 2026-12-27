@@ -1,0 +1,6610 @@
+{
+ "fingerprints": [
+  {
+   "id": "the-default-workflow",
+   "fingerprint": "bc8ad72edecfb5b8b33ab40bf319255345422c75a057c033814fa676d8492009"
+  },
+  {
+   "id": "yaml",
+   "workflow": "document:\n  dsl: 1.0.3\n  namespace: tests\n  name: n\n  version: 1.0.0\ndo:\n  - t:\n      set: {x: 1}\n",
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "the-same-as-json-in-another-order",
+   "workflow": "{\"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"document\": {\"version\": \"1.0.0\", \"name\": \"n\", \"namespace\": \"tests\", \"dsl\": \"1.0.3\"}}",
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "floats-keep-their-point",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": 1.0, \"b\": 1, \"c\": -0.0, \"d\": 100000.0, \"e\": 0.1, \"f\": 123456789.125, \"g\": 0.0001}}}]}",
+   "fingerprint": "c89fb1a6826aec826d57aec501bd34c30e5e0507176ca8a9fd44297b5c9fbbfa"
+  },
+  {
+   "id": "floats-with-an-exponent",
+   "workflow": "{\"document\":{\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"},\"do\":[{\"t\":{\"set\":{\"b\":0.00001,\"c\":1.0e-7,\"d\":900719925474099.5,\"e\":5.0e-324,\"f\":0.00000123}}}]}",
+   "fingerprint": "3ea3408d54a3f616cf8569e3206113d751bff40b742f08a8230c98f92c68e970"
+  },
+  {
+   "id": "large-numbers",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": 9007199254740991, \"b\": -9007199254740991, \"c\": 9007199254740991.0}}}]}",
+   "fingerprint": "3edb7937225f4ca08f8765af5a720a9e889b26d46bc448fc3a1eaf0318881cb5"
+  },
+  {
+   "id": "text",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": \"é😀\\u2028\\u007f\", \"b\": \"\\u0001\\t\\n\\\"\\\\/\", \"😀\": 1, \"\\uffff\": 2, \"10\": 3, \"9\": 4}}}]}",
+   "fingerprint": "96e0782470820a46e70ce9e3522789a6a2846be4d8a1fd6cba0cf76f5c74d65c"
+  },
+  {
+   "id": "anchors",
+   "workflow": "document: {dsl: 1.0.3, namespace: tests, name: n, version: 1.0.0}\ndo:\n  - a: &t {set: {x: 1.0}}\n  - b: *t\n",
+   "fingerprint": "8fd4e418aac9523143e08003a4c1fdd22c6022006e1932e0e5758dfec20af737"
+  },
+  {
+   "id": "null-and-empty",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"a\": null, \"b\": [], \"c\": {}, \"d\": false, \"e\": \"\"}}}]}",
+   "fingerprint": "deef91bad56c4dfdd1aad7b7c768df818b2e142fd3da45263c47b9585024dcc7"
+  },
+  {
+   "id": "schema-documents",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"input\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/a.json\"}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "d908f9bd30f461d85f27fce270874c72d64e2842bafc7bd92026f0154567d80e"
+  },
+  {
+   "id": "one-schema-document",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"input\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/b.json\"}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "b2d6e07020fd69eb0bc9bdd9da459e73ad084e0324e8662a324b1b406ba82e8d"
+  },
+  {
+   "id": "schema-documents-that-nothing-uses",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
+  },
+  {
+   "id": "schema-document-of-a-reference",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}, \"output\": {\"schema\": {\"document\": {\"properties\": {\"x\": {\"$ref\": \"https://s.test/b.json\"}}}}}}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "ce47865e2b513049232d78aff2a16b5a2abd6a797d0b9122a3f223bde329a9d3"
+  },
+  {
+   "id": "schema-document-of-a-function",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}], \"use\": {\"functions\": {\"f\": {\"set\": {\"x\": 1}, \"export\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/c.json\"}}}}}}}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "7ccb1a29f98def0d24ba8d32d5e1892058542f0233825393936c36fa84353777"
+  },
+  {
+   "id": "schema-document-in-a-loop",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"l\": {\"for\": {\"in\": \"${ [1] }\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}, \"output\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/b.json\"}}}}}]}}]}",
+   "schemas": {
+    "https://s.test/a.json": "{ \"type\": \"object\", \"minProperties\": 0.0, \"properties\": {\"b\": {\"$ref\": \"b.json\"}} }",
+    "https://s.test/b.json": "type: integer\n",
+    "https://s.test/c.json": "true"
+   },
+   "fingerprint": "bd36d125add9786926623668c9dac84287cda6f8a9b96d6d5ff2aff4c22ea5bb"
+  }
+ ],
+ "invocations": [
+  {
+   "id": "plain",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     }
+    ]
+   },
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "6b79b0a38bb467af52497ff562a221c7e6913c2fdc054956ea9e43dcf664bc01",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    }
+   ]
+  },
+  {
+   "id": "session-and-user",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     }
+    ]
+   },
+   "session": "s-1",
+   "user": "someone",
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": "s-1",
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "6b79b0a38bb467af52497ff562a221c7e6913c2fdc054956ea9e43dcf664bc01",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    }
+   ]
+  },
+  {
+   "id": "child",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "session": "s-1",
+   "user": "someone",
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": "s-1",
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "0c80a32178e67aa28103bd25b32b20c5fa49d053f6e609708849cc73972697db",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c"
+    }
+   ]
+  },
+  {
+   "id": "grandchild",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "middle",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "middle",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "d": {
+        "run": {
+         "workflow": {
+          "namespace": "lib",
+          "name": "child",
+          "version": "1.0.0"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "user": "someone",
+   "output_id": 2,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "64413c8e138e3c498f7546573ba9d9ec9082e8c25675b8bd630a307745255223",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "middle",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "ce45f5b847219caf62b7ba7abc5d6065d0ea49592caa14f0e92aac0cadb21b09",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 1,
+     "parent_task_reference": "/do/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-loop",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "for": {
+        "in": "${ [1, 2] }"
+       },
+       "do": [
+        {
+         "c": {
+          "run": {
+           "workflow": {
+            "namespace": "lib",
+            "name": "child",
+            "version": "1.0.0"
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 2,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "1ce4326d1680165cea74cf5989f6394f9fc7531ed829a349f72a5780aa8a13ae",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/l/do/0/c"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/l/do/0/c"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-function",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "call": "f"
+      }
+     }
+    ],
+    "use": {
+     "functions": {
+      "f": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    }
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "37833030911fe2158f319c59ff98bd8af22d886da4ea89a576abfb4991b58bcb",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/use/functions/f"
+    }
+   ]
+  },
+  {
+   "id": "child-in-a-catch",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "try": [
+        {
+         "r": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 500
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "do": [
+         {
+          "d": {
+           "run": {
+            "workflow": {
+             "namespace": "lib",
+             "name": "child",
+             "version": "1.0.0"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 1,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "c39a544ea7ea75de5b74ad47aab0c5cacd8f304a0658c93146336cd16f46931c",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/catch/do/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-that-is-tried-again",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "try": [
+        {
+         "d": {
+          "run": {
+           "workflow": {
+            "namespace": "lib",
+            "name": "child",
+            "version": "1.0.0"
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "retry": {
+         "limit": {
+          "attempt": {
+           "count": 1
+          }
+         }
+        },
+        "do": [
+         {
+          "t": {
+           "set": {
+            "id": "${ $workflow.id }"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "r": {
+        "raise": {
+         "error": {
+          "type": "https://e.test/x",
+          "status": 500
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3b34bc68f265811d6384607f328d981d5ca5fd80012664a92a1a5878fe98ed5e",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3173726b5a0607e1aaa560205a8884044fe0ed6ec8e528b40abb40f67f5b1620",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/try/0/d"
+    },
+    {
+     "invocation_id": 2,
+     "user_id": null,
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "3173726b5a0607e1aaa560205a8884044fe0ed6ec8e528b40abb40f67f5b1620",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/0/c/try/0/d"
+    }
+   ]
+  },
+  {
+   "id": "child-that-nothing-waits-for",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "set": {
+        "id": "${ $workflow.id }"
+       }
+      }
+     },
+     {
+      "c": {
+       "run": {
+        "await": false,
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "user": "someone",
+   "output_id": 0,
+   "invocations": [
+    {
+     "invocation_id": 0,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "n",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "10a16b84dbbdd4a64639d02fd2b3d9c256790416dbc4a1ddbf7ad2582f5a1abe",
+     "parent_invocation_id": null,
+     "parent_task_reference": null
+    },
+    {
+     "invocation_id": 1,
+     "user_id": "someone",
+     "session_id": null,
+     "workflow_name": "child",
+     "workflow_version": "1.0.0",
+     "workflow_fingerprint": "16c2d1bc62209373d8d82b8a07e229eaff05ed6b550717091fcc7f55353c5793",
+     "parent_invocation_id": 0,
+     "parent_task_reference": "/do/1/c"
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": "one-task",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "skipped-task",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       },
+       "if": "${ false }"
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "loop",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "for": {
+        "in": "${ [1, 2] }"
+       },
+       "do": [
+        {
+         "a": {
+          "set": {
+           "x": 1
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "task-that-fails",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "raise": {
+        "error": {
+         "type": "https://e.test/x",
+         "status": 500
+        }
+       }
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/a"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "task-whose-output-is-wrong",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       },
+       "output": {
+        "schema": {
+         "document": {
+          "required": [
+           "q"
+          ]
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_semantic_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_semantic_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation",
+       "status": 400,
+       "instance": "/do/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation",
+       "status": 400,
+       "instance": "/do/0/a"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "expression-that-fails",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": "${ error }"
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "expression_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "expression_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/expression",
+       "status": 400,
+       "instance": "/do/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/expression",
+       "status": 400,
+       "instance": "/do/0/a"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "caught",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "a": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 500
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "do": [
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "not-caught",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "a": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 500
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "errors": {
+         "with": {
+          "status": 404
+         }
+        },
+        "do": [
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tried-again",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "a": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 500
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "retry": {
+         "limit": {
+          "attempt": {
+           "count": 2
+          }
+         }
+        },
+        "do": [
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.retried.v1",
+     "data": {
+      "event_type": "TaskRetried",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "retrying",
+      "attempt": 1,
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.retried.v1",
+     "data": {
+      "event_type": "TaskRetried",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "retrying",
+      "attempt": 2,
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/t/try/0/a",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.retried.v1",
+     "time": "retriedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.retried.v1",
+     "time": "retriedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "nested-task-tried-again",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "o~/x": {
+          "do": [
+           {
+            "a~/b": {
+             "raise": {
+              "error": {
+               "type": "https://e.test/x",
+               "status": 500
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       ],
+       "catch": {
+        "retry": {
+         "limit": {
+          "attempt": {
+           "count": 1
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o~/x",
+      "task_reference": "/do/0/t/try/0/o~0~1x",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a~/b",
+      "task_reference": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a~/b",
+      "task_reference": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o~/x",
+      "task_reference": "/do/0/t/try/0/o~0~1x",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.retried.v1",
+     "data": {
+      "event_type": "TaskRetried",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a~/b",
+      "task_reference": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "status": "retrying",
+      "attempt": 1,
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o~/x",
+      "task_reference": "/do/0/t/try/0/o~0~1x",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a~/b",
+      "task_reference": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a~/b",
+      "task_reference": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o~/x",
+      "task_reference": "/do/0/t/try/0/o~0~1x",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.retried.v1",
+     "time": "retriedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/o~0~1x",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/t/try/0/o~0~1x/do/0/a~0~1b"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ends-early",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       },
+       "then": "end"
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ends-from-a-nested-task",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "o": {
+       "do": [
+        {
+         "a": {
+          "set": {
+           "x": 1
+          },
+          "then": "end"
+         }
+        },
+        {
+         "b": {
+          "set": {
+           "x": 1
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "c": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o",
+      "task_reference": "/do/0/o",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/o/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/o/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o",
+      "task_reference": "/do/0/o",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "exits-a-nested-scope",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "o": {
+       "do": [
+        {
+         "a": {
+          "set": {
+           "x": 1
+          },
+          "then": "exit"
+         }
+        },
+        {
+         "b": {
+          "set": {
+           "x": 1
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "c": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o",
+      "task_reference": "/do/0/o",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/o/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/o/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "o",
+      "task_reference": "/do/0/o",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/1/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/1/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/o"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "switch",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "s": {
+       "switch": [
+        {
+         "d": {
+          "then": "c"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     },
+     {
+      "c": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "s",
+      "task_reference": "/do/0/s",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "s",
+      "task_reference": "/do/0/s",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/2/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/2/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/s"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/s"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/s"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wait",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "w": {
+       "wait": {
+        "seconds": 0
+       }
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "w",
+      "task_reference": "/do/0/w",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "w",
+      "task_reference": "/do/0/w",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "w",
+      "task_reference": "/do/0/w",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.resumed.v1",
+     "data": {
+      "event_type": "WorkflowResumed",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "w",
+      "task_reference": "/do/0/w",
+      "status": "running",
+      "reason": "wait_elapsed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "w",
+      "task_reference": "/do/0/w",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/1/b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/1/b",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "branches",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "f": {
+       "fork": {
+        "branches": [
+         {
+          "a": {
+           "set": {
+            "x": 1
+           }
+          }
+         },
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "unordered": true,
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "f",
+      "task_reference": "/do/0/f",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/f/fork/branches/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/f/fork/branches/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/f/fork/branches/1/b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/f/fork/branches/1/b",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "f",
+      "task_reference": "/do/0/f",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f/fork/branches/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "function",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "call": "f"
+      }
+     }
+    ],
+    "use": {
+     "functions": {
+      "f": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    }
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "f",
+      "task_reference": "/use/functions/f",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "f",
+      "task_reference": "/use/functions/f",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/use/functions/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/use/functions/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/use/functions/f"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-that-is-wrong",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ],
+    "input": {
+     "schema": {
+      "document": {
+       "required": [
+        "q"
+       ]
+      }
+     }
+    }
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_semantic_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation",
+       "status": 400
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "output-that-is-wrong",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ],
+    "output": {
+     "schema": {
+      "document": {
+       "required": [
+        "q"
+       ]
+      }
+     }
+    }
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_semantic_error"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/validation",
+       "status": 400
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "child",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "t": {
+        "set": {
+         "id": "${ $workflow.id }"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "child-#1.lib",
+      "definition": {
+       "name": "child",
+       "namespace": "lib",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "child-#1.lib"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "child-that-fails",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "c": {
+          "run": {
+           "workflow": {
+            "namespace": "lib",
+            "name": "child",
+            "version": "1.0.0"
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "do": [
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "workflows": [
+    {
+     "document": {
+      "dsl": "1.0.3",
+      "namespace": "lib",
+      "name": "child",
+      "version": "1.0.0"
+     },
+     "do": [
+      {
+       "r": {
+        "raise": {
+         "error": {
+          "type": "https://e.test/x",
+          "status": 500
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/t/try/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/t/try/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "task_name": "r",
+      "task_reference": "/do/0/r",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/t/try/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "task_name": "r",
+      "task_reference": "/do/0/r",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/t/try/0/c",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 1,
+      "workflow_name": "child",
+      "workflow_version": "1.0.0",
+      "parent_invocation_id": 0,
+      "parent_task_reference": "/do/0/t/try/0/c",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/t/try/0/c",
+      "status": "faulted",
+      "error": {
+       "code": "workflow_execution_error"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "b",
+      "task_reference": "/do/0/t/catch/do/0/b",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "t",
+      "task_reference": "/do/0/t",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "child-#1.lib",
+      "definition": {
+       "name": "child",
+       "namespace": "lib",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/r"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/r"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "child-#1.lib",
+      "task": "/do/0/r",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/r"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "child-#1.lib",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 500,
+       "instance": "/do/0/r"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/c",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/runtime",
+       "status": 500,
+       "instance": "/do/0/t/try/0/c"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "child-that-is-not-there",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "c": {
+       "run": {
+        "workflow": {
+         "namespace": "lib",
+         "name": "child",
+         "version": "1.0.0"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.faulted.v1",
+     "data": {
+      "event_type": "TaskFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "c",
+      "task_reference": "/do/0/c",
+      "status": "faulted",
+      "error": {
+       "code": "unsupported_workflow_feature"
+      }
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.faulted.v1",
+     "data": {
+      "event_type": "WorkflowFaulted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "faulted",
+      "error": {
+       "code": "unsupported_workflow_feature"
+      }
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/c",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/configuration",
+       "status": 422,
+       "instance": "/do/0/c"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/configuration",
+       "status": 422,
+       "instance": "/do/0/c"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "listener",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "listen": {
+        "to": {
+         "one": {
+          "with": {
+           "type": "x"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "received": [
+    "y",
+    "x"
+   ],
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.resumed.v1",
+     "data": {
+      "event_type": "WorkflowResumed",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "event_name": "x",
+      "status": "running",
+      "reason": "event_received"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "listener-for-all",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "listen": {
+        "to": {
+         "all": [
+          {
+           "with": {
+            "type": "x"
+           }
+          },
+          {
+           "with": {
+            "type": "y"
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    ]
+   },
+   "received": [
+    "x",
+    "y"
+   ],
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.resumed.v1",
+     "data": {
+      "event_type": "WorkflowResumed",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "event_name": "x",
+      "status": "running",
+      "reason": "event_received"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.resumed.v1",
+     "data": {
+      "event_type": "WorkflowResumed",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "event_name": "y",
+      "status": "running",
+      "reason": "event_received"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "listener-until",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "listen": {
+        "to": {
+         "any": [],
+         "until": {
+          "one": {
+           "with": {
+            "type": "z"
+           }
+          }
+         }
+        }
+       },
+       "foreach": {
+        "do": [
+         {
+          "a": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "received": [
+    "x",
+    "z"
+   ],
+   "events": [
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.started.v1",
+     "data": {
+      "event_type": "WorkflowStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.resumed.v1",
+     "data": {
+      "event_type": "WorkflowResumed",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "event_name": "x",
+      "status": "running",
+      "reason": "event_received"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.started.v1",
+     "data": {
+      "event_type": "TaskStarted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/foreach/do/0/a",
+      "status": "running"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "a",
+      "task_reference": "/do/0/l/foreach/do/0/a",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.waiting.v1",
+     "data": {
+      "event_type": "TaskWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.waiting.v1",
+     "data": {
+      "event_type": "WorkflowWaiting",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "waiting"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.task.completed.v1",
+     "data": {
+      "event_type": "TaskCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "task_name": "l",
+      "task_reference": "/do/0/l",
+      "status": "completed"
+     }
+    },
+    {
+     "type": "com.openworkflow.agent.lifecycle.workflow.completed.v1",
+     "data": {
+      "event_type": "WorkflowCompleted",
+      "invocation_id": 0,
+      "workflow_name": "n",
+      "workflow_version": "1.0.0",
+      "status": "completed"
+     }
+    }
+   ],
+   "specification": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  }
+ ],
+ "specification": [
+  {
+   "id": "long-wait",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       }
+      }
+     },
+     {
+      "w": {
+       "wait": {
+        "seconds": 1
+       }
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/2/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "long-wait-in-a-loop",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "for": {
+        "in": "${ [1, 2] }"
+       },
+       "do": [
+        {
+         "w": {
+          "wait": {
+           "seconds": 1
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "long-wait-before-a-retry",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "t": {
+       "try": [
+        {
+         "w": {
+          "wait": {
+           "seconds": 1
+          }
+         }
+        },
+        {
+         "a": {
+          "raise": {
+           "error": {
+            "type": "https://e.test/x",
+            "status": 503,
+            "title": "T",
+            "detail": "D"
+           }
+          }
+         }
+        }
+       ],
+       "catch": {
+        "retry": {
+         "limit": {
+          "attempt": {
+           "count": 1
+          }
+         }
+        },
+        "do": [
+         {
+          "b": {
+           "set": {
+            "x": 1
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 503,
+       "instance": "/do/0/t/try/1/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.retried.v1",
+     "time": "retriedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/try/1/a",
+      "error": {
+       "type": "https://e.test/x",
+       "status": 503,
+       "instance": "/do/0/t/try/1/a"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t/catch/do/0/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/t"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "task-out-of-time",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "w": {
+       "wait": {
+        "seconds": 30
+       },
+       "timeout": {
+        "after": {
+         "seconds": 1
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/w",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout",
+       "status": 408,
+       "instance": "/do/0/w"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout",
+       "status": 408,
+       "instance": "/do/0/w"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "raised-timeout",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "a": {
+       "set": {
+        "x": 1
+       }
+      }
+     },
+     {
+      "b": {
+       "raise": {
+        "error": {
+         "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout",
+         "status": 408
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/1/b",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout",
+       "status": 408,
+       "instance": "/do/1/b"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.faulted.v1",
+     "time": "faultedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "error": {
+       "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout",
+       "status": 408,
+       "instance": "/do/1/b"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "listener-that-ends-the-workflow",
+   "received": [
+    "x"
+   ],
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "listen": {
+        "to": {
+         "any": [
+          {
+           "with": {
+            "type": "x"
+           }
+          }
+         ],
+         "until": "${ false }"
+        }
+       },
+       "foreach": {
+        "do": [
+         {
+          "a": {
+           "set": {
+            "x": 1
+           },
+           "then": "end"
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "b": {
+       "set": {
+        "x": 1
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l/foreach/do/0/a"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  },
+  {
+   "id": "listener-that-needs-no-event",
+   "workflow": {
+    "document": {
+     "dsl": "1.0.3",
+     "namespace": "tests",
+     "name": "n",
+     "version": "1.0.0"
+    },
+    "do": [
+     {
+      "l": {
+       "listen": {
+        "to": {
+         "all": []
+        }
+       }
+      }
+     }
+    ]
+   },
+   "events": [
+    {
+     "type": "io.serverlessworkflow.workflow.started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests",
+      "definition": {
+       "name": "n",
+       "namespace": "tests",
+       "version": "1.0.0"
+      }
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.created.v1",
+     "time": "createdAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.started.v1",
+     "time": "startedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-started.v1",
+     "time": "startedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.correlation-completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.task.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "workflow": "n-#0.tests",
+      "task": "/do/0/l"
+     }
+    },
+    {
+     "type": "io.serverlessworkflow.workflow.completed.v1",
+     "time": "completedAt",
+     "data": {
+      "name": "n-#0.tests"
+     }
+    }
+   ]
+  }
+ ]
+}

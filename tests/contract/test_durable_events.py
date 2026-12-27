@@ -989,3 +989,46 @@ async def test_late_event_does_not_resume_an_invocation_after_authorized_cancell
     finally:
         await resumed.shutdown()
         restarted.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("engine_name,engine_type", PRINCIPAL_CASES)
+@pytest.mark.parametrize("retry", [False, True])
+@pytest.mark.parametrize("failure", ["timeout", "predicate"])
+async def test_a_caught_listener_failure_ends_the_wait(
+    tmp_path: Path, engine_name: str, engine_type: Any, failure: str, retry: bool
+) -> None:
+    statuses: list[str] = []
+    model = FakeModel()
+    services = _services(tmp_path, "sqlite", model)
+    subject = str(uuid4())
+    selected: dict[str, Any] = {"subject": subject}
+    if failure == "predicate":
+        selected["data"] = "${ .value > 2 }"
+        await _publish(services, subject, "fixture.scalar", 1, 0)
+    listener: dict[str, Any] = {"listen": {"to": {"one": {"with": selected}}}}
+    if failure == "timeout":
+        listener["timeout"] = {"after": {"milliseconds": 50}}
+    catch: dict[str, Any] = {"do": [{"think": {"call": "llm:1.0.0@default"}}]}
+    if retry:
+        catch["retry"] = {"limit": {"attempt": {"count": 1}}}
+    plan = compile_workflow(
+        _workflow([{"guarded": {"try": [{"hear": listener}], "catch": catch}}], "caught-listener")
+    )
+    handle = _handle(services, engine_name, plan)
+
+    def answer(_: Any) -> str:
+        current = services.invocations.get(handle.invocation_id)
+        statuses.append(current.status if current else "unknown")
+        return "handled"
+
+    model.response = answer
+    engine = engine_type()
+    try:
+        await engine.initialize(services)
+        result = await asyncio.wait_for(engine.invoke(plan, handle, {}), timeout=30)
+        assert result.status == "completed", result.error
+        assert statuses == ["running"]
+    finally:
+        await engine.shutdown()
+        services.close()

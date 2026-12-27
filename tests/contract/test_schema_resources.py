@@ -261,6 +261,49 @@ async def test_boolean_resource_schemas(services, engine_name, engine_type, docu
     assert fetched == [ROOT]
 
 
+@pytest.mark.parametrize("engine_name,engine_type", engine_cases())
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"$id": "https://schemas.test/deep/root.json", "$ref": "../number.json"},
+        {"not": {"$id": "deep/part.json", "not": {"$ref": "../number.json"}}},
+    ],
+)
+@pytest.mark.asyncio
+async def test_relative_references_start_from_the_nearest_identifier(
+    services, engine_name, engine_type, document
+):
+    resolver, fetched, _ = _resolver(services, {ROOT: document, CHILD: {"type": "integer"}})
+    plan = await _compile(services, resolver, _workflow({"resource": {"endpoint": ROOT}}))
+    for value, status in ((1, "completed"), ("text", "faulted")):
+        result = await _invoke(services, engine_name, engine_type, plan, value)
+        assert result.status == status, result.error
+    assert result.error["code"] == "workflow_semantic_error"
+    assert fetched == [ROOT, CHILD]
+
+
+@pytest.mark.parametrize("engine_name,engine_type", engine_cases())
+@pytest.mark.asyncio
+async def test_a_relative_inline_identifier_is_applied_once(services, engine_name, engine_type):
+    part = {"$id": "deep/part.json", "$defs": {"n": {"type": "integer"}}, "$ref": "#/$defs/n"}
+    document = {"items": part}
+    resolver, _, _ = _resolver(services, {})
+    plan = await _compile(services, resolver, _workflow({"document": document}))
+    for value, status in (([1], "completed"), (["text"], "faulted")):
+        result = await _invoke(services, engine_name, engine_type, plan, value)
+        assert result.status == status, result.error
+    assert result.error["details"]["validator"] == "type"
+
+
+@pytest.mark.parametrize("document", [{"$id": 5}, {"$defs": 5}, {"items": {"$id": []}}])
+@pytest.mark.asyncio
+async def test_malformed_schema_resource_fails_admission(services, document):
+    resolver, _, _ = _resolver(services, {ROOT: document})
+    with pytest.raises(WorkflowSemanticError, match="invalid data schema") as refused:
+        await _compile(services, resolver, _workflow({"resource": {"endpoint": ROOT}}))
+    assert refused.value.details == {"reference": ROOT}
+
+
 @pytest.mark.parametrize("reference", [ROOT, ROOT + "#integer"])
 @pytest.mark.asyncio
 async def test_inline_external_references_use_the_same_pinned_closure(services, reference):

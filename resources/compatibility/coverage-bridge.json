@@ -3,9 +3,9 @@
   "purpose": "Coverage guard for the preserved compatibility inventory; this is not a conformance result.",
   "current_mapping_blockers": {
     "test_inventory": {
-      "mapped_count": 144,
-      "unmapped_count": 299,
-      "blocker": "144 rows, 127 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, events, timers, durable state, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
+      "mapped_count": 214,
+      "unmapped_count": 229,
+      "blocker": "214 rows, 186 of them about one schema field each, are executed on ADK, LangGraph Python and LangGraph JS with shared fixtures; none is verified. By the 2026-11-01 owner decision the candidate OWS runtime is not a required backend for the 420 rows that named it. For the other rows no selector has been demonstrated to assert every criterion across the complete backend scope: most need other protocol calls, approvals, runs that can be suspended, extensions or sandboxed processes that the JavaScript engine does not have, and shared-fixture overlap is insufficient."
     },
     "schema_constraint_inventory": {
       "mapped_count": 741,
@@ -140,10 +140,14 @@
     },
     {
       "id": "T11",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: `await: false` returns the task's input at once, and the child, a run of its own that names its parent, goes on after the parent has ended and its process was killed. Not verified."
     },
     {
       "id": "T12",
@@ -158,10 +162,14 @@
     },
     {
       "id": "T13",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Shared cases cover the values, truth and faults on all three engines, but env and input are refused only when evaluated, not before execution as the row requires."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tests.py::test_proposed_tests_run_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tests-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: jq values, truth and faults, and refusal before execution. Not verified."
     },
     {
       "id": "T14",
@@ -183,10 +191,14 @@
     },
     {
       "id": "T16",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: a killed workflow fails once when its deadline has passed, does not get a new one, and does not catch it. Not verified."
     },
     {
       "id": "T17",
@@ -212,31 +224,49 @@
     },
     {
       "id": "T19",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: a killed wait of 30 seconds ends at its original time, and the call before it is not repeated. Leases and failover between workers are not covered. Not verified."
     },
     {
       "id": "T20",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tenant_tests.py::test_events_stay_with_their_tenant"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tenant-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tenant-tests.test.ts with the same fixture: only the matching listener of the same authenticated owner resumes, without an expectation the first event binds it, and both hold after a restart. Not verified."
     },
     {
       "id": "T21",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tests.py::test_proposed_tests_run_alike_on_every_engine",
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tests-run",
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selectors, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts and proposed-restart-tests.test.ts with the same fixtures: an event with a known source and id counts once and starts no further action, events from before the listener count, and an event after cancellation changes nothing. This is the policy of this runtime, not a guarantee of the specification. Not verified."
     },
     {
       "id": "T22",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tests.py::test_proposed_tests_run_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tests-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: one, all and any events, and any until a condition or an event. Not verified."
     },
     {
       "id": "T23",
@@ -254,17 +284,21 @@
     },
     {
       "id": "T25",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_schedule_tests.py::test_schedules_go_on_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-schedule-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-schedule-tests.test.ts with the same fixture: overlapping every, after from completion, cron in UTC and Dubai and schedule.on each start the right runs, none is missed or doubled when processes are killed, and the time zone of the machine does not matter. Not verified."
     },
     {
       "id": "T26",
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Unmapped: on all three engines a call that was interrupted before its answer was stored makes the run fail as unresolved. It is not repeated with its idempotency key, as this test expects."
     },
     {
       "id": "T27",
@@ -472,17 +506,26 @@
     },
     {
       "id": "T55",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_tests.py::test_proposed_tests_run_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-tests-run",
+        "docs/validation-history/s4-04-proposed-tests.md#schema-and-text-conflicts"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: the outcome of each named conflict between the schema and the text of the specification, whose decisions are recorded. Not verified."
     },
     {
       "id": "P-AS001",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS002",
@@ -497,17 +540,25 @@
     },
     {
       "id": "P-AS003",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS004",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS005",
@@ -540,66 +591,102 @@
     },
     {
       "id": "P-AS008",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS009",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS010",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS011",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS012",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS013",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS014",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS015",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS016",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: all three engines refuse a workflow with the field before the run, one without it works, and the schema refuses wrong values. Not verified."
     },
     {
       "id": "P-AS017",
@@ -621,24 +708,36 @@
     },
     {
       "id": "P-AS019",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS020",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS021",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: all three engines refuse a workflow with the field before the run, one without it works, and the schema refuses wrong values. Not verified."
     },
     {
       "id": "P-AS022",
@@ -688,10 +787,14 @@
     },
     {
       "id": "P-AS028",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS029",
@@ -739,17 +842,25 @@
     },
     {
       "id": "P-AS033",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS034",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS035",
@@ -1763,24 +1874,36 @@
     },
     {
       "id": "P-AS145",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS146",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS147",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS148",
@@ -1850,59 +1973,91 @@
     },
     {
       "id": "P-AS154",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS155",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS156",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS157",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS158",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS159",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS160",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS161",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS162",
@@ -1928,10 +2083,14 @@
     },
     {
       "id": "P-AS164",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS165",
@@ -2214,10 +2373,14 @@
     },
     {
       "id": "P-AS202",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS203",
@@ -2353,10 +2516,14 @@
     },
     {
       "id": "P-AS215",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS216",
@@ -2682,38 +2849,58 @@
     },
     {
       "id": "P-AS262",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS263",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS264",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS265",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS266",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS267",
@@ -2837,122 +3024,190 @@
     },
     {
       "id": "P-AS279",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS280",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS281",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS282",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS283",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS284",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS285",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS286",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS287",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS288",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS289",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS290",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS291",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS292",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS293",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS294",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS295",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS296",
@@ -3507,38 +3762,58 @@
     },
     {
       "id": "P-AS361",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS362",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS363",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS364",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "P-AS365",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_field_tests.py::test_field_has_its_effect_and_wrong_values_are_refused"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-field-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-tests.test.ts with the same fixture: two values of the field have different outcomes, and the schema refuses wrong ones. Not verified."
     },
     {
       "id": "T56",
@@ -3552,28 +3827,36 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Unmapped: on all three engines a call that was interrupted before its answer was stored makes the run fail as unresolved. It is not repeated with its idempotency key, as this test expects."
     },
     {
       "id": "T58",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_restart_tests.py::test_killed_workflows_continue_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-restart-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-restart-tests.test.ts with the same fixture: a process killed right after it stored the winner keeps it, also after a tie, a null output or a failure that came first. Not verified."
     },
     {
       "id": "T59",
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Only parts are covered: early events, duplicates and events after cancellation (T21). The test also wants a crash at every boundary between the event storage and the checkpoints on every engine, which no shared case does."
     },
     {
       "id": "T60",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_schedule_tests.py::test_schedules_go_on_alike_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-schedule-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-schedule-tests.test.ts with the same fixture: a process killed when a run is due but not created, or created but not begun, leads to one run for each slot; missed slots of every are made up, and after counts from completion. Not verified."
     },
     {
       "id": "T61",
@@ -15684,7 +15967,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, which core and the JavaScript engine both do since 2026-12-26; the evidence rule is undecided.",
       "value": "json-pointer",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },
@@ -16444,7 +16727,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "Not credited: `format` is an annotation unless a validator asserts it, and the Python and JavaScript validators differ; the evidence rule is undecided.",
+      "reason": "Not credited: `format` is an annotation unless a validator asserts it, which core and the JavaScript engine both do since 2026-12-26; the evidence rule is undecided.",
       "value": "date-time",
       "verification": "Structural extraction only; applicable enclosing-operation/property fixture required"
     },

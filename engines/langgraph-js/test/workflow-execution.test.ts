@@ -177,7 +177,7 @@ test("expression admission mirrors core: errors are raised before any native gra
         return true;
       });
     }
-    // Core defines these for tasks that wait, which this profile does not have.
+    // Core defines these for `listen` and for input that ends a wait early, which this profile does not have.
     for (const name of ["$event", "$resume_input"]) {
       await assert.rejects(executeLiteralWorkflow(workflow([{ a: { set: `\${ ${name} }` } }]), {}), (error: unknown) => {
         assert.ok(error instanceof WorkflowExecutionError);
@@ -289,7 +289,7 @@ test("data-schema admission mirrors core and rejects keywords it cannot reproduc
       [{ $schema: "http://json-schema.org/draft-07/schema#" }, "/$schema"],
       [{ properties: { a: { pattern: "^(?=a)" } } }, "/properties/a/pattern"],
       [{ patternProperties: { "(?=/)": true } }, "/patternProperties/(?=~1)"], [{ propertyNames: { pattern: "a", minLength: 1 } }, "/propertyNames"],
-      [{ $dynamicAnchor: "a" }, "/$dynamicAnchor"], [{ $id: "x" }, "/$id"], [{ $defs: { a: { $id: "https://example.test/x" } } }, "/$defs/a/$id"],
+      [{ $dynamicAnchor: "a" }, "/$dynamicAnchor"], [{ $id: "x" }, "/$id"], [{ $defs: { a: { $id: "x" } } }, "/$defs/a/$id"],
       [{ $dynamicRef: "#" }, "/$dynamicRef"], [{ "x-vendor": 1 }, "/x-vendor"],
       // These never finish: each reference looks at the same value again.
       [{ $ref: "#" }, ""], [{ $defs: { a: { allOf: [{ $ref: "#/$defs/b" }] }, b: { not: { $ref: "#/$defs/a" } } } }, ""],
@@ -481,7 +481,7 @@ test("a native routing loop is finite and returns a sanitized common error", asy
   });
   const capabilities = literalExecutionCapabilities();
   assert.equal(capabilities.experimental, true);
-  assert.equal(capabilities.persistence, false);
+  assert.equal(capabilities.persistence, "host_store");
   assert.equal(capabilities.publicInvocationIdentity, false);
 });
 

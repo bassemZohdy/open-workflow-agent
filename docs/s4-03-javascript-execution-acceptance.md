@@ -78,7 +78,8 @@ named error reference was placed outside its required `raise.error` envelope.
 The fixtures now use their valid official forms; the schema and validators are
 unchanged. Python's annotation-only default accepts the former URI format,
 while the pinned JS validator rejects it. This known format-validation
-difference remains an S4-04 parity gap, with no full criterion promoted.
+difference was an S4-04 parity gap until 2026-12-26, when core began to
+[check this format](validation-history/s4-04-schema-javascript-constraints.md#difference-found-expressions-beside-a-format).
 Current-source Docker and coherent hosted qualification remain required.
 
 ## Literal `try`/`catch` (local development result)
@@ -451,13 +452,16 @@ workflow cannot approve one.
   rules for workflows, and must be an object or a boolean. Child workflows can use them too.
 - A whole document must be valid if a workflow uses any part of it. A missing target, a target that is not a
   schema, and two documents with the same address or `$id` in one workflow are refused with core's message and position.
-- `$id` can stand at the root of a schema, as an absolute address. Relative references then start from it.
-- Rejected, although core may accept them: an `$id` in a subschema, a reference to the `$id` of
-  another document, a relative reference that core would read from two different bases, and an inline
-  schema that has the `$id` of a document it uses.
+- References start from the nearest `$id`, also in a subschema. An `$id` may be relative if it has an
+  absolute address to start from. Core follows the same rule in every keyword, and refuses a document
+  with a malformed `$id` as `invalid data schema`.
+- Rejected, although core may accept them: a relative `$id` without a base, a reference to the `$id` of
+  another document, and an inline schema with an `$id` that a document or another part of it has.
 
-55 shared cases cover this. A local comparison of 11600 more generated sets of documents found 3261 pairs with the same
-result, none with another one, and no schema that runs here although core refuses it. This part is local evidence.
+113 shared cases cover this, and 32 more cover inline schemas with an `$id`. A local comparison of 12200 more
+generated sets of documents, many with an `$id` in a subschema, found 2869 pairs with the same result, none with another
+one, and no schema that runs here although core refuses it. The shared cases also pass in hosted CI: at `8e38fd7`
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) passes all 27 jobs.
 
 Rejected before execution: other dialects, unknown keywords, `$dynamicRef` and `$dynamicAnchor`,
 and references that never finish because they revisit the same value. Core accepts most of these. One validation is limited to
@@ -499,8 +503,8 @@ call, so the hosted exact-source comparison does not cover them.
   reference are the same as core's.
 
 Not included: real providers, external catalog functions, and
-protocol calls. The text of an answer can be [observed](#native-events). There is no durable record of a call, so a restarted workflow would
-call the model and any tools again.
+protocol calls. The text of an answer can be [observed](#native-events). Only a [stored run](#stored-runs) keeps a record of its
+calls: any other workflow that starts again calls the model and any tools again.
 
 At `157f2b2` [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51693552479)
 passes all 23 jobs: Node 287/287, directly and in its isolated image, and the 35 cases
@@ -538,7 +542,8 @@ generated default workflow runs too.
   Core reports an unexpected exception from a tool as a catchable
   `workflow_execution_error`; here `catch` does not handle it. A value that breaks two
   limits at once can report the other `reason`.
-- Not included: built-in knowledge and memory tools, and HTTP, MCP, OpenAPI and A2A tools,
+- The [memory tools](#agent-memory) and [protocol tools](#protocol-tools) are part of this package.
+  Not included: the built-in knowledge tool, which needs a local embedding model,
   per-call authorization, agent roles, sessions, and a time limit for the whole agent call.
 
 Local evidence: Node 369/369 passes, and the 111 cases pass on ADK and LangGraph. Another
@@ -548,6 +553,57 @@ and `llm` functions; they are not committed. At `cc781d8`
 passed all 23 jobs: Node 369/369 on the runner and in the test image, the root suite with
 7,358 tests at 90.39% coverage, and the native and contract suites with 2,851 tests on ADK
 and 3,277 on LangGraph. S4-03 remains open.
+
+## Agent memory
+
+`AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`, so an agent can
+remember something from one workflow to the next:
+
+```ts
+const memory = new AgentMemory("/data/memory.sqlite");
+await executeLiteralWorkflow(source, input, { model, agentTools: memory.tools("alice") });
+```
+
+- The host names the owner of the entries, up to 512 bytes. Neither a workflow nor a model can choose or see another one,
+  so give each user or tenant an owner of its own.
+- The file belongs to the memory alone. It uses Node's SQLite like [stored runs](#stored-runs), but a file of the one
+  is refused by the other. One process at a time can have it open, and only the file's owner can read it. Without a path the
+  entries are gone when the memory is closed.
+- Memory is not part of a run. Entries stay when the workflow fails, and `memory.forget(owner)` removes all of one owner.
+- The rules and limits are core's when a deployment enables `memory.bounds`: 64 KiB of text and 16 KiB of metadata per entry,
+  1,000 entries and 16 MiB per owner, 32 words in a query, and at most 100 results. A search finds the entries that contain
+  at least one of its words, those with the most words first, then the oldest.
+- A request outside these rules stores nothing and is a catchable `workflow_execution_error` with a `reason`, as in core.
+- An entry that could not be stored is an unknown outcome that `catch` does not handle. If the process ends during an agent
+  call of a stored run, the call is not repeated, so nothing is remembered twice.
+
+Different from core: there is no retention time, the limits are fixed, and a number such as `1.0` counts as `1`.
+39 shared cases match core on ADK and LangGraph, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
+
+## Protocol tools
+
+`protocolTools` lets agents call MCP servers over HTTP, A2A agents and single OpenAPI operations:
+
+```ts
+const agentTools = protocolTools({ allowedHosts: ["mcp.example.com"] }, [
+  { name: "search", call: "mcp", with: { transport: { http: { endpoint: "https://mcp.example.com/mcp", headers } } } },
+]);
+```
+
+- `with` is what a workflow task would have for the same `call`, and the calls have the rules and limits of
+  [`call: mcp`](#mcp-calls), [`call: a2a`](#a2a-calls) and [`call: openapi`](#openapi-calls). The first argument has the meaning of `options.http`.
+- The model writes only what the host left open: `parameters`, and for MCP and A2A the `method`. It cannot change the server,
+  headers, operation or anything else that the host set. Such a request is a catchable `tool_error` and nothing is sent.
+- Without a `method`, MCP uses `tools/call` and A2A sends a message. As in core, a model names A2A methods as the
+  protocol does, such as `GetTask`, while the host uses the names of the workflow language.
+- The time limit of the tool and that of the policy both apply. When a request was sent and its outcome is not known, `catch` does not handle it.
+
+Different from core: core applies these rules in deployments with original authority or agent roles, and otherwise lets a
+model add to the settings of a tool. OpenAPI tools read their description from its address at each call, while core has it in the
+deployment's configuration. There are no security profiles, so the host passes a header for its credentials.
+21 shared cases match core on ADK and LangGraph for MCP and A2A; the package's own tests cover OpenAPI. This is local
+evidence. S4-03 remains open.
 
 ## Native events
 
@@ -856,18 +912,20 @@ As in core:
 - If a task or workflow `timeout` ends while a request is running, the outcome is unknown. The
   workflow fails, and nothing catches or repeats the call.
 
+The address of an HTTP, OpenAPI, MCP or A2A call can be a [template](workflow-expressions.md#templates-in-addresses)
+such as `https://example.test/items/{id}`.
+
 Different from core:
 
-- Endpoint templates such as `/items/{id}` and `endpoint.authentication` are rejected. Build
-  the endpoint with an expression instead. This component holds no credentials.
+- `endpoint.authentication` is rejected. This component holds no credentials.
 - A workflow cannot set the headers of the connection itself, such as `Host`. It also ignores
   proxies of the environment, and refuses compressed responses, which it does not ask for.
 - A response with a number that JavaScript cannot hold exactly, or that is nested deeper than
   64 levels, fails the workflow with an unknown outcome instead of being changed.
-- The key is a hash and has another form than core's. It is new for every run, because a run cannot
-  be resumed. With `output: response`, the headers that the client adds itself also differ.
+- The key is a hash and has another form than core's. It is new for every run and stays
+  the same when a [stored run](#stored-runs) continues. With `output: response`, the headers that the client adds itself also differ.
 
-64 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
+87 shared workflow cases run against a local server on Node, ADK and LangGraph Python, and
 compare the requests as well as the results. Node tests cover the address, certificate, size and
 time limits. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
@@ -907,7 +965,7 @@ Different from core:
 - A description cannot define the headers of the connection itself, such as `Expect`.
 - The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
 
-224 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+225 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. Node tests cover the differences and limits. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
@@ -934,7 +992,7 @@ As in core:
 
 Different from core:
 
-- `transport.stdio`, `authentication` and endpoint templates are always rejected before the run.
+- `transport.stdio` and `authentication` are always rejected before the run.
   This component starts no processes and holds no credentials.
 - A header that cannot be sent is a `tool_error`, because nothing was sent. In core the outcome is
   unknown.
@@ -949,7 +1007,7 @@ The shapes of the results are written out in `src/mcp-call.ts`. The official Jav
 not give core's results: it fills in a missing `content`, refuses data that is not valid Base64
 and keeps unknown fields.
 
-288 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+290 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an MCP implementation. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
@@ -981,15 +1039,15 @@ As in core:
 
 Different from core:
 
-- `authentication` and endpoint templates are always rejected before the run. Braces in the address
-  that a card names are a `tool_error`.
+- `authentication` is always rejected before the run. Braces in the address that a card names are a
+  `tool_error`.
 - The Python client converts some values of the wrong type, such as `totalSize: "5"`, and accepts a
   field that is given under both of its names. This component refuses them.
 - The limits of [HTTP calls](#http-calls) for numbers, nesting and compressed responses apply.
 
 The fields of the messages are written out in `src/a2a-types.ts`, so the package needs no A2A SDK.
 
-439 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
+441 shared workflow cases run against a local server on Node, ADK and LangGraph Python and
 compare both requests and the result. The server is a script, not an A2A implementation. The shared cases also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`; S4-03 remains open.
 
@@ -1018,11 +1076,23 @@ As in core:
 
 Different from core:
 
-- `await: false` is rejected before the run. Core starts such a child in the background, for which
-  this component has no durable service. `return` and the other kinds of `run` are rejected too.
-- Core also stores each child with its ID. This component stores nothing.
+- `await: false` needs a [stored run](#stored-runs) and is rejected before any other. `return` and the other
+  kinds of `run` are always rejected.
+- Core stores each child as an invocation of its own. Here a stored run keeps the children that it waits for, as a
+  part of the run.
 - A result or error that comes close to the 64 levels that core can store may be refused at a
   slightly different depth.
+
+With `await: false` the task's output is its input, as in core, and the child goes on by itself:
+
+- It is a stored run of its own, named by its ID, and stored together with the output of the task. A crash neither loses
+  it nor starts it twice.
+- It does not end with its parent, whether that one completes, fails or is cancelled, and its own failure does not
+  reach the parent. `store.cancel` ends it by its name.
+- `options.onRun` receives its outcome. After a restart `store.unfinished()` lists it with the name of its `parent`, and
+  the host continues it like any other run.
+- At most 16 of them go on at once in a process, and the others wait. The limits of 1,000 children and 32 levels count over the
+  first run and everything that it led to.
 
 103 shared workflow cases compare the result, the model's prompts and which HTTP requests are the
 same operation on Node, ADK and LangGraph Python, and two more compare the native events with
@@ -1058,12 +1128,311 @@ Different from core:
 
 - Core stores each event together with the state of the workflow. This component stores nothing, so
   delivery is up to the host.
-- A literal `time` must be a date and time, and `time` can be an expression. Core accepts any text
-  there and rejects expressions.
 - `specversion` is not added. It belongs to how the host sends the event.
 
-134 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
-Python, and one more compares the native events with LangGraph Python. The shared cases also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`;
-S4-03 remains open. The tracker's rows for the fields of `emit` stay unmapped, because they also
-need tests on `listen` and on differences in the schema.
+147 shared workflow cases compare the result and the published events on Node, ADK and LangGraph
+Python, and one more compares the native events with LangGraph Python. They also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`;
+S4-03 remains open. The tracker's row for `emit` itself, `P-AS145`, stays unmapped, because it also
+needs tests on differences in the schema.
+
+## Waiting
+
+`wait` pauses its branch of the workflow and passes the data on unchanged. As in core:
+
+- The duration is an object with units, ISO 8601 text such as `PT1M30S`, or an expression. Years,
+  months and weeks have no fixed length: the task fails with `invalid duration` when it starts.
+- An expression can also give a number of seconds, text such as `500ms` or `2 h`, or null for no
+  wait. A negative total does not wait.
+- A timeout, another branch that fails or wins, or the end of the workflow ends a wait early.
+
+Different from core:
+
+- A waiting run stays in memory, so its process must keep running or be started again when the wait
+  ends. Core needs no process meanwhile. The capabilities say `waits: "in_process"`. The wait of a
+  [stored run](#stored-runs) survives a restart and still ends at its original time; any other wait ends
+  with the process.
+- Nothing outside the workflow can end a wait early, so `$resume_input` is rejected before the run.
+- An object that is no duration appears as JSON in the error message, and as a Python value in core.
+- A number in a text, as in `{seconds: "1.5"}`, must be an ASCII decimal number.
+
+91 shared cases compare the result, and for 13 of them also the least time, on Node, ADK and LangGraph Python.
+S4-03 remains open.
+
+## Listening
+
+`listen` waits for events and passes on what it took. Only a [stored run](#stored-runs) can listen;
+without `options.storage` such a workflow is rejected before the run. The host gives the events to the store:
+
+```ts
+store.receive({ type: "order.paid", source: "urn:shop", id: "17", data: { total: 5 } });
+```
+
+An event is stored when `receive` returns, and every run of the file with the same [owner](#owners) can take it, also one that starts
+later. This package has no connection to an event broker. An event that a workflow emits reaches
+listeners only if the host's `publish` function passes it to `store.receive`.
+
+As in core:
+
+- `to` can be `one`, `all` or `any` filter, and `any` can have an `until`: a condition, or events that end
+  it. The event that ends it is not part of the output.
+- In `with`, text is a regular expression for the attribute, `${ }` is a condition on it, and any other
+  value must be equal. `correlate` compares values from the event with each other or with `expect`.
+- `read` gives the `data`, the `envelope` or `raw` text. `foreach` runs its tasks for each event before the
+  next one is looked at, with `item` and `at`, and its `output` and `export` apply to each event.
+- A listener starts after the last event that its workflow has taken, so a retry or a second `listen` does
+  not take the same event again. An event that no listener took can still be taken by a later one.
+- An event with a known `source` and `id` is the same event. With other content it is refused with an
+  `EventRejectedError`, and so is an invalid event. A missing `id`, `source` or `time` is filled in.
+- The file keeps up to 10,000 events with 64 MiB together. When it is full, `receive` refuses new ones.
+
+After a restart, events that were taken stay taken, `foreach` continues where it was, and a time limit has
+gone on. `store.forgetEvents(before)` removes the events received before a time, except those that a
+listener of an unfinished run has not read. Nothing is removed by itself.
+
+Different from core:
+
+- `$event` is rejected. In core it also stays visible in later tasks.
+- Two listeners in branches of the same `fork` both get an event that fits both. In core
+  that depends on the engine.
+- All runs of a file see all its events. Core separates them by trust scope.
+- Decisions on approvals are refused, because there is no approval service here.
+- Numbers in `raw` text look as in JavaScript, such as `1` for `1.0`.
+- A listening run stays in memory, like one that [waits](#waiting).
+
+185 shared cases compare the result, and which events are refused, on Node, ADK and LangGraph Python; 35 of
+them were generated at random. They also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
+
+## Run identity
+
+`options.onInvocation` receives the public identity of a run before its first task, and then that of each workflow
+that it starts:
+
+```ts
+await executeLiteralWorkflow(source, input, {
+  session: "conversation-7", user: "customer-12",
+  onInvocation: ({ invocationId, workflowFingerprint }) => log(invocationId, workflowFingerprint),
+});
+```
+
+| Field | Meaning, as in core |
+| --- | --- |
+| `invocationId` | A new ID for each run and each child. Expressions read it as `$workflow.id`. |
+| `sessionId` | `options.session`, or a new ID. A child has a session of its own. |
+| `userId` | `options.user`, also for children, or `null`. It is a note and gives no rights. |
+| `workflowName`, `workflowVersion` | From `document`. |
+| `workflowFingerprint` | SHA-256 of the definition and of the schema documents that it uses. |
+| `parentInvocationId`, `parentTaskReference` | The invocation and task that started a child, or `null`. |
+
+- The fingerprint is the same on all engines, so it tells whether two of them run the same workflow. The order of
+  keys and the choice of YAML or JSON do not change it; `1` and `1.0` are different. The two YAML parsers read a few plain
+  values differently, such as `010`, `1_000` or `1e3`. A workflow with such a value has another fingerprint here, because it is
+  another workflow. Quote the value or write a plain decimal number.
+- A stored run keeps its identity after a restart and reports it again, also when it has already ended. Another `session` or
+  `user` for the same run is a `conflict`; leaving them out is not.
+- Runs of a [schedule](#schedules) have a session of their own and no user, as in core.
+- An error of `onInvocation` is ignored.
+- Core also records the engine, its private execution reference and the status. This package has no API server, so that part is
+  left to the host.
+
+24 [shared cases](../tests/fixtures/invocation-identity.json) compare fingerprints and the identities of children on Node,
+ADK and LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
+
+## Owners
+
+If one host serves several customers, `options.owner` says whose run it is. This package does not authenticate anybody: the
+host does, and passes the name on. The rules are core's:
+
+```ts
+await executeLiteralWorkflow(source, input, { owner: "customer-12", storage: { store, run } });
+store.receive(event, { owner: "customer-12" });
+```
+
+- An event only reaches runs and schedules of the owner that `store.receive` got. What the event itself says about an owner or a
+  tenant does not count. The same `source` and `id` for two owners are two events.
+- Children, also those that nothing waits for, and the runs of a schedule belong to the same owner. The host's `publish`
+  function gets the `owner` of the run that emits an event.
+- A stored run or schedule is not given to another owner, whether it has ended or not: that is a `conflict`. Unlike with `session`
+  and `user`, leaving the owner out is another owner too. `store.unfinished()` and `store.schedules()` therefore list the `owner`,
+  and the host passes it on to continue them.
+- Without `options.owner` everything belongs to the owner `anonymous`, as in core, and works as before.
+- The names of runs and schedules are shared by all owners, and so are the limits of the file. `store.cancel` and the other methods for
+  the host do not ask for an owner. The host checks who may use them.
+
+[Four shared cases](validation-history/s4-04-proposed-tests.md#proposed-tenant-run) with a restart give the same result on Node, ADK and
+LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`.
+
+## Lifecycle events
+
+`options.onLifecycleEvent` receives core's common lifecycle events of the run and of the workflows that it starts, in
+order: `WorkflowStarted`, `WorkflowWaiting`, `WorkflowResumed`, `WorkflowCompleted`, `WorkflowFaulted`,
+`WorkflowCancelled`, `TaskStarted`, `TaskWaiting`, `TaskCompleted`, `TaskFaulted`, `TaskRetried` and `TaskCancelled`.
+Each is a CloudEvent in the form that core's event stream has:
+
+```json
+{
+  "specversion": "1.0", "id": "…", "source": "urn:open-workflow-agent:lifecycle",
+  "type": "com.openworkflow.agent.lifecycle.task.completed.v1", "subject": "<invocation ID>", "time": "…",
+  "datacontenttype": "application/json", "dataschema": "urn:open-workflow-agent:schema:lifecycle:1",
+  "data": {
+    "event_id": "…", "event_type": "TaskCompleted", "status": "completed", "duration": 0.004,
+    "invocation_id": "…", "session_id": "…", "workflow_name": "order", "workflow_version": "1.0.0", "engine": "langgraph-js",
+    "task_name": "pay", "task_reference": "/do/0/pay"
+  }
+}
+```
+
+- An event holds names, references, numbers and an error's `code`. It has no inputs, outputs, error messages or user.
+- What the callback throws is ignored. A slow callback slows the run down.
+- A stored run that goes on after a restart starts again with `WorkflowStarted`, and its unfinished tasks with
+  `TaskStarted`, as in core. A call for a run that has already ended reports nothing.
+- These events are not kept. If the process stops, the host may have missed the last ones; the stored outcome counts.
+
+Different from core:
+
+- `operation_id`, `progress` and the events about progress, received events, catalogs and sandboxes are missing.
+- A wait does not suspend the run here, so `WorkflowStarted` is not repeated after it, and a workflow that waits for a
+  child does not report that.
+- A listener that an event wakes without matching does not report again that it waits.
+- Every task that is stopped gives `TaskCancelled`, with the `reason` `workflow_end` or `cancelled`. In core that depends on the engine.
+- `store.cancel` of a run that no process has gives no event, because nobody observes it.
+
+25 [shared cases](../tests/fixtures/invocation-identity.json) compare the events and their order on Node, ADK and LangGraph
+Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. S4-03 remains open.
+
+### In the form of the specification
+
+`options.onSpecificationEvent` receives the same changes as the events that Open Workflow 1.0.3 defines, such as
+`io.serverlessworkflow.task.completed.v1`. Without it nothing changes. The [API guide](api.md#lifecycle-events-of-the-specification)
+says what they hold and which ones never come. That is the same here, with two differences:
+
+- The events are not kept: the host gets each one once in a process. After a restart it can get one again, with the same ID.
+- `workflow.started`, `task.created` and `task.started` that are repeated also keep their time.
+
+32 [shared cases](../tests/fixtures/invocation-identity.json) compare the events, their order and their errors on Node, ADK
+and LangGraph Python, also in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52011827850) at `1e1777b`. Seven of them are
+only compared in this form, because the common events of a long wait differ. S4-03 remains open.
+
+## Stored runs
+
+By default a run exists only in memory. With `options.storage` it is kept in a file, and the same
+call continues it after a crash or restart:
+
+```ts
+const store = new WorkflowStore("/data/runs.sqlite");
+await executeLiteralWorkflow(source, input, { model, storage: { store, run: "order-17" } });
+```
+
+The file is a SQLite database that Node itself reads and writes (`node:sqlite`), so there is no new
+dependency. LangGraph's own checkpoints hold the position and data of every scope. A second table holds
+what LangGraph cannot know: start times, the ends of waits, calls that were sent and their answers, the
+decision of a fork, errors that were caught, and events that were taken. The file also has the
+[events](#listening) that the host received.
+
+How a call ends:
+
+- With the output, or with a `WorkflowExecutionError`: the run has ended. Its outcome is stored, and the
+  same call gives it again without running anything. The records of its tasks are removed.
+- With a `RunStoreError`: the run has not started or not ended. Its `reason` is `in_use` (another process has the
+  file, or the run is active), `conflict` (this name was used with another workflow, input, session or user, or with
+  other schema documents that the workflow uses), `stopped` (the store was closed or the caller gave up) or `failed` (the file cannot be used).
+
+What a continued run keeps to:
+
+- A call, event or child workflow that has ended is not started again; its stored answer or error counts.
+- If the process stopped between sending a call and storing its answer, nobody knows what the call did.
+  The run then fails with `workflow action has an unresolved execution intent`, as in core, and `catch`
+  cannot handle that. Nothing is sent twice.
+- A wait or a delay before a retry ends when it would have ended. Time limits go on while no process has the run.
+- The branch that won a fork has won, and an error that was caught stays that error.
+- `$workflow.id`, start times, and the step and child limits continue.
+- A child workflow that has started must still be the same definition. Whether the model, tools and
+  allowed hosts are the same is up to the host.
+
+- `store.unfinished()` lists the runs to continue, each with its workflow, its input and, if it has one, its [owner](#owners).
+- `store.close()` lets running calls finish, starts nothing new and leaves the runs to be continued. A
+  caller that gives up, such as an aborted graph, also stops a running call, which then stays
+  unresolved unless it still gives an answer.
+- `store.cancel(run)` ends a run for good, also one that no process has at the moment. When it returns, the
+  outcome is stored: the same call gives an `invocation_cancelled` error with core's message, and no
+  event or restart continues the run. An active run then stops its waits, calls and child
+  workflows, and `catch` cannot handle that. What a stopped call did elsewhere stays unknown, and the error does not
+  say so. The result is `false` if there is no such run or it had already ended; its outcome then stays.
+- `store.forget(run)` removes the outcome of a run that has ended. Nothing is removed by itself.
+
+Limits:
+
+- One process at a time can have the file open. SQLite's lock ends with the process, also if it is
+  killed. This needs a disk of the same machine: locks on network drives are not reliable.
+- The file holds workflows, inputs, results, prompts and errors as readable text. The store creates it with
+  mode `0600`, so only its owner may read it. Values are stored as plain JSON, because LangGraph's own format creates objects from
+  data that looks like them.
+- After any failure of the file nothing more is written and no run goes on until it is opened again.
+- A workflow that requires native events is rejected with `storage`, because the events from before a
+  restart would be missing.
+
+Different from core:
+
+- Core has leases, PostgreSQL, an invocation API and background supervision. Here the host
+  names the run and calls again. The run has the same [public identity](#run-identity).
+- A run cannot move between this package and the Python engines.
+
+The tests stop runs at writes of their file and compare the continued run with one that was never
+stopped: result, calls and events. Six workflows cover tasks of every kind, retries, time limits, child
+workflows, forks with calls in flight, and listeners; locally they were stopped at every write, and the package's own
+tests take every 1st to 11th. HTTP, OpenAPI, MCP and A2A requests are stopped at every write there. A
+sample of stops also passed for most shared cases of literal execution, forks, model calls and child
+workflows. One more test kills another process with `SIGKILL`. Except for listeners, the package's own tests also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51947945217) at `a023183`. S4-03 remains open.
+
+## Schedules
+
+`runSchedule` follows the `schedule` of a workflow. The schedule and its runs are kept in the
+file of a store, and the same call continues them after a crash or restart:
+
+```ts
+const store = new WorkflowStore("/data/runs.sqlite");
+await runSchedule(source, input, { model, storage: { store, schedule: "daily" }, timezone: "Europe/Berlin", onRun });
+```
+
+The rules are those of core:
+
+- `every` starts a run each time the interval is over, also while earlier runs go on. A run that fails changes nothing.
+- `after` starts a run when the interval is over since the last one ended. If one fails or is cancelled the schedule ends with it.
+- `cron` has five fields and starts runs in the given time zone, or in UTC.
+- `on` starts a run each time its events are complete. The input of the run is the list of them, read as
+  `read` says. Events that came before the schedule count too, and each one counts for one run at most.
+- The first run of `every`, `after` and `cron` comes when the first interval is over or at the first time of `cron`.
+- All runs that were due while no process had the schedule are made up. At most 16 go on at the same time, and
+  the others wait.
+
+A run and the time of the next one are stored together, so a crash neither loses a run nor starts one twice. The runs
+are [stored runs](#stored-runs) with the name of the schedule and a number, such as `daily/1`, and `onRun` receives
+their outcomes.
+
+- The call ends with the status `cancelled` or `faulted` when the schedule has ended. If the store closes it rejects
+  with a `RunStoreError`, whose reasons are those of stored runs.
+- `store.schedules()` lists the schedules to continue. `store.unfinished()` does not list their runs.
+- `store.cancelSchedule(name)` ends a schedule and all its runs for good. `store.forgetSchedule(name)` removes one that has
+  ended. The outcomes of its runs stay until `store.forget(run)` removes them.
+- If an expression in `on` fails, the call rejects with its error. The schedule stays, and the same call fails again.
+
+Different from core:
+
+- `executeLiteralWorkflow` runs a workflow with a `schedule` once, now, as core's invoke API does.
+- `cron` takes `*`, numbers, names, lists, ranges and steps. Core's parser also takes forms such as `L`, `5#2`, `?`
+  and `22-4`, and reads `1-1` and `59/5` as whole ranges. These are rejected here.
+- When clocks go forward, a time that does not exist is made up at once, unless the schedule names every hour. Core
+  also adds a run in two rare cases: after a skipped midnight if only some days match, and when clocks change by
+  half an hour.
+- `on` with `all: []` is rejected, because it would start runs without end. `$context` and `$event` are rejected in `on`.
+
+144 shared cases compare cron expressions, time zones and clock changes with core, and
+[nine more](validation-history/s4-04-proposed-tests.md#proposed-schedule-run) kill the process of a schedule on all three engines.
+The package's own tests cover the rest: failures, limits, cancellation and the kinds of events. All passed in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51976362278) at `5b73d9e`. S4-03 remains open.

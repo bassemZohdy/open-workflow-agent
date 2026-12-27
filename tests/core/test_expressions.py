@@ -146,6 +146,56 @@ def test_ambient_io_and_module_access_are_disabled(source, monkeypatch, capfd):
     assert not captured.out and not captured.err
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "env",
+        "[1, input, 2]",
+        "{a: 1, b: (inputs)}",
+        "{(now | tostring): 1}",
+        "{a: env.PATH}",
+        '"a\\(debug)"',
+        '{"a\\(stderr)"}',
+        "if false then halt else 1 end",
+        "try halt_error(1) catch 2",
+        "def e: modulemeta; e",
+        "[.[] | {a, b: now}]",
+        ". # {\n| env",
+    ],
+)
+def test_calls_of_disabled_functions_are_refused_at_admission(source):
+    with pytest.raises(ExpressionError, match=r"jq function is not enabled: \w+"):
+        ExpressionEvaluator().validate({"x": ["${ " + source + " }"]}, variables=set())
+    # In loose mode, an expression that cannot run stays text.
+    ExpressionEvaluator(mode="loose").validate("${ " + source + " }", variables=set())
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        ".env.now?.input",
+        "{env, input: .now, debug: {halt}}",
+        "{ # call\n env # call\n , a}",
+        "{def, env: 1}",
+        '"env" + "now"',
+        "$input | . as {env: $now} | $now",
+        "def env: 1; env",
+        "def f($env; now): env + now; f(1; 2)",
+        '."input"',
+        "1 # env",
+    ],
+)
+def test_names_of_disabled_functions_that_are_not_calls_are_admitted(source):
+    ExpressionEvaluator().validate("${ " + source + "\n}", variables={"input"})
+
+
+def test_a_disabled_function_behind_a_local_name_still_fails_when_it_runs():
+    source = "${ def f(env): 1; env }"
+    ExpressionEvaluator().validate(source, variables=set())
+    with pytest.raises(ExpressionError, match="evaluation failed"):
+        ExpressionEvaluator().evaluate(source, {})
+
+
 def test_io_named_data_fields_and_string_literals_remain_data():
     evaluator = ExpressionEvaluator()
     assert evaluator.evaluate(

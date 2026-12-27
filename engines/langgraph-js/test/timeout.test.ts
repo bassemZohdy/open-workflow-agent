@@ -59,12 +59,12 @@ test("a call that outlasts any limit around it is stopped and fails the workflow
   const call = { m: { call: LLM } };
   const retry = { retry: { limit: { attempt: { count: 3 } } } };
   for (const [tasks, workflow, instance] of [
-    [[{ g: guard([{ m: { call: LLM, timeout: after(30) } }], retry) }], {}, "/do/0/g/try/0/m"],
-    [[{ g: guard([{ d: { do: [call], timeout: after(30) } }], retry) }], {}, "/do/0/g/try/0/d/do/0/m"],
-    [[{ g: guard([{ d: { do: [{ m: { call: LLM, timeout: { after: "PT20S" } } }], timeout: after(30) } }]) }], {}, "/do/0/g/try/0/d/do/0/m"],
-    [[{ g: guard([{ d: { do: [{ m: { call: LLM, timeout: after(30) } }], timeout: { after: "PT20S" } } }]) }], {}, "/do/0/g/try/0/d/do/0/m"],
-    [[{ g: guard([{ f: { fork: { branches: [call, { s: set }] }, timeout: after(30) } }]) }], {}, "/do/0/g/try/0/f/fork/branches/0/m"],
-    [[{ g: guard([call]) }], { timeout: after(30) }, "/do/0/g/try/0/m"],
+    [[{ g: guard([{ m: { call: LLM, timeout: after(250) } }], retry) }], {}, "/do/0/g/try/0/m"],
+    [[{ g: guard([{ d: { do: [call], timeout: after(250) } }], retry) }], {}, "/do/0/g/try/0/d/do/0/m"],
+    [[{ g: guard([{ d: { do: [{ m: { call: LLM, timeout: { after: "PT20S" } } }], timeout: after(250) } }]) }], {}, "/do/0/g/try/0/d/do/0/m"],
+    [[{ g: guard([{ d: { do: [{ m: { call: LLM, timeout: after(250) } }], timeout: { after: "PT20S" } } }]) }], {}, "/do/0/g/try/0/d/do/0/m"],
+    [[{ g: guard([{ f: { fork: { branches: [call, { s: set }] }, timeout: after(250) } }]) }], {}, "/do/0/g/try/0/f/fork/branches/0/m"],
+    [[{ g: guard([call]) }], { timeout: after(250) }, "/do/0/g/try/0/m"],
   ] as const) {
     const { seen, model } = slowModel();
     assert.deepEqual(await failure(run([...tasks], { model }, workflow)), { code: "workflow_execution_error", message: UNRESOLVED, details: { instance } });

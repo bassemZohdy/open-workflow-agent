@@ -50,6 +50,41 @@ class _CachedSchema:
     modified: str | None
 
 
+def with_absolute_references(document: Any, base: str = "") -> Any:
+    """Write out each address that depends on an absolute ``$id``, and those ``$id``.
+
+    ``jsonschema`` reads a retrieved document from its retrieval address, and a subschema of
+    ``not``, ``if``, ``oneOf`` or ``contains`` from its parent's, also when it has its own ``$id``.
+    """
+    changes: dict[int, dict[str, str]] = {}
+
+    def walk(resource: Resource[Any], outer: str) -> None:
+        value = resource.contents
+        own = resource.id()
+        inner = urldefrag(urljoin(outer, own or ""))[0]
+        if isinstance(value, Mapping) and urlparse(inner).scheme:
+            written = {} if own is None else {"$id": inner}
+            for key in ("$ref", "$dynamicRef"):
+                target = value.get(key)
+                if isinstance(target, str):
+                    # ``urljoin`` drops the base of a fragment for schemes such as ``urn``.
+                    local = target.startswith("#")
+                    written[key] = inner + target if local else urljoin(inner, target)
+            if written:
+                changes[id(value)] = written
+        for child in resource.subresources():
+            walk(child, inner)
+
+    def rebuild(value: Any) -> Any:
+        if isinstance(value, Mapping):
+            result = {key: rebuild(item) for key, item in value.items()}
+            return {**result, **changes.get(id(value), {})}
+        return [rebuild(item) for item in value] if isinstance(value, list) else value
+
+    walk(DRAFT202012.create_resource(document), base)
+    return rebuild(document) if changes else document
+
+
 def schema_registry(resources: tuple[SchemaResource, ...]) -> Registry[Any]:
     identities: dict[str, Any] = {}
 
@@ -74,7 +109,13 @@ def schema_registry(resources: tuple[SchemaResource, ...]) -> Registry[Any]:
     return (
         Registry()
         .with_resources(
-            (resource.uri, DRAFT202012.create_resource(resource.document)) for resource in resources
+            (
+                resource.uri,
+                DRAFT202012.create_resource(
+                    with_absolute_references(resource.document, resource.uri)
+                ),
+            )
+            for resource in resources
         )
         .crawl()
     )
@@ -131,6 +172,15 @@ def resource_uri(value: Any) -> str:
     return uri
 
 
+def _check_schema(document: Any, reference: str) -> None:
+    try:
+        Draft202012Validator.check_schema(document)
+    except Exception:
+        raise WorkflowSemanticError(
+            "invalid data schema", details={"reference": reference}
+        ) from None
+
+
 def schema_references(
     document: Any, registry: Registry[Any], reference: str, *, base: str = ""
 ) -> set[str]:
@@ -140,12 +190,7 @@ def schema_references(
             "schema resource must be a JSON Schema object or boolean",
             details={"reference": reference},
         )
-    try:
-        Draft202012Validator.check_schema(document)
-    except Exception:
-        raise WorkflowSemanticError(
-            "invalid data schema", details={"reference": reference}
-        ) from None
+    _check_schema(document, reference)
     root = DRAFT202012.create_resource(document)
     root_base = urljoin(base, root.id() or "")
     current = registry.resolver(root_base) if base else registry.resolver_with_root(root)
@@ -309,6 +354,7 @@ class SchemaResourceResolver:
             raise WorkflowSchemaError("schema resource is not safe UTF-8 JSON/YAML") from None
         if not isinstance(document, (Mapping, bool)):
             raise WorkflowSemanticError("schema resource must be a JSON Schema object or boolean")
+        _check_schema(document, uri)
         resource = SchemaResource(
             uri,
             digest,

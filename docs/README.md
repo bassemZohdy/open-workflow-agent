@@ -2,7 +2,7 @@
 
 Use [Project Definition](<../Project Definition.md>) for the authoritative product
 and architecture contract, [PROJECT.md](../PROJECT.md) for current verified status,
-and [TODO.md](../TODO.md) for the ordered backlog. Source authoring and partial
+[TODO.md](../TODO.md) for the ordered backlog, and the [handoff](../HANDOFF.md) for open decisions. Source authoring and partial
 passes do not establish delivery or conformance.
 
 | Topic | Guide |

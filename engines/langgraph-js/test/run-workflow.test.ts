@@ -153,7 +153,7 @@ test("a time limit around a child names the task that started it, not the call i
   const { seen, options } = actingHost();
   const hold = definition("child", [{ m: { call: LLM, with: { act: "hold", after: 0 } } }]);
   const middle = definition("middle", [{ c: child() }]);
-  const caught = { try: [{ c: { ...child("middle"), timeout: { after: { milliseconds: 400 } } } }], catch: { do: [{ h: { set: "caught" } }] } };
+  const caught = { try: [{ c: { ...child("middle"), timeout: { after: { milliseconds: 1000 } } } }], catch: { do: [{ h: { set: "caught" } }] } };
   assert.deepEqual(await failure(execute([{ t: caught }], [hold, middle], options)), {
     code: "workflow_execution_error", message: "workflow action exceeded a deadline with an unresolved execution intent", details: { instance: "/do/0/t/try/0/c" },
   });
@@ -173,12 +173,12 @@ test("a child starts no other task once the time is over, even while the timer i
   let calls = 0;
   const model: WorkflowModel = {
     async complete() {
-      for (const start = performance.now(); performance.now() - start < 600;);
+      for (const start = performance.now(); performance.now() - start < 1300;);
       return ++calls;
     },
   };
   const call = { call: LLM };
-  const limited = { ...child(), timeout: { after: { milliseconds: 400 } } };
+  const limited = { ...child(), timeout: { after: { milliseconds: 1000 } } };
   const { details } = await failure(execute([{ c: limited }], [definition("child", [{ a: call }, { b: call }])], { model })) as { details: object };
   assert.deepEqual([details, calls], [{ instance: "/do/0/c" }, 1]);
 });

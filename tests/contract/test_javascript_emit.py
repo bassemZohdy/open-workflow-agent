@@ -15,7 +15,7 @@ import pytest
 from engine_cases import engine_cases
 from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import RuntimeConfig
-from open_workflow_agent.errors import OwaError
+from open_workflow_agent.errors import EventValidationError, OwaError
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
 
@@ -80,12 +80,22 @@ async def run_case(fixture, tmp_path, name, engine_type):
             workflow_version=plan.version,
             workflow_fingerprint=plan.fingerprint,
         )
+        refused = []
+        for event in fixture.get("received", []):
+            try:
+                await services.event_bus.publish(
+                    event, default_source="urn:open-workflow-agent:api"
+                )
+            except EventValidationError as error:
+                refused.append(error.message)
         result = await asyncio.wait_for(engine.invoke(plan, handle, fixture["input"]), timeout=60)
         completed = result.status == "completed"
         rows = services.event_store.connection.execute(
             "SELECT envelope FROM event_outbox ORDER BY rowid"
         ).fetchall()
         outcome = {"output": result.output} if completed else {"error": result.error}
+        if refused:
+            outcome["refused"] = refused
         return masked({"events": [json.loads(row[0]) for row in rows], **outcome}, {})
     finally:
         await engine.shutdown()

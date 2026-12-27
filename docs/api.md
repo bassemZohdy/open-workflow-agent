@@ -308,6 +308,50 @@ a live observer, or unread records exceeding its queue bound, ends that stream
 with `backpressure`. The existing `events.read` policy guards both endpoints.
 History does not certify native resume readiness or authorize workflow actions.
 
+### Lifecycle events of the specification
+
+With `observability.specification_events: true` both endpoints also offer the events that Open Workflow 1.0.3 defines.
+They are off by default, and the common events above do not change.
+
+```http
+GET /v1/events/lifecycle?form=specification
+GET /v1/events/lifecycle/stream?form=specification
+```
+
+```json
+{
+  "specversion": "1.0", "id": "7c73…", "source": "urn:open-workflow-agent:lifecycle",
+  "type": "io.serverlessworkflow.task.faulted.v1", "subject": "<invocation ID>", "time": "2026-12-26T21:09:43.000179Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "workflow": "order-<invocation ID>.shop", "task": "/do/0/pay", "faultedAt": "2026-12-26T21:09:43.000179Z",
+    "error": { "type": "https://serverlessworkflow.io/spec/1.0.0/errors/timeout", "status": 408, "instance": "/do/0/pay" }
+  }
+}
+```
+
+| Events | When |
+| --- | --- |
+| `workflow.started`, `.completed`, `.faulted`, `.cancelled` | A run or a workflow that it started begins or ends. |
+| `task.created`, `.started`, `.completed`, `.faulted`, `.cancelled` | A task begins or ends. It is created when its turn comes, so the first two come together. |
+| `task.retried` | A task that failed is about to run again. |
+| `workflow.correlation-started`, `.correlation-completed` | A `listen` task starts to look for events, and has what it needs. |
+
+- The name of a run is `<workflow name>-<invocation ID>.<namespace>`.
+- An error has the `type`, `status` and `instance` that `catch` sees. A `type` that is missing or longer than 2048
+  characters is `…/errors/runtime`, and a `status` that is no whole number is 500. The type comes from the workflow: do not put data into it.
+- The optional `output`, `correlationKeys`, `title` and `detail` are left out, because they can hold data.
+- `suspended` and `resumed` never come, because a run cannot be suspended. A run that waits is not suspended. The
+  optional `status-changed` events are not offered; the common events tell when a run waits.
+- A run that goes on after a wait or a restart comes to its unfinished tasks again. Such an event has the ID that it
+  had before, so a receiver can ignore it. `workflow.started` also keeps its time.
+- The last 1000 events are kept in the process, also with `observability.history`. After a restart the list is empty.
+  An event of one form is no `Last-Event-ID` for the other.
+- If another process cancels a run that began while this was off, no event tells that, because the namespace is not known.
+
+If it is off, `form=specification` gives 404 with `specification_events_disabled`. Capabilities show the event types
+under `features.lifecycleStreaming.specificationEvents` only if it is on.
+
 With `observability.tracing.enabled`, lifecycle CloudEvents emitted inside a
 common invocation/task scope include the optional top-level `traceparent`
 extension. Retained events and SSE replay preserve its original value.

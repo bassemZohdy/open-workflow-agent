@@ -1,8 +1,8 @@
 # S4-04 proposed tests on ADK, LangGraph Python and JavaScript
 
-Recorded 2026-12-25. This is a local development run and not a conformance result. The 144
-tests also pass in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51850916060) at `f6da5e1`.
+Recorded 2026-12-25, T13, T22, T55 and their field rows added 2026-12-26. This is a local development run
+and not a conformance result. All tests except T22, T55 and their rows also pass in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51940452337) at `8e38fd7`.
 
 <a id="proposed-tests-run"></a>
 
@@ -16,12 +16,13 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 138 cases for 18 of the
-443 proposed tests. All 138 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 179 cases for 21 of the
+443 proposed tests. All 179 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
-reads it from its native task events. Inside a `fork` only the order within each branch is
+reads it from its native task events, except in T21 and T22: a run that listens is stored, and a stored run
+cannot report native events. Inside a `fork` only the order within each branch is
 fixed.
 
 Eight deliberate faults in the Node engine, such as linear instead of exponential backoff,
@@ -49,7 +50,10 @@ make at least one case fail.
 | T46 | 41 | The largest safe integers pass as input, literal and result; the next ones are refused, before the run or as a fault that can be caught. Fractions, null against a missing value, Unicode text and key order agree. Every attempt of a request has the same key, and each step of a loop its own. |
 | T63 | 3 | `exit` in a nested scope of a branch leaves only that scope. `end` there ends the workflow, two forks up as well: active siblings never complete, and neither their output nor their exported context is kept. |
 | T64 | 3 | Three branches end in the orders 3-1-2, 2-3-1 and 1-2-3. The outputs stay in declaration order and no exported key leaves its branch. |
-| T13 | 13 | Partly; see below. |
+| T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
+| T22 | 12 | `one`, `all` in the order of arrival, `any`, and `any` until a condition or until events. With an event missing, `all` and `until` do not complete. The event that ends an `any` is taken but is not part of the result. |
+| T21 | 2 | An event with a source and ID that are already known counts once, and does not start an action again. All events here came before the listener. A [third case](#proposed-restart-run) has an event after cancellation. |
+| T55 | 20 | The outcome of each [conflict](#schema-and-text-conflicts) between the schema and the text of the specification. |
 
 Notes on the evidence:
 
@@ -65,7 +69,7 @@ Notes on the evidence:
 - T46 also names all shared fixtures. Those of the JavaScript engine run on all three engines in their own
   test files; the cases here add what they do not state in one place. Numbers are compared by value, so
   `1` and `1.0` are equal.
-- The branch delays in T06, T63 and T64 come from retries, because Node does not support `wait`.
+- The branch delays in T06, T63 and T64 come from retries, because Node did not support `wait` then.
 
 <a id="proposed-field-run"></a>
 
@@ -74,13 +78,16 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 127 of them, whose parents are T04, T06, T12, T17, T18, T36 and T40:
+covers 186 of them, whose parents are T04, T06, T12, T17, T18, T22, T36, T40 and T55:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields
-  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For nine
+  of an HTTP, OpenAPI, MCP or A2A call the server returns the request, so the outcome shows it. For 16
   rows one of the two is a refusal before the run. For `run: workflow` another workflow runs.
 - The schema refuses values of the wrong type and, for most required fields, a missing one.
+
+`P-AS290` is about an `until` inside an `until`. The schema allows no value for it, so the row shows that
+every value is refused. `P-AS286`, the `data` of an event, has no wrong values, because the schema allows all.
 
 These rows of the same parents are not covered:
 
@@ -94,13 +101,122 @@ These rows of the same parents are not covered:
 | `P-AS130`, `P-AS134` to `P-AS136` | MCP servers that run as a process, which it does not have either. |
 | `P-AS131`, `options` of an MCP transport | The specification gives them no meaning, and all three engines refuse them. |
 | `P-AS138`, `description` of an MCP client | The packaged schema has `version` instead. All three engines refuse a description. |
-| `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
-| `P-AS164` to `P-AS196` | Scripts, shell commands and containers, `await: false` and `return`, which it does not have either. |
+| `P-AS023`, `P-AS312`, `P-AS313`, `P-AS339` | External resources and catalogs, which it does not have either. |
+| `P-AS165` to `P-AS196` | Scripts, shell commands and containers, and `return`, which it does not have either. |
 | `P-AS305`, `P-AS337` | Extensions and external schemas, which it does not have either. |
+
+`P-AS016` and `P-AS021`, named authentications and secrets, are refused by all three engines, so their rows show
+the refusal.
+
+<a id="schema-and-text-conflicts"></a>
+
+## Conflicts between the schema and the text
+
+T55 names four places where the packaged schema and the [text](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md)
+of the specification disagree or leave something open. The schema file is not changed. These are the decisions:
+
+| Subject | Conflict | Decision |
+| --- | --- | --- |
+| `evaluate` | The text requires `language` and `mode` and also names defaults. The schema requires neither. | Both may be absent, and the defaults `jq` and `strict` apply. Another language is refused as unsupported, another mode by the schema. |
+| URI templates | The text allows only `{name}`, takes a dot as a part of the name and replaces a missing value with empty text. The format in the schema allows more, and the JavaScript validator's version of it no dots. | The text applies to the [addresses of calls](../workflow-expressions.md#templates-in-addresses). Other forms are refused before the run. |
+| `certificate` authentication | The text names it without any property. The schema does not have it. | Refused by the schema. |
+| Reference beside a definition | In the text, `use` and the schemes of an authentication can stand side by side, and `document` and `resource` of a data schema are each ignored if the other is set. The schema allows only one of them. | Refused by the schema. A function of the workflow cannot take the name of a call or of a catalog function either. |
+
+No issue was opened in the specification's repository.
+
+<a id="proposed-restart-run"></a>
+
+## Workflows whose process is killed
+
+T11, a detached child, T16, a workflow deadline, T19, a durable timer, T58, the winner of a fork, and a part of T21, late events, need a
+process that ends in the middle. [Eleven cases](../../tests/fixtures/proposed-restart-tests.json) start a workflow in a process of
+its own, kill it, and start the next process. In the five for T16 and T19 the workflow waits and the next
+process starts some seconds later:
+
+- A deadline that passed in between makes the workflow fail once, with the usual timeout error.
+- A deadline that is still ahead ends the workflow when it would have ended without the kill.
+- The workflow's own `catch` does not handle its deadline.
+- A wait of 30 seconds ends 30 seconds after the start, not after the restart.
+- The model call before the wait is not repeated. A third process finds the same outcome and runs nothing.
+
+In the four for T58 the process is killed right after it stored which of two competing branches won:
+
+- The branch that finished first stays the winner, though it is declared last. The other one has a model
+  call that never ends, and that call is neither awaited nor sent again.
+- The same holds for a winner whose output is null, and for a branch that fails first: its error ends the workflow.
+- If both branches finish at once the first declared one wins on all three engines. Nothing promises that.
+
+In the one for T21 a workflow that listens is cancelled, and then its event arrives. The workflow has ended with
+`invocation_cancelled` and stays so in the next process; the task after the listener never runs. What happens to early,
+repeated and late events is the policy of this runtime. The specification does not define it.
+
+In the one for T11 a workflow starts another one with `await: false`. It ends at once with its own input as the output, and
+its child waits. The process is killed, and the next one finishes the child, which has its own input and output. The child is a run
+or invocation of its own that names its parent. The model call before the kill is not repeated.
+
+Stopping the other branch does not undo what its calls did elsewhere.
+
+[Python](../../tests/contract/test_proposed_restart_tests.py) runs them on ADK and LangGraph. The engine
+continues a waiting workflow by itself, and the test asks it to resume one that was killed after a decision.
+Exactly one end of the workflow is reported.
+[Node](../../engines/langgraph-js/test/proposed-restart-tests.test.ts) continues when the host starts the run again.
+The cases fail if the JavaScript engine forgets the stored due time, start time or decision. T19 also names worker leases
+and failover, which these cases do not cover, and a wait of 60 seconds, which is 30 here.
+All eleven also pass in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51982419120) at `c5507f3`.
+
+T26 and T57 kill the process after an outside call took effect and before its answer was stored. They
+expect the call to be settled through its idempotency key. All three engines let the run fail as unresolved
+instead and do not repeat the call, so the two stay unmapped. T59 stays unmapped too: it wants a crash at every
+boundary between the storage of events and the checkpoints.
+
+<a id="proposed-schedule-run"></a>
+
+## Schedules whose process is killed
+
+T25, scheduling, and T60, the creation of scheduled runs, are [nine cases](../../tests/fixtures/proposed-schedule-tests.json) with
+two or three processes each. The test has a clock of its own, which it sets forward between processes. The time zone
+of the machine is another one than that of the schedule. The five for T25:
+
+- `every` 10 seconds starts runs that take 15, so they overlap. A kill between two of them changes no start.
+- `after` 10 seconds starts the next run 10 seconds after the last one ended, also if a kill came in between.
+- `cron` at 9:00 means 9:00 in UTC in one case and in Dubai in the other, before and after two restarts. The days
+  that no process saw are made up.
+- `on` two events starts a run for each complete pair. The first event comes before a kill and the second after it. An
+  event that comes twice counts once.
+
+In the four for T60 the process is killed when a run is due but not yet created, or when it is created but has not begun, for
+`every` and for `after`. Then 67 seconds pass. Each slot leads to one run:
+
+- `every` makes up all missed slots, which is the policy of this runtime, and then keeps its times. Runs that were due
+  when a process was there begin within 4 seconds, the bound of these cases.
+- `after` starts one run and counts from its end.
+
+At the end the schedule is cancelled. Runs that have ended stay completed, and those that go on are cancelled.
+
+[Python](../../tests/contract/test_proposed_schedule_tests.py) runs them on ADK and LangGraph, and
+[Node](../../engines/langgraph-js/test/proposed-schedule-tests.test.ts) on the JavaScript engine. They
+passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51976362278) at `5b73d9e`.
+
+<a id="proposed-tenant-run"></a>
+
+## Events of several tenants
+
+T20, the correlation of events, is [four cases](../../tests/fixtures/proposed-tenant-tests.json) with runs and events of
+different owners. An owner is the tenant that the runtime authenticated. The runs wait, events arrive, the runtime stops and
+starts again on the same storage, and more events arrive:
+
+- An event with the right order number resumes the run of its own owner, and never that of another owner or of nobody.
+- Without `expect` the first event binds the run to its order. After the restart an event of the other order changes nothing.
+- The same source and ID in the events of two owners are two events.
+- An owner that is only named inside the event does not count.
+
+[Python](../../tests/contract/test_proposed_tenant_tests.py) runs them on ADK and LangGraph, and asks the engine to resume
+the waiting runs after the restart. [Node](../../engines/langgraph-js/test/proposed-tenant-tests.test.ts) starts them again.
+They passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51999679078) at `7f14021`. The cases do not cover limits per tenant or a deployment for several tenants.
 
 ## Bridge status
 
-144 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+214 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
@@ -108,6 +224,6 @@ tests to decide what a failing branch does, and neither says so. On all three en
 outcome wins, also if it is a failure; 40 [shared cases](../s4-03-javascript-execution-acceptance.md#competing-branches)
 cover this.
 
-T13 stays unmapped. It requires that unsupported expressions are rejected before the run.
-A syntax error or an unknown function is, but `env` and `input` fail only when they are
-evaluated, on all three engines, so earlier tasks have already run.
+T13 requires that unsupported expressions are rejected before the run. Since 2026-12-26 this
+includes [disabled functions](../workflow-expressions.md) such as `env` and `input`, which failed only when they were
+evaluated before.

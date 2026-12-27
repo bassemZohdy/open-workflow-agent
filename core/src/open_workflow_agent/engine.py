@@ -917,6 +917,8 @@ class WorkflowEngine:
                     error=error.as_dict(),
                 )
             )
+            if self.services.specification_events is not None:
+                self.services.specification_events.report("workflow.cancelled", handle)
         return self._stored_result(handle)
 
     async def _cancel_synchronous_children(self, handle: ExecutionHandle) -> None:
@@ -1091,6 +1093,8 @@ class WorkflowEngine:
                     error=error.as_dict(),
                 )
             )
+            if self.services.specification_events is not None:
+                self.services.specification_events.report("workflow.cancelled", controlled)
 
     def _raise_if_execution_interrupted(self, active: ActiveInvocation) -> None:
         """Do not turn a callback's translated host interruption into control."""

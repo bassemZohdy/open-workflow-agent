@@ -64,7 +64,7 @@ const A = "https://s.test/a.json";
 const B = "https://s.test/b.json";
 
 test("schema documents of the host give core's result for every shared case", async () => {
-  assert.equal(documentCases.length, 55);
+  assert.equal(documentCases.length, 113);
   for (const [index, fixture] of documentCases.entries()) {
     const schema: Json = fixture.resource === undefined ? { document: fixture.schema } : { resource: { endpoint: fixture.resource } };
     const run = executeLiteralWorkflow(workflow({ input: { schema } }), fixture.value, { schemas: texts(fixture.documents) });
@@ -100,13 +100,26 @@ test("a schema document that the host does not pass is refused before the run", 
   await assert.rejects(executeLiteralWorkflow(workflow({ input: { schema: { resource: { endpoint: A } } } }), 5), refuses("/input/schema/resource"));
   await assert.rejects(run({ resource: { endpoint: A } }, {}), refuses("/input/schema/resource"));
   await assert.rejects(run({ resource: { endpoint: B } }), refuses(`${B}/items/$ref`));
-  // Core reads this reference from two different bases, and the run fails in between.
+  // The reference starts from the document's own `$id`, where the host has nothing.
   await assert.rejects(run({ resource: { endpoint: "https://s.test/d.json" } }), refuses("https://s.test/d.json/$ref"));
   for (const $ref of ["a.json", "", "//s.test/a.json"]) await assert.rejects(run({ document: { items: { $ref } } }), refuses("/input/schema/document/items/$ref"));
   await assert.rejects(run({ resource: { endpoint: A } }, texts({ [A]: { const: { x: { $dynamicRef: "#" } }, items: { $ref: "#/const/x" } } })), refuses(`${A}/const/x/$dynamicRef`));
   // The inline schema would have the address of another document that it uses.
   await assert.rejects(run({ document: { $id: A, $ref: "e.json" } }, { ...schemas, "https://s.test/e.json": '{"items": {"$ref": "a.json"}}' }), refuses("/input/schema/document/$id"));
   assert.equal((await run({ document: { $id: A, items: { $ref: A } } })).status, "completed");
+});
+
+test("an address of its own below the root must be clear to every library", async () => {
+  for (const $id of ["n.json", "", "https://s.test/n.json#", "https://s.test/n.json?", "https://S.test/%", "a b:c"]) {
+    assert.throws(() => admitDataSchema({ $defs: { a: { $id } } }), unsupported("/$defs/a/$id"), $id);
+  }
+  admitDataSchema({ $id: "https://s.test/x/a", $defs: { a: { $id: "n.json" } } });
+  // Two schemas with one address: which one a reference means depends on the library.
+  assert.throws(() => admitDataSchema({ $defs: { a: { $id: A }, b: { $id: A } } }), unsupported("/$defs/b/$id"));
+  assert.throws(() => admitDataSchema({ $defs: { a: { $id: "urn:x:a", $ref: "b.json" } } }), unsupported("/$defs/a/$ref"));
+  assert.throws(() => admitDataSchema({ $id: A, $ref: "#/const", const: { $id: B, type: "string" } }), unsupported("/const/$id"));
+  // Data that a reference uses as a schema, below another `$id`.
+  assert.throws(() => admitDataSchema({ $ref: "#/$defs/a/const", $defs: { a: { $id: A, const: { type: "string" } } } }), unsupported("/$ref"));
 });
 
 test("every data schema can use the documents, also in a child workflow", async () => {

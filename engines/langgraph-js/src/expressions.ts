@@ -55,7 +55,10 @@ const POSTLUDE = `
     then error("non-finite expression output") else . end
 `;
 
-// Core defines these for tasks that wait, which this profile does not have. Every other variable
+const DISABLED_FUNCTIONS = new Set(Array.from(PRELUDE.matchAll(/^def (\w+)/gm), ([, name]) => name));
+
+// Core defines these for events that a task listens to and for input that ends a wait early, which this
+// profile does not have. Every other variable
 // is undefined outside the slots that declare it, exactly as in core.
 const UNBOUND_AMBIENT = new Set(["$event", "$resume_input"]);
 
@@ -161,6 +164,9 @@ function segments(text: string): [boolean, string][] {
   return result;
 }
 
+/** The parts of a text that are outside its `${ }` expressions. */
+export const literalSegments = (text: string): string[] => segments(text).filter(([executable]) => !executable).map(([, source]) => source);
+
 function tokens(text: string): [string, number][] {
   const found: [string, number][] = [];
   let index = 0;
@@ -188,6 +194,56 @@ function tokens(text: string): [string, number][] {
     }
   }
   return found;
+}
+
+/** Words, fields with their dot and single marks; an interpolation reads as a group. */
+function symbols(text: string): string[] {
+  const found: string[] = [];
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === '"') {
+      const end = stringEnd(text, index);
+      index += 1;
+      while (index < end) {
+        if (text.startsWith("\\(", index)) {
+          const closing = groupEnd(text, index + 1, "(", ")");
+          found.push("(", ...symbols(text.slice(index + 2, closing)), ")");
+          index = closing + 1;
+        } else index += text[index] === "\\" ? 2 : 1;
+      }
+      index = end + 1;
+    } else if (text[index] === "#") index = commentEnd(text, index);
+    else {
+      SYMBOL.lastIndex = index;
+      const match = SYMBOL.exec(text);
+      if (match) found.push(match[0]);
+      index += match?.[0].length ?? 1;
+    }
+  }
+  return found;
+}
+
+const SYMBOL = /[.$]?[A-Za-z_][A-Za-z0-9_]*|[^\s\w]/y;
+
+/** Refuse a call of a disabled function in valid jq, but not a key, field or own definition. */
+function refuseDisabledFunctions(source: string): void {
+  const all = symbols(source);
+  const own = new Set<string>();
+  for (const [index, symbol] of all.entries()) {
+    // As a key, `def` has a mark after it.
+    if (symbol === "def" && /^\w/.test(all[index + 1])) {
+      for (const name of all.slice(index + 1, all.indexOf(":", index))) own.add(name.replace("$", ""));
+    }
+  }
+  const groups: string[] = [];
+  for (const [index, symbol] of all.entries()) {
+    if (["(", "[", "{"].includes(symbol)) groups.push(symbol);
+    else if ([")", "]", "}"].includes(symbol)) groups.pop();
+    else if (DISABLED_FUNCTIONS.has(symbol) && !own.has(symbol)) {
+      const key = groups.at(-1) === "{" && ["{", ","].includes(all[index - 1]) && all[index + 1] !== "(";
+      if (!key) throw new ExpressionFailure(`jq function is not enabled: ${symbol}`);
+    }
+  }
 }
 
 /** Everything before the prelude is on the first program line, so the prelude's line numbers are unchanged. */
@@ -234,6 +290,7 @@ function admit(jq: Jq, source: string, scope: readonly string[]): void {
   } catch {
     throw new ExpressionFailure("invalid jq expression");
   }
+  refuseDisabledFunctions(source);
 }
 
 /** Admit every `${ }` segment in a value tree; keys are never evaluated. In loose mode, a bad one stays text. */

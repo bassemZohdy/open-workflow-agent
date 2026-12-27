@@ -97,7 +97,7 @@ test("a publication that takes too long is told to stop and has an unknown outco
 
 test("a task's time limit during a publication leaves its outcome unknown", SOON, async () => {
   const publish: Publish = (_, { signal }) => new Promise((resolve) => { signal.addEventListener("abort", () => resolve()); });
-  const tasks = [{ t: { try: [{ e: { ...EMIT, timeout: { after: { milliseconds: 20 } } } }], catch: HANDLED } }];
+  const tasks = [{ t: { try: [{ e: { ...EMIT, timeout: { after: { milliseconds: 500 } } } }], catch: HANDLED } }];
   assert.deepEqual(await failure(execute(tasks, publish)), {
     code: "workflow_execution_error", message: "workflow action exceeded a deadline with an unresolved execution intent",
     details: { instance: "/do/0/t/try/0/e" },
@@ -132,7 +132,6 @@ test("what the host does with an event does not change the run", async () => {
 });
 
 test("time can be an expression, but a literal one must be a date and time", async () => {
-  // Core's schema check differs here: it takes any text and no expression.
   const { published, events } = recordingEvents();
   const at = (time: string) => executeLiteralWorkflow(
     definition([{ e: { emit: { event: { with: { type: "t", time } } } } }]), { at: "2026-01-02T03:04:05Z", none: null, number: 5 }, { events });

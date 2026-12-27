@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any
 
-from .observability import CloudEvent, LifecycleCloudEventSink
+from .observability import CloudEvent, CloudEventLog
+from .specification_events import SPECIFICATION_EVENT_TYPES
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +44,7 @@ def encode_terminal(*, reason: str) -> bytes:
 
 
 def lifecycle_sse_stream(
-    sink: LifecycleCloudEventSink,
+    sink: CloudEventLog,
     *,
     last_event_id: str | None = None,
     limits: StreamLimits | None = None,
@@ -116,11 +117,29 @@ def lifecycle_sse_stream(
     return stream()
 
 
-def streaming_capabilities(*, durable_history: bool = False) -> dict[str, Any]:
+def streaming_capabilities(
+    *, durable_history: bool = False, specification_events: bool = False
+) -> dict[str, Any]:
     """Describe only the bounded common streaming surface implemented here."""
 
     defaults = StreamLimits()
+    # Absent unless selected, so that the default document stays as it is.
+    selected = (
+        {
+            "specificationEvents": {
+                "query": "form=specification",
+                "eventModel": "open-workflow-1.0.3-lifecycle",
+                "types": list(SPECIFICATION_EVENT_TYPES),
+                "ordering": "emission_order_per_runtime",
+                "replay": "bounded_snapshot_by_last_event_id",
+                "repeatedEvents": "same_id",
+            }
+        }
+        if specification_events
+        else {}
+    )
     return {
+        **selected,
         "enabled": True,
         "transport": "sse",
         "endpoint": "/v1/events/lifecycle/stream",

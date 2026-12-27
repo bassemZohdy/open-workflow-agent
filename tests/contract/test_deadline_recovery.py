@@ -203,8 +203,9 @@ async def test_original_deadline_is_reused_after_native_waiting_restart(
             saved = restarted.invocations.get(handle.invocation_id)
             assert saved is not None and saved._persisted_payload == original_parent
             return
+        # Opening and closing the native store is real time here, as above.
         result = await asyncio.wait_for(
-            resumed.resume(persisted, {"continue": True}, plan), timeout=10
+            resumed.resume(persisted, {"continue": True}, plan), timeout=30
         )
         assert remaining_budgets and remaining_budgets[0] == (0.0 if expired else 20.0)
         if expired:

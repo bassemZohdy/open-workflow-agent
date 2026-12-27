@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import copy
 import hashlib
 import json
@@ -33,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol, cast, runtime_checkab
 from uuid import uuid4
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
@@ -53,6 +54,7 @@ from .effects import (
     EffectReceipt,
     effect_request_digest,
 )
+from .endpoint_templates import expand_endpoint_templates, validate_endpoint_templates
 from .errors import (
     AgentError,
     ExpressionError,
@@ -97,10 +99,11 @@ from .observability import EventSink, NullEventSink, WorkflowEvent
 from .openapi_client import _OpenApiOutcomeUncertain
 from .ownership import ExecutionLease
 from .persistence import ExecutionHandle
-from .protocols import MCP_PROTOCOL_VERSION, PROTOCOL_DATA_FIELDS
-from .resources import SchemaResource, materialize_schema_resources
+from .protocols import MCP_PROTOCOL_VERSION
+from .resources import SchemaResource, materialize_schema_resources, with_absolute_references
 from .resources import schema_registry as build_schema_registry
 from .retry import RetryPolicy
+from .specification_events import Occurrence
 from .timers import TimerSuspension
 from .timing import DeadlineAnchor, RetrySchedule, clock_started_at, root_clock_identity
 from .workflow_profile import SCHEMA_SHA256, WORKFLOW_DSL
@@ -368,6 +371,33 @@ def _schema_validation_cache_key(
     return Draft202012Validator, official, source
 
 
+# Where an expression is the alternative, only its format tells a literal from an expression, and
+# exactly one of the two must match. These two rules are those of the JavaScript engine's validator.
+_FORMATS = FormatChecker(())
+_DATE_TIME = re.compile(
+    r"(\d{4}-\d\d-\d\d)[Tt \f\n\r\t\v\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]"
+    r"(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:[Zz]|[+-]\d\d(?::?\d\d)?)",
+    re.ASCII,
+)
+
+
+@_FORMATS.checks("date-time")
+def _is_date_time(value: object) -> bool:
+    if not isinstance(value, str):
+        return True
+    match = _DATE_TIME.fullmatch(value)
+    if match is None:
+        return False
+    year, month, day = map(int, match.group(1).split("-"))
+    # `datetime` has no year 0, which is a leap year like 2000.
+    return 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year or 2000, month)[1]
+
+
+@_FORMATS.checks("json-pointer")
+def _is_json_pointer(value: object) -> bool:
+    return not isinstance(value, str) or bool(re.fullmatch(r"(?:/(?:[^~/]|~[01])*)*", value))
+
+
 def validate_schema(workflow: Mapping[str, Any]) -> None:
     _validate_json_value(workflow)
     schema = _official_schema()
@@ -377,7 +407,7 @@ def validate_schema(workflow: Mapping[str, Any]) -> None:
         if cached and key is not None:
             _SCHEMA_VALIDATION_SUCCESSES.move_to_end(key)
     if not cached:
-        validator = Draft202012Validator(schema)
+        validator = Draft202012Validator(schema, format_checker=_FORMATS)
         errors = sorted(
             validator.iter_errors(workflow), key=lambda error: tuple(map(str, error.path))
         )
@@ -465,6 +495,7 @@ def validate_capabilities(
                 )
             if call in SUPPORTED_PROTOCOL_CALLS or call == "grpc":
                 _validate_protocol_authentication(definition.get("with"), f"{reference}/with")
+                validate_endpoint_templates(definition.get("with"), f"{reference}/with")
             if call == "mcp":
                 with_value = definition.get("with")
                 protocol_version = (
@@ -1651,6 +1682,7 @@ class WorkflowExecutor:
         }
         started = time.perf_counter()
         self._emit("WorkflowStarted", {**event_context, "status": "running"})
+        self._specify("workflow.started", metadata)
         state = ExecutionState(
             data=copy.deepcopy(input_data),
             metadata=metadata,
@@ -1762,6 +1794,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("workflow.cancelled", metadata)
             raise
         except _NativeMemoryRecoveryRequired:
             self._set_invocation_status(state, "waiting")
@@ -1785,6 +1818,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("workflow.faulted", metadata, error=exc)
             raise
         self._emit(
             "WorkflowCompleted",
@@ -1794,6 +1828,7 @@ class WorkflowExecutor:
                 "status": "completed",
             },
         )
+        self._specify("workflow.completed", metadata)
         return result
 
     async def _run_tasks(
@@ -1931,7 +1966,10 @@ class WorkflowExecutor:
             }
         )
         task_started = time.perf_counter()
+        occurrence = Occurrence(reference, local.execution_path)
+        self._specify("task.created", local.metadata, occurrence)
         self._emit("TaskStarted", {**self._task_event(reference, name, local), "status": "running"})
+        self._specify("task.started", local.metadata, occurrence)
         try:
             result = await self._run_with_policy(str(name), definition, local, reference)
             skipped = isinstance(result, _SkippedTask)
@@ -1962,6 +2000,7 @@ class WorkflowExecutor:
                         "reason": "workflow_end",
                     },
                 )
+                self._specify("task.cancelled", local.metadata, occurrence)
             raise
         except InvocationCancelled as exc:
             interruption = getattr(self._control(local), "interruption_reason", None)
@@ -1986,6 +2025,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("task.cancelled", local.metadata, occurrence)
             raise
         except _NativeMemoryRecoveryRequired:
             self._emit(
@@ -2011,6 +2051,7 @@ class WorkflowExecutor:
                     "error": _error_details(exc),
                 },
             )
+            self._specify("task.faulted", local.metadata, occurrence, error=exc)
             if isinstance(exc, OwaError):
                 raise
             failure = WorkflowExecutionError(f"task {name} failed", details={"task": str(name)})
@@ -2038,6 +2079,7 @@ class WorkflowExecutor:
                 "status": "completed",
             },
         )
+        self._specify("task.completed", local.metadata, occurrence)
         if not state.transition_selected and not state.stop:
             self._apply_transition(definition.get("then"), state)
 
@@ -2103,6 +2145,11 @@ class WorkflowExecutor:
                             "error": _error_details(exc),
                         },
                     )
+                    self._specify(
+                        "task.retried",
+                        state.metadata,
+                        Occurrence(reference, state.execution_path, attempt + 1),
+                    )
         assert last_error is not None
         raise last_error
 
@@ -2166,7 +2213,7 @@ class WorkflowExecutor:
             if str(definition["call"]) in {"http", "mcp", "a2a", "openapi", "grpc"} and isinstance(
                 payload, Mapping
             ):
-                payload = _resolve_protocol_endpoints(payload, state.data, state.variables)
+                payload = expand_endpoint_templates(payload, definition.get("with"), state.data)
                 payload = {
                     **payload,
                     "operation_id": self._protocol_operation_id(
@@ -2222,14 +2269,14 @@ class WorkflowExecutor:
                     ):
                         raise
                     error = _error_details(exc)
-                    catch_error = _catch_error_value(
-                        error, status_code=exc.status_code if isinstance(exc, OwaError) else 500
-                    )
+                    catch_error = _caught_error(exc)
                     as_name = catch.get("as", "error")
                     if isinstance(as_name, str):
                         state.variables[as_name] = catch_error
                     if not _catch_matches(catch, catch_error, state, self._expressions(state)):
                         raise
+                    # The failed task may have been waiting, such as for an event.
+                    self._leave_waiting(state)
                     schedule_identity = self._effect_identity(state, "policy:retry-schedule:v1")
                     journal = getattr(self.services, "effect_journal", None)
                     scheduled = journal is not None and journal.get(schedule_identity) is not None
@@ -2308,6 +2355,11 @@ class WorkflowExecutor:
                                     "attempt": attempt + 1,
                                     "error": _error_details(exc),
                                 },
+                            )
+                            self._specify(
+                                "task.retried",
+                                state.metadata,
+                                Occurrence(failed_reference, state.execution_path, attempt + 1),
                             )
                             attempt += 1
                             continue
@@ -3400,9 +3452,7 @@ class WorkflowExecutor:
                     )
                 store.mark_drained(identity, execution_lease=self._execution_lease(state))
         self._token(state).checkpoint()
-        handle = state.metadata.get("_invocation_handle")
-        if handle is not None and handle.status == "waiting":
-            self._set_invocation_status(state, "running")
+        self._leave_waiting(state)
         return self._fork_decision_result(decision, state)
 
     @staticmethod
@@ -3841,6 +3891,15 @@ class WorkflowExecutor:
     async def _run_listen(
         self, definition: Any, state: ExecutionState, iterator: Any = None
     ) -> Any:
+        result = await self._correlate(definition, state, iterator)
+        self._specify("workflow.correlation-completed", state.metadata, self._listening(state))
+        return result
+
+    @staticmethod
+    def _listening(state: ExecutionState) -> Occurrence:
+        return Occurrence(path=state.execution_path)
+
+    async def _correlate(self, definition: Any, state: ExecutionState, iterator: Any) -> Any:
         if self.services is None or not hasattr(self.services, "event_bus"):
             raise WorkflowExecutionError("event service unavailable for listen task")
         if not isinstance(definition, Mapping):
@@ -3866,6 +3925,7 @@ class WorkflowExecutor:
         # Synchronous buses register before any waiting observation. Custom
         # process-local transports retain their public receive contract.
         pending = bus.receive(strategy)
+        self._specify("workflow.correlation-started", state.metadata, self._listening(state))
         await self._listener_waiting(state)
         envelope = await self._await_with_cancellation(pending, state)
         self._token(state).checkpoint()
@@ -3926,6 +3986,7 @@ class WorkflowExecutor:
         if registered is None or registered.status != "completed":
             raise _EffectRecoveryRequired("durable event registration evidence is missing")
         await self._notify_receipt(state, registration.receipt_identity, registered)
+        self._specify("workflow.correlation-started", state.metadata, self._listening(state))
         progress: EventProgress = bus.listener_state(registration)
         if self._listener_complete_without_events(strategy) and not progress.completed:
             progress = bus.complete_workflow_listener(
@@ -4146,7 +4207,7 @@ class WorkflowExecutor:
             return
         errors = sorted(
             Draft202012Validator(
-                document,
+                with_absolute_references(document),
                 registry=state.metadata.get("_schema_registry", Registry())
                 if state
                 else Registry(),
@@ -4168,6 +4229,28 @@ class WorkflowExecutor:
 
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         self.event_sink.emit(WorkflowEvent(event_type=event_type, **payload))
+
+    def _specify(
+        self,
+        kind: str,
+        metadata: Mapping[str, Any],
+        occurrence: Occurrence | None = None,
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        """Report the same change in the form of the specification, if that is selected."""
+
+        events = getattr(self.services, "specification_events", None)
+        handle = metadata.get("_invocation_handle")
+        if events is None or not isinstance(handle, ExecutionHandle):
+            return
+        events.report(
+            kind,
+            handle,
+            namespace=str(metadata["_workflow_source"]["document"]["namespace"]),
+            occurrence=occurrence,
+            error=None if error is None else _caught_error(error),
+        )
 
     def _control(self, state: ExecutionState) -> LifecycleControl | None:
         control = state.metadata.get("_lifecycle")
@@ -4220,6 +4303,11 @@ class WorkflowExecutor:
                 else None,
                 **changes,
             )
+
+    def _leave_waiting(self, state: ExecutionState) -> None:
+        handle = state.metadata.get("_invocation_handle")
+        if handle is not None and handle.status == "waiting":
+            self._set_invocation_status(state, "running")
 
     def _task_event(self, reference: str, name: Any, state: ExecutionState) -> dict[str, Any]:
         context = state.metadata
@@ -4435,41 +4523,6 @@ def _validate_run_capability(definition: Any, reference: str) -> None:
         )
 
 
-def _resolve_protocol_endpoints(
-    payload: Mapping[str, Any], data: Any, variables: Mapping[str, Any]
-) -> dict[str, Any]:
-    endpoint_keys = {"endpoint", "server", "uri", "url"}
-
-    def resolve(value: Any, key: str | None = None) -> Any:
-        if isinstance(value, Mapping):
-            return {
-                name: copy.deepcopy(item)
-                if name in PROTOCOL_DATA_FIELDS or name == "headers"
-                else resolve(item, str(name))
-                for name, item in value.items()
-            }
-        if isinstance(value, list):
-            return [resolve(item, key) for item in value]
-        if key not in endpoint_keys or not isinstance(value, str):
-            return value
-
-        def replace(match: re.Match[str]) -> str:
-            expression = match.group(1).strip()
-            lookup = expression[1:] if expression.startswith("$") else expression
-            resolved = _path_get(data, lookup.lstrip("."))
-            if resolved is None and lookup in variables:
-                resolved = variables[lookup]
-            if resolved is None:
-                raise WorkflowSemanticError(
-                    f"unable to resolve protocol endpoint template: {{{expression}}}"
-                )
-            return str(resolved)
-
-        return re.sub(r"\{([^{}]+)\}", replace, value)
-
-    return cast(dict[str, Any], resolve(payload))
-
-
 def _retry_attempts(value: Any) -> int:
     if value is None:
         return 1
@@ -4580,6 +4633,12 @@ def _catch_error_value(
         value.setdefault("title", error.get("code", "workflow_execution_error"))
         value.setdefault("detail", error.get("message", "workflow execution failed"))
     return value
+
+
+def _caught_error(error: Exception) -> dict[str, Any]:
+    return _catch_error_value(
+        _error_details(error), status_code=error.status_code if isinstance(error, OwaError) else 500
+    )
 
 
 def _duration_seconds(value: Any) -> float | None:

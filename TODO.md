@@ -1,6 +1,6 @@
 # Open Workflow Agent — implementation gaps
 
-`open-workflow-agent` is the main repository. Implement these stages in order, with the blocked-task exception below; keep every gap tracked from day one. Existing shipped behavior is recorded in [PROJECT.md](PROJECT.md), not assumed missing or conformant here.
+`open-workflow-agent` is the main repository. Open decisions are in the [handoff](HANDOFF.md). Implement these stages in order, with the blocked-task exception below; keep every gap tracked from day one. Existing shipped behavior is recorded in [PROJECT.md](PROJECT.md), not assumed missing or conformant here.
 
 If repeated attempts leave a task stuck with no actionable next step, move its
 original unchecked entry to **Deferred tasks** at the end of this backlog and
@@ -379,16 +379,24 @@ treated as a deferred task or as additional feature completion.
   `llm` and `agent` calls, and so the default workflow, run with a model and tools supplied by the
   host and match 124 more shared cases;
   a fork branch that fails, ends the workflow or wins a race stops the others as in 55 shared cases on both Python engines;
-  `call: http` reaches only hosts that the host allows and matches 64 shared cases; under the same limits `call: openapi` matches 224, `call: mcp` over HTTP 288 and `call: a2a` 439;
-  `run: workflow` starts workflows that the host passes and matches 103 shared cases;
-  `emit` publishes through a function of the host and matches 134 shared cases;
+  `call: http` reaches only hosts that the host allows and matches 87 shared cases; under the same limits `call: openapi` matches 225, `call: mcp` over HTTP 290 and `call: a2a` 441;
+  `run: workflow` starts workflows that the host passes and matches 103 shared cases; in a stored run it can also start one with `await: false`;
+  `emit` publishes through a function of the host and matches 147 shared cases;
+  `wait` pauses within the running process and matches 91 shared cases;
+  `listen` takes events that the host gives to the store of a run and matches 185 shared cases;
+  the host can keep a run in a SQLite file and continue it after a crash without repeating a call, also in hosted CI at `a023183` (local tests stop runs at every write), and can cancel such a run for good;
+  `runSchedule` follows a `schedule` with `every`, `after`, `cron` or `on` in such a file, with 144 shared cases for `cron`;
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
   a workflow can declare custom stream events of its own, with 25 shared runs;
   the host can observe native value, update, task and message events, which match LangGraph
-  Python on 92 shared runs; the Node package has 2519 tests. This remains a component, not
+  Python on 92 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
+  agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
+  the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25, or those of the specification, in 32;
+  runs, schedules and events belong to an owner that the host authenticates;
+  the Node package has 3185 tests. This remains a component, not
   a complete engine adapter.
-  Public identity, durable services, built-in agent tools, other protocol calls, and full runtime behavior
-  remain missing. Keep the format-validation difference explicit. See the
+  Other durable services, the built-in knowledge tool, other protocol calls, and full runtime behavior
+  remain missing. See the
   [execution scope](docs/s4-03-javascript-execution-acceptance.md),
   [comparison scope](docs/s4-04-literal-parity-acceptance.md) and
   [integration record](docs/validation-history/main-integration-2026-10-25.md).
@@ -397,7 +405,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 144 are
+  cover the full proposed inventory. Of the 443 proposed tests, 214 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

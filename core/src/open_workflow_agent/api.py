@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, Query, Request
@@ -42,6 +42,7 @@ from .grpc_capabilities import grpc_capabilities
 from .lifecycle import TERMINAL_INVOCATION_STATES
 from .mcp_capabilities import mcp_capabilities
 from .metrics import MetricsMiddleware
+from .observability import CloudEventLog
 from .persistence import ExecutionHandle
 from .recovery_diagnostics import recovery_diagnostics
 from .sandbox import compile_sandbox_workflow, resolve_and_compile_sandbox_workflow
@@ -65,6 +66,9 @@ from .workflow import WorkflowPlan
 def _trusted_event_scope(request: Request) -> str:
     principal = request.scope.get("owa.principal")
     return principal if isinstance(principal, str) and principal else DEFAULT_EVENT_SCOPE
+
+
+EventForm = Literal["common", "specification"]
 
 
 class RequestSizeLimitMiddleware:
@@ -503,7 +507,8 @@ def create_app(
         if grpc["enabled"] and "grpc" not in value["protocols"]:
             value["protocols"].append("grpc")
         value.setdefault("features", {})["lifecycleStreaming"] = streaming_capabilities(
-            durable_history=runtime_services.lifecycle_history is not None
+            durable_history=runtime_services.lifecycle_history is not None,
+            specification_events=runtime_services.specification_events is not None,
         )
         value.setdefault("features", {})["tracing"] = runtime_services.tracing.capabilities()
         value.setdefault("features", {})["a2a"] = a2a_capabilities(runtime_config.a2a)
@@ -530,15 +535,35 @@ def create_app(
             raise EventValidationError(str(exc)) from exc
         return envelope.as_dict()
 
+    def _event_log(form: EventForm) -> CloudEventLog | JSONResponse:
+        """The common events, or those of the specification if they are selected."""
+
+        if form == "common":
+            return runtime_services.lifecycle_events
+        if runtime_services.specification_events is not None:
+            return runtime_services.specification_events
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": {
+                    "code": "specification_events_disabled",
+                    "message": "the deployment does not offer the specification's lifecycle events",
+                    "details": {},
+                }
+            },
+        )
+
     @app.get("/v1/events/lifecycle")
     async def lifecycle_events(
         limit: int = Query(default=100, ge=1, le=1000),
+        form: Annotated[EventForm, Query()] = "common",
     ) -> JSONResponse:
         _authorize_request("events.read", "events:lifecycle")
+        log = _event_log(form)
+        if isinstance(log, JSONResponse):
+            return log
         return JSONResponse(
-            content=[
-                event.as_dict() for event in runtime_services.lifecycle_events.snapshot(limit)
-            ],
+            content=[event.as_dict() for event in log.snapshot(limit)],
             media_type="application/cloudevents-batch+json",
         )
 
@@ -548,9 +573,13 @@ def create_app(
         max_bytes: int = Query(default=1_048_576, ge=256, le=16_777_216),
         timeout_seconds: float = Query(default=30.0, gt=0, le=300),
         queue_size: int = Query(default=64, ge=1, le=1000),
+        form: Annotated[EventForm, Query()] = "common",
         last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
     ) -> Any:
         _authorize_request("events.read", "events:lifecycle")
+        log = _event_log(form)
+        if isinstance(log, JSONResponse):
+            return log
         limits = StreamLimits(
             max_events=max_events,
             max_bytes=max_bytes,
@@ -559,7 +588,7 @@ def create_app(
         )
         try:
             stream = lifecycle_sse_stream(
-                runtime_services.lifecycle_events,
+                log,
                 last_event_id=last_event_id,
                 limits=limits,
             )

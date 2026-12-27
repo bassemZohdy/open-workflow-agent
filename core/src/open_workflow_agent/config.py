@@ -1289,12 +1289,16 @@ class ObservabilityConfig(StrictModel):
     history: LifecycleHistoryConfig = Field(default_factory=LifecycleHistoryConfig)
     tracing: TracingConfig = Field(default_factory=TracingConfig)
     native_streams: NativeStreamsConfig | None = None
+    # The lifecycle events of the Open Workflow specification, beside the common ones.
+    specification_events: bool = Field(default=False, strict=True)
 
     @model_serializer(mode="wrap")
     def serialized_observability(self, handler: SerializerFunctionWrapHandler) -> Any:
         value = handler(self)
         if self.native_streams is None:
             value.pop("native_streams", None)
+        if not self.specification_events:
+            value.pop("specification_events", None)
         return value
 
 
