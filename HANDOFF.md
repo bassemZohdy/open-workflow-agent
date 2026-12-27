@@ -6,17 +6,16 @@ verified status; this page only gathers the open ends.
 ## Where the work stands
 
 - PR #153 is merged (`0a0d892`). It needs nothing more.
-- The work after it is on `claude/pensive-allen-7ikcqr`: stored runs, waits, events, schedules, memory, owners and lifecycle events
+- PR #155 brings the work after it into `main`: stored runs, waits, events, schedules, memory, owners and lifecycle events
   in the JavaScript engine, fixes in both Python engines, and the lifecycle events of the specification.
   The [changelog](CHANGELOG.md) lists it, with one breaking change: templates in call addresses.
-- Checks do not start by themselves (`OWA_AUTOMATIC_CI` is not set). Start `ci.yml` and `postgres-ci.yml` by hand on the
+- Checks do not start by themselves (`OWA_AUTOMATIC_CI` is not set). Start `ci.yml` and `postgres-ci.yml` by hand on a
   branch, and `external-sandbox-ci.yml`, `agent-framework-ci.yml`, `docs.yml` and `security.yml` before a merge.
 
 ## Decisions for the owner
 
 | Decision | What depends on it |
 | --- | --- |
-| Merge the branch into `main` | Everything above. |
 | Dependabot #144, #145, #146, #147, #148, #151 and #154 | Dependency updates. None has run its checks. #147 changes the LangGraph packages and #151 twenty root packages, so test these two on their own. |
 | A local embedding model for the JavaScript engine | The built-in knowledge tool. It needs a new package. |
 | Which other calls the JavaScript engine gets: gRPC, AsyncAPI, MCP over stdio | S4-03, and the proposed tests for these calls. |
