@@ -74,7 +74,8 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
     model = FakeModel(list(script.get("responses", ())), failures=script.get("failures", 0))
     services = RuntimeServices(RuntimeConfig(), model=model, database_root=tmp_path)
     engine = engine_type()
-    available = engine.native.available if name == "adk" else engine.native.task_nodes_available
+    native = engine.native
+    available = native.task_nodes_available if name == "langgraph" else native.available
     if os.getenv("OWA_TEST_REQUIRED_ENGINE") == name:
         assert available, "the proposed tests must run on the engine's own SDK"
     await engine.initialize(services)
