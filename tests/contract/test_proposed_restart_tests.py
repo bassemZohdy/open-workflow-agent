@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import pytest
+from _published_file import published_json
 from engine_cases import engine_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,7 +71,7 @@ def test_killed_workflows_continue_alike_on_every_engine(tmp_path, case, name, e
                 time.sleep(0.02)
         finally:
             first.kill()
-    started = json.loads((tmp_path / "ready.json").read_text(encoding="utf-8"))["started"]
+    started = published_json(tmp_path / "ready.json")["started"]
     time.sleep(max(0, started + case["restart"] - time.time()))
 
     expected = {key: case[key] for key in ("output", "error") if key in case}

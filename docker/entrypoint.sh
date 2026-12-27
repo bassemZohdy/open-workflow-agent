@@ -5,9 +5,10 @@ set -eu
 # the packaged model tree in-place. This avoids copying ~90 MB into /tmp on
 # every container start and still supports arbitrary-UID/read-only-root runs.
 mkdir -p /tmp/fastembed
-model_cache="models--qdrant--all-MiniLM-L6-v2-onnx"
-if [ ! -e "/tmp/fastembed/${model_cache}" ]; then
-    ln -s "/opt/models/${model_cache}" "/tmp/fastembed/${model_cache}"
-fi
+for model in /opt/models/models--*; do
+    if [ -d "${model}" ] && [ ! -e "/tmp/fastembed/${model##*/}" ]; then
+        ln -s "${model}" "/tmp/fastembed/${model##*/}"
+    fi
+done
 
 exec "$@"

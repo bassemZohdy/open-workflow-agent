@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from _published_file import published_json
 from engine_cases import engine_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,7 +89,7 @@ def test_original_timer_and_atomic_slot_binding_survive_actual_native_process_st
             assert first.poll() is None, _failure(tmp_path, "start")
             assert time.monotonic() < deadline, "worker did not reach committed boundary"
             time.sleep(0.02)
-        ready = json.loads((tmp_path / "ready.json").read_text())
+        ready = published_json(tmp_path / "ready.json")
         assert ready["pid"] == first.pid and first.poll() is None and ready["native_available"]
         if boundary == "waiting":
             assert ready["nonresident"] and ready["due_at"] == 1060

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _published_file import published_json
 from engine_cases import engine_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,7 +80,7 @@ def test_actual_process_stop_preserves_deadlines_and_retry_choice(
             )
             assert time.monotonic() < deadline
             time.sleep(0.02)
-        ready = json.loads((tmp_path / "ready.json").read_text())
+        ready = published_json(tmp_path / "ready.json")
         assert ready["pid"] == first.pid and first.poll() is None
         first.kill()
         assert first.wait(timeout=15) != 0

@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pytest
 from _external_receiver import TOKEN, TOKEN_ENV, receiver
+from _published_file import published_json
 from engine_cases import engine_cases
 from test_process_crash_recovery import _environment
 
@@ -79,7 +80,7 @@ def test_trusted_receiver_outcome_recovers_actual_native_process_stop_without_po
                     "producer did not acknowledge original action boundary"
                 )
                 time.sleep(0.02)
-            ready = json.loads((tmp_path / "ready.json").read_text())
+            ready = published_json(tmp_path / "ready.json")
             assert ready["pid"] == first.pid and ready["native_available"]
             if boundary == "business-commit":
                 assert ready["receipt_status"] == "pending" and remote.commits() == 1

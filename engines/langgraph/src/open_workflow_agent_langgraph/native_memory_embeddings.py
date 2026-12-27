@@ -20,9 +20,19 @@ from langchain_core.embeddings import Embeddings
 from open_workflow_agent.errors import ConfigurationError, ToolError
 from open_workflow_agent.memory_semantic import DIMENSIONS, MODEL, MemorySemanticIndex
 
+# The folder of the model in the cache. FastEmbed spells the owner "Qdrant" since 0.10; a model
+# that an older version stored is still loaded when there is no other.
+REPOSITORIES = (
+    "models--Qdrant--all-MiniLM-L6-v2-onnx",
+    "models--qdrant--all-MiniLM-L6-v2-onnx",
+)
+
 
 def artifact_digest(cache: Path) -> str:
-    repository = cache / "models--qdrant--all-MiniLM-L6-v2-onnx"
+    repository = next(
+        (cache / name for name in REPOSITORIES if (cache / name / "refs" / "main").is_file()),
+        cache / REPOSITORIES[0],
+    )
     reference = repository / "refs" / "main"
     if reference.stat().st_size > 128:
         raise ValueError("invalid local model reference")
