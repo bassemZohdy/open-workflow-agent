@@ -678,3 +678,13 @@ async def test_runtime_services_optional_dispatchers_and_empty_retained_proofs_a
         assert services._approval_expiry_dispatcher is None
     finally:
         services.close()
+
+
+@pytest.mark.asyncio
+async def test_true_is_not_the_id_of_a_memory_entry(services):
+    catalog, context = services.catalog, CatalogContext(FakeModel())
+    await catalog.call("add_memory", {"text": "first"}, context)
+    with pytest.raises(ValueError, match="requires an integer id"):
+        await catalog.call("delete_memory", {"id": True}, context)
+    assert [row["id"] for row in await catalog.call("search_memory", {}, context)] == [1]
+    assert await catalog.call("delete_memory", {"id": 1}, context) == {"deleted": True}

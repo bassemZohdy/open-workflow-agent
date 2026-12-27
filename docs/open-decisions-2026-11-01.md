@@ -5,7 +5,9 @@ gated by a decision or permission that belongs to the project owner, not by furt
 implementation effort. Nothing here changes a contract or promotes a task; each entry
 states what is needed, the options and a recommendation so the choice can be made once.
 
-## 1. Node `jq` implementation (unblocks S4-03 expressions, `for`, `switch`)
+## 1. Node `jq` implementation (unblocks S4-03 expressions, `for`, `switch`) — option A in use
+
+The package now depends on exactly `jq-wasm@3.0.0-jq-1.8.2`. The text below is the original brief.
 
 The Node engine has no expression evaluator, and the proposed tests are roughly 85%
 expression/data-flow dependent (see [feasibility](s4-04-proposed-test-feasibility.md)).

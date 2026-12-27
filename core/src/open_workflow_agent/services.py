@@ -1153,7 +1153,7 @@ class RuntimeServices:
         if namespace is not None and isinstance(payload, dict) and set(payload) - {"id"}:
             raise ConfigurationError("memory input cannot select another namespace")
         await self.authorize_current_action("memory.delete", "memory:self")
-        if not isinstance(payload, dict) or not isinstance(payload.get("id"), int):
+        if not isinstance(payload, dict) or type(payload.get("id")) is not int:
             raise ValueError("delete_memory requires an integer id")
         if isinstance(self.memory, BoundedMemoryService):
             context = current_action_context()
