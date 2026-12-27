@@ -81,8 +81,8 @@ async def test_admission_cancellation_drains_model_loader(monkeypatch):
     assert finished.is_set()
 
 
-def cache(tmp_path: Path):
-    repository = tmp_path / "models--qdrant--all-MiniLM-L6-v2-onnx"
+def cache(tmp_path: Path, name: str = module.REPOSITORIES[0]):
+    repository = tmp_path / name
     (repository / "refs").mkdir(parents=True)
     (repository / "refs/main").write_text("a" * 40)
     snapshot = repository / "snapshots" / ("a" * 40)
@@ -109,3 +109,23 @@ def test_model_fingerprint_rejects_unbounded_cache_layout(tmp_path, monkeypatch)
         (snapshot / str(number)).write_text("fixture")
     with pytest.raises(ValueError):
         module.artifact_digest(tmp_path)
+
+
+def test_model_is_looked_up_where_the_installed_package_stores_it():
+    fastembed = pytest.importorskip("fastembed")
+    source = next(
+        model["sources"]["hf"]
+        for model in fastembed.TextEmbedding.list_supported_models()
+        if model["model"] == module.MODEL
+    )
+    assert module.REPOSITORIES[0] == "models--" + source.replace("/", "--")
+
+
+def test_model_stored_by_an_older_package_is_found(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.metadata, "version", lambda _name: "fixture-1")
+    snapshot = cache(tmp_path, module.REPOSITORIES[1])
+    older = module.artifact_digest(tmp_path)
+    (snapshot / "model.onnx").write_bytes(b"older model artifact")
+    assert module.artifact_digest(tmp_path) != older
+    cache(tmp_path)
+    assert module.artifact_digest(tmp_path) == older

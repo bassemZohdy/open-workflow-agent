@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- FastEmbed is updated to 0.10.0 and NumPy to 2.5.5. LangGraph semantic memory binds an index to the exact library versions,
+  so an existing index needs a new binding ID and an empty collection. Knowledge bases and other memory are not affected.
 - Templates such as `https://example.test/items/{id}` in the addresses of `http`, `openapi`, `mcp`,
   `a2a` and `grpc` calls now follow the specification. A name without a value becomes empty text;
   previously the task failed. A dot belongs to the name, so `{pet.id}` is the property `pet.id` and no
