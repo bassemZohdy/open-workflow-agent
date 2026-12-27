@@ -25,6 +25,8 @@ trigger. Weekly and manual dependency audits remain enabled.
 
 The optional Agent Framework workflow also watches common core and shared
 fixtures. A core-only change must not silently bypass that adapter's checks.
+Its selection runs in four jobs: one for each engine's cases, and one for every
+test that belongs to none of them.
 
 Standalone core has its own required lock check and complete optional-dependency
 audit. The child batch found its older lock missing already-declared timer

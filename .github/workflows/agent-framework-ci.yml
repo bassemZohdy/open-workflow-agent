@@ -41,8 +41,25 @@ concurrency:
 jobs:
   native:
     if: github.event_name == 'workflow_dispatch' || vars.OWA_AUTOMATIC_CI == 'true'
+    name: native (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    # One job no longer finishes the complete selection within its deadline. "other"
+    # takes every test that the engine parts leave out, so none can be missed.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: agent-framework
+            tests: AgentFrameworkWorkflowEngine
+          - part: adk
+            tests: AdkWorkflowEngine
+          - part: langgraph
+            tests: LangGraphWorkflowEngine
+          - part: other
+            tests: >-
+              not AgentFrameworkWorkflowEngine and not AdkWorkflowEngine
+              and not LangGraphWorkflowEngine
     defaults:
       run:
         working-directory: engines/agent-framework
@@ -56,12 +73,13 @@ jobs:
         run: uv python install 3.12
       - name: Check committed engine lock
         run: uv lock --check
-      # The complete selection reached 36% before the previous ten-minute
-      # job limit. Keep every suite and a bounded whole-command deadline.
+      # Keep every suite and a bounded whole-command deadline.
       - name: Run native, shared contract, and CTK suites
+        env:
+          TESTS: ${{ matrix.tests }}
         run: >-
           timeout --signal=TERM --kill-after=30s 40m
           uv run --locked --extra knowledge --extra native --with pytest --with pytest-asyncio
-          pytest ../../tests/agent_framework ../../tests/contract ../../tests/ctk -vv
+          pytest ../../tests/agent_framework ../../tests/contract ../../tests/ctk -vv -k "$TESTS"
       - name: Build adapter wheel
         run: uv build

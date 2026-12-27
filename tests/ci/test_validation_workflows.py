@@ -324,6 +324,16 @@ def test_optional_framework_is_checked_when_common_semantics_or_fixtures_change(
     assert "--kill-after=30s 40m" in commands
     assert "--locked" in commands and "--extra native" in commands
     assert "../../tests/agent_framework" in commands and "../../tests/contract" in commands
+    assert "../../tests/ctk" in commands and '-k "$TESTS"' in commands
+    strategy = workflow["jobs"]["native"]["strategy"]
+    assert strategy["fail-fast"] == "false"
+    *engines, other = [part["tests"] for part in strategy["matrix"]["include"]]
+    assert engines == [
+        "AgentFrameworkWorkflowEngine",
+        "AdkWorkflowEngine",
+        "LangGraphWorkflowEngine",
+    ]
+    assert other == " and ".join(f"not {engine}" for engine in engines)
 
 
 def test_windows_core_and_admission_shards_preserve_every_required_selection():
