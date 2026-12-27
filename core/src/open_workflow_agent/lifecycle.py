@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from .errors import InvocationCancelled
 
 if TYPE_CHECKING:
+    from .engine import InvocationResult
     from .persistence import ExecutionHandle
 
 INVOCATION_STATES = ("running", "waiting", "completed", "faulted", "cancelled")
@@ -134,5 +135,5 @@ class LifecycleControl:
 class ActiveInvocation:
     control: LifecycleControl
     task: asyncio.Task[Any] | None
-    result: asyncio.Future[Any]
+    result: asyncio.Future[InvocationResult]
     handle: ExecutionHandle | None = None
