@@ -16,6 +16,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from _published_file import published_json
 from engine_cases import engine_cases
 from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import RuntimeConfig
@@ -644,7 +645,7 @@ def test_native_nested_worker_shutdown_or_process_stop_preserves_child_recovery(
             )
             assert time.monotonic() < deadline, "producer did not reach known child receipt"
             time.sleep(0.02)
-        ready = json.loads((tmp_path / "ready.json").read_text())
+        ready = published_json(tmp_path / "ready.json")
         assert ready["pid"] == first.pid and ready["native_available"]
         if stop_mode == "kill":
             first.kill()

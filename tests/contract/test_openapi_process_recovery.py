@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pytest
 from _openapi_receiver import receiver
+from _published_file import published_json
 from engine_cases import engine_cases
 from test_process_crash_recovery import _environment
 
@@ -104,7 +105,7 @@ def test_original_operation_survives_native_producer_stop_without_rediscovery_or
                     "producer did not reach its original durable boundary"
                 )
                 time.sleep(0.02)
-            ready = json.loads((tmp_path / "ready.json").read_text())
+            ready = published_json(tmp_path / "ready.json")
             assert (
                 ready["pid"] == producer.pid
                 and ready["native_available"]
