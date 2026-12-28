@@ -18,6 +18,25 @@ Rules: reuse native LangGraph graphs/tasks/checkpoints; start in one container w
 
 Effort: **S** small, **M** medium, **L** substantial. These are relative sizes, not time estimates.
 
+## Status — 2026-12-28
+
+No pull request is open, and no task was completed or deferred since the audit of 2026-12-24: 31 of 37 tasks are verified. S4-02, S4-03
+and S4-04 are ready and open; S4-09, S4-10 and S4-11 stay conditional. The last work merged into `main`:
+
+- PR #155 (`9d402c6`): stored runs, events, schedules, memory and lifecycle events in the JavaScript engine component (S4-03) and more
+  of the proposed tests (S4-04).
+- PR #156 (`d6a456a`): `delete_memory` refuses the ID `true`.
+- PR #157 (`3847351`), #158 (`891ee6f`), #160 (`f1e33eb`) and #161 (`49eef46`): the dependency and base image updates of December. The
+  [changelog](CHANGELOG.md) lists them.
+
+All six hosted workflows passed for PR #161 at `b48c665`, which has the same files as `main` at `49eef46`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167539111),
+[PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167541415),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167543543),
+[external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167545471),
+[docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167547670) and
+[security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167549621). This does not complete a task. The
+[handoff](HANDOFF.md) says what comes next and which decisions are open.
+
 ## Historical verified prerequisites — 2026-10-14
 
 Development automation update (2026-10-25): validation is manual by default and

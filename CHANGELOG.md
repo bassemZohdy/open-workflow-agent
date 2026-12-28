@@ -37,6 +37,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- LangGraph is updated from 1.2.22 to 1.3.6, with its checkpoint packages for SQLite (3.2.0) and PostgreSQL (3.3.0), and
+  the optional Agent Framework package to 1.29.0.
+- In the root package and the runtime images, LiteLLM is updated to 1.114.2, FastAPI to 0.168.4,
+  Uvicorn to 0.58.0, HTTPX to 0.29.0, Pydantic to 2.14.4, Psycopg to 3.3.10 and croniter to 8.0.1. Both sandbox
+  controllers use the same FastAPI and Uvicorn. The MCP, A2A and gRPC packages stay at their reviewed versions.
+- The Kubernetes sandbox controller image uses Python 3.15 instead of 3.14, and its build fails when `pip`, `setuptools`
+  or `ensurepip` is left in the image. The Docker sandbox controller image uses Docker CLI 29.10.2.
 - FastEmbed is updated to 0.10.0 and NumPy to 2.5.5. LangGraph semantic memory binds an index to the exact library versions,
   so an existing index needs a new binding ID and an empty collection. Knowledge bases and other memory are not affected.
 - Templates such as `https://example.test/items/{id}` in the addresses of `http`, `openapi`, `mcp`,
