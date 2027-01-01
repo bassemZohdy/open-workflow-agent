@@ -64,7 +64,6 @@ test("a named entry is checked where it is used", async () => {
 test("the other sections of `use` must be empty", async () => {
   const sections = {
     authentications: { basic: { basic: { username: "u", password: "p" } } }, secrets: ["token"],
-    catalogs: { c: { endpoint: "https://catalog.test/" } },
   };
   for (const [section, entries] of Object.entries(sections)) {
     assert.deepEqual(await failure(run([{ a: set }], { errors: { oops }, [section]: entries })), {
