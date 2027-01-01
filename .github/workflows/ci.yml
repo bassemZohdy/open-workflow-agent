@@ -573,6 +573,7 @@ jobs:
               --ignore=tests/contract/test_javascript_loose_mode.py \
               --ignore=tests/contract/test_javascript_model_call.py \
               --ignore=tests/contract/test_javascript_run_workflow.py \
+              --ignore=tests/contract/test_proposed_boundary_tests.py \
               --ignore=tests/contract/test_proposed_field_tests.py \
               --ignore=tests/contract/test_proposed_restart_tests.py \
               --ignore=tests/contract/test_proposed_schedule_tests.py \
@@ -741,6 +742,7 @@ jobs:
             --ignore=../../tests/contract/test_javascript_loose_mode.py \
             --ignore=../../tests/contract/test_javascript_model_call.py \
             --ignore=../../tests/contract/test_javascript_run_workflow.py \
+            --ignore=../../tests/contract/test_proposed_boundary_tests.py \
             --ignore=../../tests/contract/test_proposed_field_tests.py \
             --ignore=../../tests/contract/test_proposed_restart_tests.py \
             --ignore=../../tests/contract/test_proposed_schedule_tests.py \
@@ -851,6 +853,7 @@ jobs:
               tests/contract/test_javascript_loose_mode.py
               tests/contract/test_javascript_model_call.py
               tests/contract/test_javascript_run_workflow.py
+              tests/contract/test_proposed_boundary_tests.py
               tests/contract/test_proposed_field_tests.py
               tests/contract/test_proposed_restart_tests.py
               tests/contract/test_proposed_schedule_tests.py
@@ -925,6 +928,7 @@ jobs:
             ../../tests/contract/test_javascript_loose_mode.py \
             ../../tests/contract/test_javascript_model_call.py \
             ../../tests/contract/test_javascript_run_workflow.py \
+            ../../tests/contract/test_proposed_boundary_tests.py \
             ../../tests/contract/test_proposed_field_tests.py \
             ../../tests/contract/test_proposed_restart_tests.py \
             ../../tests/contract/test_proposed_schedule_tests.py \

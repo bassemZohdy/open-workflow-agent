@@ -84,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- LangGraph: a workflow whose process stopped between storing the result of a task and the next checkpoint could, when
+  resumed, end as completed without running the tasks that were left. It now runs them.
 - A workflow that calls `delete_memory` with the ID `true` is refused. Previously it deleted entry 1.
 - A workflow that handles the failure of a `listen` with `catch`, for example its timeout, now
   completes. Previously it failed at its end with `invalid invocation transition: waiting -> completed`.

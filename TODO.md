@@ -446,7 +446,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 214 are
+  cover the full proposed inventory. Of the 443 proposed tests, 215 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

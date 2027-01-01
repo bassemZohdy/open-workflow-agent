@@ -1635,7 +1635,9 @@ class LangGraphScopeExecutor:
         if prefix != "/do" or self.resume:
             saved = await graph.aget_state(config)
             if saved.values:
-                if not saved.next and not saved.interrupts:
+                # `next` leaves out a task whose writes are stored, although the process may
+                # have stopped before the checkpoint that applies them and starts what follows.
+                if not saved.tasks and not saved.interrupts:
                     self._read(cast(_GraphState, saved.values), state, prefix)
                     self._record_completed_scope(
                         cast(_GraphState, saved.values), prefix, occurrence

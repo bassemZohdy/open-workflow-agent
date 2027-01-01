@@ -166,8 +166,30 @@ All eleven also pass in [hosted CI](https://github.com/bassemZohdy/open-workflow
 
 T26 and T57 kill the process after an outside call took effect and before its answer was stored. They
 expect the call to be settled through its idempotency key. All three engines let the run fail as unresolved
-instead and do not repeat the call, so the two stay unmapped. T59 stays unmapped too: it wants a crash at every
-boundary between the storage of events and the checkpoints.
+instead and do not repeat the call, so the two stay unmapped.
+
+<a id="proposed-boundary-run"></a>
+
+## Events at every boundary of the storage
+
+T59 wants a crash at every boundary between the storage of events and the checkpoints. [Three cases](../../tests/fixtures/proposed-boundary-tests.json)
+have a workflow that listens for two events. The first comes before the run, the second while the workflow waits, and then the
+first once more. Each case runs once for every commit to SQLite, which is up to 45 times on a Python engine:
+
+- The process is killed just before the commit, and the next one gets both events again. The workflow ends once, with each
+  event once.
+- Nothing is killed, and the second event arrives at the commit. The workflow never misses it.
+- The waiting workflow is cancelled, and the process is killed. Once the cancellation is stored, no event continues the workflow.
+
+On ADK and LangGraph a workflow that was killed before its first checkpoint is refused, and has to be started again. The new run
+gets both events. The JavaScript engine continues such a run, because the same call starts and continues it.
+
+The first case found an error on LangGraph. If the process stopped after the result of a task was stored, but before the next
+checkpoint, the resumed workflow ended as completed and skipped all tasks that were left. This is fixed, and the case fails without the fix.
+
+[Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
+[Node](../../engines/langgraph-js/test/proposed-boundary-tests.test.ts) on the JavaScript engine, where the storage stops working
+at the chosen write. They passed locally on 2027-01-01 and have not run in hosted CI yet. PostgreSQL is not covered.
 
 <a id="proposed-schedule-run"></a>
 
@@ -216,7 +238,7 @@ They passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZo
 
 ## Bridge status
 
-214 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+215 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T23, the reading of events, stays unmapped although seven cases of it are in the shared fixture since 2027-01-01.

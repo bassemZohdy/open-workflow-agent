@@ -3842,10 +3842,14 @@
     },
     {
       "id": "T59",
-      "status": "unmapped",
-      "runner_selectors": [],
-      "evidence_references": [],
-      "reason": "Only parts are covered: early events, duplicates and events after cancellation (T21). The test also wants a crash at every boundary between the event storage and the checkpoints on every engine, which no shared case does."
+      "status": "executed",
+      "runner_selectors": [
+        "tests/contract/test_proposed_boundary_tests.py::test_no_event_is_lost_at_any_boundary_on_every_engine"
+      ],
+      "evidence_references": [
+        "docs/validation-history/s4-04-proposed-tests.md#proposed-boundary-run"
+      ],
+      "reason": "Executed locally on ADK and LangGraph Python by the selector, and on LangGraph JS by engines/langgraph-js/test/proposed-boundary-tests.test.ts with the same fixture: a process that stops at any write, an event that comes at any write, repeated events, and a cancelled listener. SQLite only. Not verified."
     },
     {
       "id": "T60",
