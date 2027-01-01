@@ -191,8 +191,8 @@ These cases found two errors on LangGraph. Both are fixed, and a case fails with
 - If it stopped just before the first step of a nested scope, such as the body of a loop or of a `try`, the workflow
   could never be resumed.
 
-The same stops, without events, were also tried once on LangGraph with loops, a retry, a `fork` and a child workflow.
-This is not committed. All continued with the right result, except that a workflow whose child was running fails as
+The same stops, without events, were also tried once on ADK and LangGraph with loops, a retry, a `fork` and a child
+workflow, and on ADK with a `wait`. This is not committed. All continued with the right result, except that a workflow whose child was running fails as
 unresolved, like one that stops during a [call](#proposed-restart-run).
 
 [Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
