@@ -192,12 +192,33 @@ These cases found two errors on LangGraph. Both are fixed, and a case fails with
   could never be resumed.
 
 The same stops, without events, were also tried once on ADK and LangGraph with loops, a retry, a `fork` and a child
-workflow, and on ADK with a `wait`. This is not committed. All continued with the right result, except that a workflow whose child was running fails as
-unresolved, like one that stops during a [call](#proposed-restart-run).
+workflow, and on ADK with a `wait`. This is not committed. All continued with the right result, except that a workflow whose
+child was running fails as unresolved, like one that stops during a [call](#proposed-restart-run).
 
 [Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
 [Node](../../engines/langgraph-js/test/proposed-boundary-tests.test.ts) on the JavaScript engine, where the storage stops working
 at the chosen write. They passed locally on 2027-01-01 and have not run in hosted CI yet. PostgreSQL is not covered.
+
+<a id="proposed-identity-run"></a>
+
+## Identities after a restart
+
+T65 wants identities that do not change when a workflow is resumed. In [its case](../../tests/fixtures/proposed-identity-tests.json)
+a workflow starts a child that starts itself once more, and the process stops while the innermost one waits. Two copies of the
+storage are then continued separately, and they have to agree:
+
+- Each workflow keeps its invocation ID, session, parent and fingerprint.
+- Both copies send the same HTTP requests with the same idempotency keys. A retry repeats the key of its call. Each iteration
+  of a loop and each level of the recursion has a key of its own.
+- The innermost workflow fails. Only the handler around the call of it catches this, with the place of the call and the
+  place of the original error.
+
+On ADK and LangGraph the engine's own reference of an execution also stays the same, and it is neither an invocation ID nor
+an idempotency key. The JavaScript engine does not report such a reference.
+
+[Python](../../tests/contract/test_proposed_identity_tests.py) runs the case on ADK and LangGraph, and
+[Node](../../engines/langgraph-js/test/proposed-identity-tests.test.ts) on the JavaScript engine. It passed locally on
+2027-01-01 and has not run in hosted CI yet. PostgreSQL is not covered.
 
 <a id="proposed-schedule-run"></a>
 
@@ -246,7 +267,7 @@ They passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZo
 
 ## Bridge status
 
-215 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
+216 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
 
 T23, the reading of events, stays unmapped although seven cases of it are in the shared fixture since 2027-01-01.
