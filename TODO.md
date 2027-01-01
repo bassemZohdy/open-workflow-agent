@@ -49,8 +49,10 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 - [x] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
 - [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification). Its last stream mode, `tools`, passed all six hosted workflows at `02fbf9c`. The
   rest of T50 is open.
-- [x] **X1** — Run [`use.extensions`](docs/task-extensions.md), tasks before and after others, on ADK, LangGraph and JavaScript. Local evidence; hosted CI is open.
-- [x] **X2** — Run [functions of a catalog](docs/s4-03-javascript-execution-acceptance.md#functions-of-a-catalog) in the JavaScript engine, as Python does. Local evidence; hosted CI is open.
+- [x] **X1** — Run [`use.extensions`](docs/task-extensions.md), tasks before and after others, on ADK, LangGraph and JavaScript. Passed all six hosted workflows at `612a3b0`.
+- [x] **X2** — Run [functions of a catalog](docs/s4-03-javascript-execution-acceptance.md#functions-of-a-catalog) in the JavaScript engine, as Python does. Passed all six hosted workflows at `612a3b0`.
+
+The runs of X1 and X2 at `612a3b0`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155887760), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155889768), [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155891941), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155894101) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155896241).
 
 M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),

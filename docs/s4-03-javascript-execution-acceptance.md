@@ -870,7 +870,8 @@ The comparisons are local. S4-03 remains open.
 `use.extensions` runs tasks before and after others, by [the same rules](task-extensions.md) as in Python, and also when a
 stored run continues after a restart. The shared cases of the
 [proposed tests](validation-history/s4-04-proposed-tests.md) T43 and T73 to T78 cover it. Three more cover the native events.
-They passed locally on 2027-01-01.
+They passed locally on 2027-01-01 and in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`.
 
 <a id="functions-of-a-catalog"></a>
 
@@ -892,7 +893,8 @@ Known differences: a document that no workflow could use is refused as soon as t
 and a catalog with authentication is not supported. `endpoint` is trusted because the host lists each function.
 
 14 shared cases of the [proposed test](validation-history/s4-04-proposed-tests.md) T42, three shared fingerprints and seven Node
-tests cover this. They passed locally on 2027-01-01.
+tests cover this. They passed locally on 2027-01-01 and in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`.
 
 ## Ending the workflow from a fork
 

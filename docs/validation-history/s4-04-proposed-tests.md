@@ -79,6 +79,9 @@ Notes on the evidence:
   `1` and `1.0` are equal.
 - The branch delays in T06, T63 and T64 come from retries, because Node did not support `wait` then.
 
+The cases of T42, T43 and T73 to T78 passed in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`.
+
 <a id="proposed-field-run"></a>
 
 ## One schema field per test
@@ -213,8 +216,8 @@ still refused.
 
 [Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
 [Node](../../engines/langgraph-js/test/proposed-boundary-tests.test.ts) on the JavaScript engine, where the storage stops working
-at the chosen write. They passed locally on 2027-01-01, and all but the one with an extension in
-[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134047174) at `02fbf9c`. They do not cover PostgreSQL.
+at the chosen write. They passed locally on 2027-01-01 and in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`. They do not cover PostgreSQL.
 
 <a id="proposed-identity-run"></a>
 
