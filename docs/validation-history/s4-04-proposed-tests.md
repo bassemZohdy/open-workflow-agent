@@ -16,8 +16,8 @@ OWA_TEST_REQUIRED_ENGINE=<engine> uv run --locked --extra <extra> --with pytest 
 npm test
 ```
 
-[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 179 cases for 21 of the
-443 proposed tests. All 179 pass on ADK, LangGraph Python and Node. Each case states the
+[One shared fixture](../../tests/fixtures/proposed-tests.json) holds 186 cases for 21 of the
+443 proposed tests and, in part, for [T23](#bridge-status). All 186 pass on ADK, LangGraph Python and Node. Each case states the
 expected output or full error, the number of model calls, and the task history: which tasks
 start, complete and fault, and in which order. Python reads the history from core's
 lifecycle events and also checks that they begin and end with those of the workflow. Node
@@ -218,6 +218,11 @@ They passed locally on 2026-12-26 and in [hosted CI](https://github.com/bassemZo
 
 214 tests are `executed` in the [bridge](../../resources/compatibility/coverage-bridge.json).
 None is `verified`: that still needs a decision on what verifies a row.
+
+T23, the reading of events, stays unmapped although seven cases of it are in the shared fixture since 2027-01-01.
+JSON, text and binary events keep their content with `envelope` and `raw`, and `foreach` runs its tasks with the
+item, position, output and export of each event. But a binary event, which has `data_base64`, is null when it is read
+as `data`, which is the default. All three engines agree, and nothing says whether this is its correct projection.
 
 T07, a race between fork branches, stays unmapped. It wants the specification or its conformance
 tests to decide what a failing branch does, and neither says so. On all three engines the first

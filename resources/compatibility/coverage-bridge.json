@@ -273,7 +273,7 @@
       "status": "unmapped",
       "runner_selectors": [],
       "evidence_references": [],
-      "reason": "No selector is yet mapped to the complete proposed acceptance criteria; partial fixture overlap is intentionally uncredited."
+      "reason": "Unmapped: JSON, text and binary events, each read and foreach agree on all three engines, but a binary event (data_base64) read as data is null, and no decision says whether that is its correct projection."
     },
     {
       "id": "T24",
