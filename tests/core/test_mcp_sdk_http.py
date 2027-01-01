@@ -35,7 +35,7 @@ def payload(method):
 async def test_unreviewed_installed_sdk_rejects_before_transport_or_auth(monkeypatch, package):
     calls = []
     monkeypatch.setattr(
-        mcp_client, "distribution_version", lambda name: "2.4.0" if name == package else "2.3.0"
+        mcp_client, "distribution_version", lambda name: "2.4.0" if name == package else "2.4.1"
     )
     services = ProtocolServices(
         HttpClient(transport=httpx.MockTransport(lambda request: calls.append(request)))

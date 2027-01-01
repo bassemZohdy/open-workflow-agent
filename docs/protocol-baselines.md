@@ -146,9 +146,10 @@ The official A2A specification defines ordinary `SendMessage` as blocking by def
 
 The common OWA MCP client is pinned to `2026-07-28` and covered by deterministic method/version/transport tests. OWA claims only the bounded operations implemented by `ProtocolServices`, not complete MCP conformance.
 
-S3-01 authors the pinned official Python SDK `mcp==2.3.0` and matching
-`mcp-types==2.3.0`, reviewed at tag commit
-`2118f14f8a19bc158d8a1cf90af58d85d187f849` on 2026-10-13. Installed versions
+S3-01 authors the pinned official Python SDK `mcp==2.4.1` and matching
+`mcp-types==2.4.1`, reviewed at tag commit
+`8472c8a24364fe3015cae5948de5f58904edd708` on 2027-01-01 (first reviewed with 2.3.0 on 2026-10-13). The new
+release adds client middleware, OAuth helpers and extensions, which OWA does not use. Installed versions
 outside that pin fail before transport or credential I/O. All independent
 project locks carry the dependency; invocation never installs packages.
 See the [finite acceptance gates](s3-01-mcp-acceptance.md), which remain pending

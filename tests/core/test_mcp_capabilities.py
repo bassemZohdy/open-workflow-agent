@@ -11,7 +11,7 @@ from open_workflow_agent.sandbox import InternalSandboxBackend, SandboxManager
 def test_default_mcp_profile_reports_finite_http_and_disabled_stdio_without_conformance():
     value = mcp_capabilities(SandboxManager(InternalSandboxBackend(SandboxConfig())))
     assert value["protocolVersion"] == "2026-07-28"
-    assert value["sdkVersion"] == "2.3.0"
+    assert value["sdkVersion"] == "2.4.1"
     assert value["sdkAvailable"] is True
     assert value["conformanceClaim"] is False
     assert len(value["methods"]) == 7

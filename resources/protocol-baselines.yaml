@@ -26,9 +26,9 @@ baselines:
     release: "2026-07-28"
     protocol_version: "2026-07-28"
     sdk_package: "mcp"
-    sdk_version: "2.3.0"
-    sdk_revision: "2118f14f8a19bc158d8a1cf90af58d85d187f849"
-    sdk_review_date: "2026-10-13"
+    sdk_version: "2.4.1"
+    sdk_revision: "8472c8a24364fe3015cae5948de5f58904edd708"
+    sdk_review_date: "2027-01-01"
     implemented: true
     profile: "bounded common client/tool profile"
     conformance_claim: false

@@ -10,7 +10,7 @@ from .sandbox import SandboxManager
 
 
 def mcp_capabilities(sandbox: SandboxManager) -> dict[str, Any]:
-    reviewed_sdk = "2.3.0"
+    reviewed_sdk = "2.4.1"
     try:
         sdk_available = all(
             importlib.metadata.version(name) == reviewed_sdk for name in ("mcp", "mcp-types")
