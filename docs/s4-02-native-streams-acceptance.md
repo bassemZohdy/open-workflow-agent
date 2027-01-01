@@ -1,5 +1,29 @@
 # S4-02 native stream observations
 
+## Agent tool calls candidate — 2027-01-01
+
+`langgraph.streams.tools@1.0.0` reports when an agent's tool call starts and whether it
+completed or faulted. Earlier text here said that only LangGraph JavaScript has a `tools`
+stream mode. That was wrong: the pinned LangGraph Python 1.3.6 has it too.
+
+Core provides an engine-neutral observer around the common tool boundary, after the
+authorization check. LangGraph drives the SDK's tool callbacks with the public tool name
+only, so arguments, results and errors never enter the SDK stream. The
+[guide](native-streams.md#agent-tool-calls) lists what is not published.
+
+Local Linux evidence at `7ccd8ca`, with PostgreSQL 16:
+
+| Selection | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Native streams, SQLite and PostgreSQL | 590 | 0 | 1 |
+| Agent, tool and admission tests, LangGraph | 252 | 0 | 92 |
+| Agent, tool and admission tests, ADK | 266 | 0 | 92 |
+
+The skipped stream case needs LiteLLM, which this environment did not have. The other skips
+are cases of the engine that is not installed. ADK rejects the profile before an invocation
+starts. Tool output deltas are not projected, and a process restart was not tested for this
+mode on its own. Hosted qualification, T50 and S4-02 stay open.
+
 ## All modes together — 2026-12-25
 
 One workflow now declares every stream profile at once, with two nested model calls and
