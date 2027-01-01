@@ -103,8 +103,9 @@ Implemented v1 semantics also include:
 - JSON-RPC Task-not-cancelable `-32002`;
 - capability advertisement limited to implemented Task operations.
 
-S3-02 authors the reviewed official Python `a2a-sdk==1.2.2`, tag commit
-`2f9e44af243df5c7c7a3da361c8d095324bcd5e3` on 2026-10-13. Five independent
+S3-02 authors the reviewed official Python `a2a-sdk==1.4.1`, tag commit
+`30c76b0d25a1f49bdc548466ebcc42ab9f740c11` on 2027-01-01 (first reviewed with 1.2.2 on 2026-10-13). OWA uses
+only its message types, which are the same files in both versions. Five independent
 locks pin its artifacts. Enabled inbound startup, route mounting and card
 building reject missing or different SDK versions; sanitized capabilities
 separate configured `enabled` from `effectiveEnabled` and SDK availability.

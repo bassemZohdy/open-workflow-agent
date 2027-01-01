@@ -265,9 +265,9 @@ def test_sdk_pin_failures_are_explicit(monkeypatch) -> None:
         raise _a2a_types.PackageNotFoundError
 
     monkeypatch.setattr(_a2a_types, "version", missing)
-    with pytest.raises(ToolError, match="requires a2a-sdk 1.2.2"):
+    with pytest.raises(ToolError, match="requires a2a-sdk 1.4.1"):
         _a2a_types.verify_sdk()
 
     monkeypatch.setattr(_a2a_types, "version", lambda _name: "9.9.9")
-    with pytest.raises(ToolError, match="requires a2a-sdk 1.2.2"):
+    with pytest.raises(ToolError, match="requires a2a-sdk 1.4.1"):
         _a2a_types.verify_sdk()
