@@ -56,6 +56,23 @@ class FragmentModel:
         return {"answer": "".join(self.fragments), "count": len(self.calls)}
 
 
+class ToolModel(FragmentModel):
+    """Asks for one tool call before the text of each agent answer."""
+
+    async def complete(self, prompt, *, options=None):
+        if isinstance(prompt, dict) and prompt.get("tools") and "tool_results" not in prompt:
+            self.calls.append(prompt)
+            arguments = {"query": "private-query"}
+            return {"tool_call": {"name": "search_knowledge", "arguments": arguments}}
+        return await super().complete(prompt, options=options)
+
+
+def allow_tools(services):
+    services.config.execution_authorization.policy.rules[0].actions.extend(
+        ["tool.invoke", "knowledge.search"]
+    )
+
+
 def by_message(events):
     """Return each message's (scope, task, text), checking its fragment order."""
     result = {}
@@ -440,11 +457,21 @@ async def test_process_exit_loses_message_replay_but_not_native_resume(
     assert services.model.calls == []
 
 
-MODES = ("values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages")
+MODES = (
+    "values",
+    "updates",
+    "tasks",
+    "checkpoints",
+    "debug",
+    "custom",
+    "subgraphs",
+    "messages",
+    "tools",
+)
 
 
 def every_mode_plan(*, waiting=False):
-    """All stream profiles, two nested model calls and a channel which no task reads."""
+    """All stream profiles, nested model and tool calls and a channel which no task reads."""
     source = copy.deepcopy(
         with_messages(
             workflow(
@@ -456,6 +483,7 @@ def every_mode_plan(*, waiting=False):
     owa["nativeExtensions"].extend(
         [
             {"name": "langgraph.streams.subgraphs", "version": "1.0.0"},
+            {"name": "langgraph.streams.tools", "version": "1.0.0"},
             {"name": "langgraph.channels", "version": "1.0.0"},
         ]
     )
@@ -478,7 +506,14 @@ def every_mode_plan(*, waiting=False):
     pause = [{"pause": {"wait": {"seconds": 300}}}] if waiting else []
     source["do"] = [
         {"first": {"set": '${ ["first"] }'}},
-        {"outer": {"do": [{"child": {"call": LLM}}, {"inner": {"do": [{"deep": {"call": LLM}}]}}]}},
+        {
+            "outer": {
+                "do": [
+                    {"child": {"call": LLM}},
+                    {"inner": {"do": [{"deep": {"call": "agent:1.0.0@default"}}]}},
+                ]
+            }
+        },
         *pause,
         {"last": {"set": {"done": True}}},
     ]
@@ -501,9 +536,9 @@ def every_mode_order():
     def finished(scope, task):
         return [("updates", scope, task), *started(scope, task)]
 
-    def model(scope, task):
-        text = [("messages", scope, task)] * 2
-        return [*started(scope, task), *text, *finished(scope, task), ("subgraphs", scope, task)]
+    def model(scope, task, tools=0):
+        called = [("tools", scope, task)] * tools + [("messages", scope, task)] * 2
+        return [*started(scope, task), *called, *finished(scope, task), ("subgraphs", scope, task)]
 
     return [
         *checkpoint,
@@ -519,7 +554,7 @@ def every_mode_order():
         *values(outer + "/do"),
         *started(outer + "/do", inner),
         *values(inner + "/do"),
-        *model(inner + "/do", deep),
+        *model(inner + "/do", deep, tools=2),
         *values(inner + "/do"),
         *finished(outer + "/do", inner),
         ("subgraphs", outer + "/do", inner),
@@ -551,7 +586,8 @@ async def test_every_mode_together_keeps_one_order_and_hides_private_state(
     stream_runtime,  # noqa: F811
 ):
     services, _ = stream_runtime
-    services.model = model = FragmentModel()
+    allow_tools(services)
+    services.model = model = ToolModel()
     services.config.execution_authorization.policy.rules[0].actions.append("events.read")
     owner, _ = await invoke(stream_runtime, plan=every_mode_plan())
     async with client_for(stream_runtime) as client:
@@ -578,7 +614,18 @@ async def test_every_mode_together_keeps_one_order_and_hides_private_state(
     ]
     # The channel exists, but only the separately authorized state read shows it.
     assert state["items"][0]["channels"] == {"hidden_items": ["private-seed", "first"]}
-    for private in ("private-seed", "hidden_items", "checkpoint_ns", "thread_id", "langgraph"):
+    assert [event["data"]["status"] for event in events if event["mode"] == "tools"] == [
+        "started",
+        "completed",
+    ]
+    for private in (
+        "private-query",
+        "private-seed",
+        "hidden_items",
+        "checkpoint_ns",
+        "thread_id",
+        "langgraph",
+    ):
         assert private not in response.text
     # Lifecycle events report the same tasks in the same order, and never model text.
     assert lifecycle.status_code == 200, lifecycle.text
@@ -593,16 +640,19 @@ async def test_every_mode_together_keeps_one_order_and_hides_private_state(
         for event in events
         if event["mode"] == "tasks"
     ]
-    assert not any(text in lifecycle.text for text in ("one ", "two", "native-observation"))
-    assert len(model.calls) == 2
+    assert not any(
+        text in lifecycle.text for text in ("one ", "two", "native-observation", "search_knowledge")
+    )
+    assert len(model.calls) == 3
 
 
 @pytest.mark.asyncio
 @ALL_MODES
 async def test_every_mode_together_never_waits_for_a_reader(stream_runtime):  # noqa: F811
     services, _ = stream_runtime
+    allow_tools(services)
     gate = asyncio.Event()
-    services.model = model = FragmentModel(gate=gate)
+    services.model = model = ToolModel(gate=gate)
     running = asyncio.create_task(invoke(stream_runtime, plan=every_mode_plan()))
     registry = services.native_streams
     try:
@@ -616,7 +666,7 @@ async def test_every_mode_together_never_waits_for_a_reader(stream_runtime):  # 
     # This reader takes nothing while the workflow runs, and its queue holds one event.
     owner, _ = await running
     assert services.invocations.get(owner.invocation_id).output == {"done": True}
-    assert len(model.calls) == 2
+    assert len(model.calls) == 3
     with pytest.raises(BufferError, match="overflow"):
         while True:
             await subscription.receive(timeout=30)
@@ -633,7 +683,8 @@ async def test_every_mode_together_never_waits_for_a_reader(stream_runtime):  # 
 @ALL_MODES
 async def test_every_mode_together_continues_after_a_wait(stream_runtime):  # noqa: F811
     services, engine = stream_runtime
-    services.model = model = FragmentModel()
+    allow_tools(services)
+    services.model = model = ToolModel()
     owner, plan = await invoke(stream_runtime, plan=every_mode_plan(waiting=True))
     async with client_for(stream_runtime) as client:
         _, before = await observed(client, owner, "all")
@@ -647,8 +698,8 @@ async def test_every_mode_together_continues_after_a_wait(stream_runtime):  # no
     # Nothing that finished before the wait is reported as done again.
     done = [e["task_reference"] for e in after if e["mode"] in {"updates", "subgraphs", "custom"}]
     assert done == ["/do/2/pause", "/do/3/last"]
-    assert not [event for event in after if event["mode"] == "messages"]
-    assert len(model.calls) == 2
+    assert not [event for event in after if event["mode"] in {"messages", "tools"}]
+    assert len(model.calls) == 3
 
 
 def test_message_projection_rejects_foreign_native_payloads():

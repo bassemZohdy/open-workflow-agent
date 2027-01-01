@@ -78,6 +78,7 @@ from .storage import (
     resolve_datasource,
 )
 from .timers import TimerStore
+from .tool_calls import observe_tool_call
 from .tools import AgentToolBinding, ToolRegistry
 from .tracing import ExecutionTracer
 from .workflow import WorkflowPlan
@@ -1181,6 +1182,10 @@ class RuntimeServices:
         if name not in self.agent_tools:
             raise ConfigurationError("agent tool is not deployment-bound")
         await self.authorize_tool_invocation(name, payload)
+        async with observe_tool_call(name):
+            return await self._invoke_authorized_tool(name, payload)
+
+    async def _invoke_authorized_tool(self, name: str, payload: Any) -> Any:
         if name == "search_knowledge":
             return await self._search_knowledge(payload, None)
         if name == "add_memory":

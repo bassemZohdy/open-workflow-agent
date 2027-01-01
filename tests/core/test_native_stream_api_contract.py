@@ -22,6 +22,8 @@ def test_capability_document_only_advertises_enabled_checkpoint_profile():
     assert enabled["disconnectCancelsInvocation"] is False
     assert "messages" in baseline["modes"]
     assert baseline["messageModeProfile"] == "langgraph.streams.messages@1.0.0"
+    assert "tools" in baseline["modes"]
+    assert baseline["toolModeProfile"] == "langgraph.streams.tools@1.0.0"
 
 
 @pytest.mark.asyncio

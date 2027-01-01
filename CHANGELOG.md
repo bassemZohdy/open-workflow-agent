@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.
+- LangGraph source profile `langgraph.streams.tools@1.0.0`: workflows that declare it report to the original
+  owner when a tool call of an agent starts and how it ends, without arguments, results or error details.
 - The experimental JavaScript engine component runs task `if`, `input.from`,
   `output.as` and `export.as`, workflow-level `input.from` and `output.as`, inline
   JSON Schema 2020-12 data schemas, workflow and task `timeout`, named errors, retry

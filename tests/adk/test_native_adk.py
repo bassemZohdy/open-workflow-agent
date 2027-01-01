@@ -92,6 +92,7 @@ async def test_native_adk_dynamic_plan_invocation(tmp_path):
         "langgraph.streams.custom",
         "langgraph.streams.subgraphs",
         "langgraph.streams.messages",
+        "langgraph.streams.tools",
     ],
 )
 async def test_adk_rejects_required_langgraph_channel_extension_before_native_mutation(

@@ -18,7 +18,15 @@ from uuid import uuid4
 from .expressions import validate_expression_data
 
 NativeStreamMode = Literal[
-    "values", "updates", "tasks", "checkpoints", "debug", "custom", "subgraphs", "messages"
+    "values",
+    "updates",
+    "tasks",
+    "checkpoints",
+    "debug",
+    "custom",
+    "subgraphs",
+    "messages",
+    "tools",
 ]
 # The workflow's own tasks, and those of the functions it defines.
 _SCOPE_ROOTS = ("/do/", "/use/functions/")
@@ -155,6 +163,7 @@ class NativeStreamLog:
             "custom",
             "subgraphs",
             "messages",
+            "tools",
         }:
             raise ValueError("native observation mode is unsupported")
         for reference in (scope, task_reference):
@@ -165,7 +174,7 @@ class NativeStreamLog:
             ):
                 raise ValueError("native observation task reference is invalid")
         if scope is None or (
-            mode in {"updates", "tasks", "custom", "subgraphs", "messages"}
+            mode in {"updates", "tasks", "custom", "subgraphs", "messages", "tools"}
             and task_reference is None
         ):
             raise ValueError("native observation requires its public scope/task reference")
@@ -244,6 +253,17 @@ class NativeStreamLog:
             or not data["text"]
         ):
             raise ValueError("native message observation must contain an ordered text fragment")
+        if mode == "tools" and (
+            not isinstance(data, dict)
+            or set(data) != {"call", "tool", "status"}
+            or not isinstance(data["call"], str)
+            or re.fullmatch(r"[0-9a-f]{32}", data["call"]) is None
+            or not isinstance(data["tool"], str)
+            or not 1 <= len(data["tool"]) <= 256
+            or not isinstance(data["status"], str)
+            or data["status"] not in {"started", "completed", "faulted"}
+        ):
+            raise ValueError("native tool observation must contain only its name and status")
         validate_expression_data(data)
         sequence = self._sequence + 1
         event_id = f"{self._epoch}:{sequence}"

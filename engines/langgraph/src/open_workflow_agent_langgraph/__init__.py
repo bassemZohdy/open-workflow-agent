@@ -27,6 +27,7 @@ from open_workflow_agent.native_extensions import (
     LANGGRAPH_STREAM_MESSAGES,
     LANGGRAPH_STREAM_SUBGRAPHS,
     LANGGRAPH_STREAM_TASKS,
+    LANGGRAPH_STREAM_TOOLS,
     LANGGRAPH_STREAMS,
     MAX_NATIVE_SEND_BRANCHES,
 )
@@ -315,6 +316,10 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
             raise UnsupportedWorkflowFeature(
                 "native message observations require the base native stream profile"
             )
+        if LANGGRAPH_STREAM_TOOLS in required and LANGGRAPH_STREAMS not in required:
+            raise UnsupportedWorkflowFeature(
+                "native tool observations require the base native stream profile"
+            )
         if LANGGRAPH_STREAM_SUBGRAPHS in required:
             if LANGGRAPH_STREAMS not in required:
                 raise UnsupportedWorkflowFeature(
@@ -527,6 +532,7 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                     LANGGRAPH_STREAM_CUSTOM,
                     LANGGRAPH_STREAM_SUBGRAPHS,
                     LANGGRAPH_STREAM_MESSAGES,
+                    LANGGRAPH_STREAM_TOOLS,
                 )
                 if STATE_READ_CAPABILITY in extensions:
                     extensions += (LANGGRAPH_STREAM_CHECKPOINTS,)

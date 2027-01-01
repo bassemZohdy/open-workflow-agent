@@ -16,8 +16,8 @@ verified status; this page only gathers the open ends.
 ## For the next session
 
 1. Ask the owner about the decisions below. They block most of S4-03 and part of S4-04.
-2. Without a decision, continue with S4-02: its hosted qualification and what is left of T50. Its `tools` stream mode exists only in
-   LangGraph JavaScript; see the [stream acceptance](docs/s4-02-native-streams-acceptance.md).
+2. Without a decision, continue with S4-02: its hosted qualification and what is left of T50. Every stream mode of LangGraph Python now
+   has a profile; see the [stream acceptance](docs/s4-02-native-streams-acceptance.md).
 3. The MCP (2.4.1), A2A (1.4.1) and gRPC (1.86.1) packages accept only their reviewed versions, so an update is a review of its own
    and not a normal dependency update.
 4. `core/pyproject.toml` pins the same versions as the root package, and a test checks it. Dependabot does not watch that folder, so
@@ -42,7 +42,7 @@ of PRs #151, #159 and #160, and the `codex/` branches.
 
 ## Open backlog
 
-- **S4-02:** hosted qualification and the remaining stream modes of T50.
+- **S4-02:** hosted qualification of the `tools` stream profile and the rest of T50.
 - **S4-03:** the JavaScript engine is a component, not a complete adapter. The decisions above block most of the rest.
 - **S4-04:** 214 of the 443 proposed tests run on ADK, LangGraph Python and JavaScript. 229 are open: 50 whole-feature tests and 179
   about one schema field. 33 of the 774 schema constraints are unmapped. The

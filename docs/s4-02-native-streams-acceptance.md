@@ -15,8 +15,8 @@ PostgreSQL, check that:
   and can then continue without a gap;
 - after a wait, nothing that had finished is reported again and no model call is repeated.
 
-The `tools` mode, which only LangGraph JavaScript has, remains unsupported. T50 and S4-02
-stay open. This is local evidence.
+T50 and S4-02 stay open. This is local evidence. On this date the `tools` mode was still
+missing; the section above adds it.
 
 ## Model message text candidate — 2026-12-24
 
