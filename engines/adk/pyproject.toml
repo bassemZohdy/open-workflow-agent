@@ -10,10 +10,10 @@ requires-python = ">=3.12"
 dependencies = ["open-workflow-agent"]
 
 [project.optional-dependencies]
-native = ["google-adk==2.7.1"]
+native = ["google-adk==2.17.1"]
 knowledge = ["open-workflow-agent[knowledge]"]
 model = ["open-workflow-agent[model]"]
-postgres = ["open-workflow-agent[postgres]", "google-adk[db]==2.7.1", "asyncpg==0.32.0"]
+postgres = ["open-workflow-agent[postgres]", "google-adk[db]==2.17.1", "asyncpg==0.32.0"]
 
 [build-system]
 requires = ["hatchling"]
@@ -33,13 +33,7 @@ constraint-dependencies = [
   "opentelemetry-sdk>=1.45.2,<1.46",
   "pyasn1>=0.6.5,<0.7",
 ]
-# ADK's upstream telemetry cap excludes the fixed tracestate parser. Keep the
-# API and SDK paired and qualify this compatibility override on both backends.
-override-dependencies = [
-  "pillow>=13.0.0,<14",
-  "opentelemetry-api==1.45.2",
-  "opentelemetry-sdk==1.45.2",
-]
+override-dependencies = ["pillow>=13.0.0,<14"]
 
 [tool.uv.sources]
 open-workflow-agent = { path = "../..", editable = true }

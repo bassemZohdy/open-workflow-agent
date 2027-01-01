@@ -2,7 +2,7 @@
 
 The initial optional package foundation is present under
 [`engines/langgraph-js`](../engines/langgraph-js/README.md). It pins Node 24,
-strict TypeScript, npm, and `@langchain/langgraph` 1.4.21, with a deterministic
+strict TypeScript, npm, and `@langchain/langgraph` 1.8.2, with a deterministic
 native-graph smoke test.
 
 This is scaffolding only. It does not implement an Open Workflow 1.0.3 engine,

@@ -15,7 +15,7 @@ from .errors import ToolError
 from .expressions import validate_expression_data
 
 A2A_PROTOCOL_VERSION = "1.0"
-A2A_SDK_VERSION = "1.2.2"
+A2A_SDK_VERSION = "1.4.1"
 MAX_VALUE_BYTES = 1_048_576
 MAX_PARTS = 256
 A2A_METHODS = frozenset(
@@ -67,7 +67,7 @@ def verify_sdk() -> None:
         installed = "missing"
     if installed != A2A_SDK_VERSION:
         raise ToolError(
-            "unsupported A2A SDK installation; requires a2a-sdk 1.2.2",
+            "unsupported A2A SDK installation; requires a2a-sdk 1.4.1",
             details={
                 "required": A2A_SDK_VERSION,
                 "available": installed,

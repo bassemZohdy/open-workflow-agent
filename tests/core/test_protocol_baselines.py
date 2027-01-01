@@ -38,15 +38,15 @@ def test_protocol_baseline_manifest_matches_runtime_wire_versions() -> None:
     from open_workflow_agent._a2a_types import A2A_SDK_VERSION
 
     assert baselines["a2a"]["sdk_package"] == "a2a-sdk"
-    assert baselines["a2a"]["sdk_version"] == A2A_SDK_VERSION == "1.2.2"
-    assert baselines["a2a"]["sdk_revision"] == "2f9e44af243df5c7c7a3da361c8d095324bcd5e3"
+    assert baselines["a2a"]["sdk_version"] == A2A_SDK_VERSION == "1.4.1"
+    assert baselines["a2a"]["sdk_revision"] == "30c76b0d25a1f49bdc548466ebcc42ab9f740c11"
 
     assert baselines["mcp"]["release"] == MCP_PROTOCOL_VERSION
     assert baselines["mcp"]["protocol_version"] == MCP_PROTOCOL_VERSION
     from open_workflow_agent.mcp_client import MCP_SDK_VERSION
 
-    assert baselines["mcp"]["sdk_version"] == MCP_SDK_VERSION == "2.3.0"
-    assert baselines["mcp"]["sdk_revision"] == "2118f14f8a19bc158d8a1cf90af58d85d187f849"
+    assert baselines["mcp"]["sdk_version"] == MCP_SDK_VERSION == "2.4.1"
+    assert baselines["mcp"]["sdk_revision"] == "8472c8a24364fe3015cae5948de5f58904edd708"
 
     assert baselines["cloudevents"]["release"] == "1.0.2"
     assert baselines["cloudevents"]["specversion"] == "1.0"
@@ -54,9 +54,9 @@ def test_protocol_baseline_manifest_matches_runtime_wire_versions() -> None:
     assert baselines["asyncapi"]["release"] == "3.1.0"
     from open_workflow_agent.grpc_client import GRPC_SDK_VERSION, PROTOBUF_VERSION
 
-    assert baselines["grpc"]["sdk_version"] == GRPC_SDK_VERSION == "1.84.0"
+    assert baselines["grpc"]["sdk_version"] == GRPC_SDK_VERSION == "1.86.1"
     assert baselines["grpc"]["protobuf_version"] == PROTOBUF_VERSION == "7.36.1"
-    assert baselines["grpc"]["sdk_revision"] == "3252a89f10d8e92997862167ca7d095ecda85973"
+    assert baselines["grpc"]["sdk_revision"] == "a06dd0e97b42bebc077fb49c369bffe8308c578e"
 
 
 def test_protocol_baseline_manifest_keeps_claims_bounded() -> None:

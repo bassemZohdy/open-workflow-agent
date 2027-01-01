@@ -1198,9 +1198,9 @@ def test_unqualified_sdk_rejects_inbound_before_exposure_or_mutation(
         return "0.3.0-unreviewed"
 
     monkeypatch.setattr(_a2a_types, "version", installed_version)
-    with pytest.raises(ToolError, match="requires a2a-sdk 1.2.2"):
+    with pytest.raises(ToolError, match="requires a2a-sdk 1.4.1"):
         create_app(config=config, services=services, engine=engine)
-    with pytest.raises(ToolError, match="requires a2a-sdk 1.2.2"):
+    with pytest.raises(ToolError, match="requires a2a-sdk 1.4.1"):
         build_agent_card(config.a2a, url="https://example.test/a2a", workflow_name="default")
     app = FastAPI()
     routes_before = list(app.routes)
@@ -1209,7 +1209,7 @@ def test_unqualified_sdk_rejects_inbound_before_exposure_or_mutation(
     async def unreachable(*args, **kwargs):
         raise AssertionError("business callback must not run")
 
-    with pytest.raises(ToolError, match="requires a2a-sdk 1.2.2"):
+    with pytest.raises(ToolError, match="requires a2a-sdk 1.4.1"):
         mount_a2a(
             app,
             config.a2a,
@@ -1225,7 +1225,7 @@ def test_unqualified_sdk_rejects_inbound_before_exposure_or_mutation(
     assert capabilities["effectiveEnabled"] is False
     assert capabilities["sdkAvailable"] is False
     assert capabilities["sdkVersion"] is None
-    assert capabilities["requiredSdkVersion"] == "1.2.2"
+    assert capabilities["requiredSdkVersion"] == "1.4.1"
     assert capabilities["conformanceClaim"] is False
     assert capabilities["card"] is None
     assert capabilities["tasks"] is False

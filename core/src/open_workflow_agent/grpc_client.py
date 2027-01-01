@@ -28,7 +28,7 @@ from .expressions import validate_expression_data
 if TYPE_CHECKING:
     from .protocols import AuthenticationProvider, HttpClient
 
-GRPC_SDK_VERSION = "1.84.0"
+GRPC_SDK_VERSION = "1.86.1"
 PROTOBUF_VERSION = "7.36.1"
 APPLICATION_STATUS_PROFILE = "owa/grpc-application-status/v1"
 APPLICATION_STATUS_HEADER = "x-owa-grpc-application-status"

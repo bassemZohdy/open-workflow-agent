@@ -1,4 +1,4 @@
-"""Independent official A2A1.2.2 v1 server on ASGI and actual loopback sockets."""
+"""Independent official A2A1.4.1 v1 server on ASGI and actual loopback sockets."""
 
 from __future__ import annotations
 

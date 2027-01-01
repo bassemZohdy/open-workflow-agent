@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .protocols import AuthenticationProvider, HttpClient
 
 MCP_VERSION = "2026-07-28"
-MCP_SDK_VERSION = "2.3.0"
+MCP_SDK_VERSION = "2.4.1"
 MCP_CALL_METHODS = frozenset(
     {
         "tools/list",
@@ -58,7 +58,7 @@ def _verify_sdk() -> None:
         available[package] = installed
     if any(installed != MCP_SDK_VERSION for installed in available.values()):
         raise ToolError(
-            "unsupported MCP SDK installation; requires mcp and mcp-types 2.3.0",
+            "unsupported MCP SDK installation; requires mcp and mcp-types 2.4.1",
             details={"required": MCP_SDK_VERSION, "available": available},
         )
 

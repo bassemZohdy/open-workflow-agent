@@ -18,10 +18,10 @@ verified status; this page only gathers the open ends.
 1. Ask the owner about the decisions below. They block most of S4-03 and part of S4-04.
 2. Without a decision, continue with S4-02: its hosted qualification and what is left of T50. Its `tools` stream mode exists only in
    LangGraph JavaScript; see the [stream acceptance](docs/s4-02-native-streams-acceptance.md).
-3. The MCP (2.3.0), A2A (1.2.2) and gRPC (1.84.0) packages are held at their reviewed versions; 2.4.1, 1.4.1 and 1.86.1 are
-   available. The clients accept only the exact versions, so an update is a review of its own and not a normal dependency update.
-4. `core/pyproject.toml` pins older versions than the root for ten packages, such as croniter 6.2.4 instead of 8.0.1. The images use
-   the root package, so only the separate core package is affected. Dependabot does not watch that folder.
+3. The MCP (2.4.1), A2A (1.4.1) and gRPC (1.86.1) packages accept only their reviewed versions, so an update is a review of its own
+   and not a normal dependency update.
+4. `core/pyproject.toml` pins the same versions as the root package, and a test checks it. Dependabot does not watch that folder, so
+   an update of the root package has to change it too.
 5. After an update of a base image, look for paths in its Dockerfile that name the old version.
 
 ## Decisions for the owner

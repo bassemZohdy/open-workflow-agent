@@ -20,7 +20,7 @@ def test_unreviewed_or_absent_sdk_disables_the_configured_capability(monkeypatch
     def observed(name):
         if name == package:
             raise PackageNotFoundError(name)
-        return {"grpcio": "1.84.0", "protobuf": "7.36.1"}[name]
+        return {"grpcio": "1.86.1", "protobuf": "7.36.1"}[name]
 
     monkeypatch.setattr("open_workflow_agent.grpc_capabilities.version", observed)
     assert grpc_capabilities(enabled=True)["enabled"] is False
@@ -31,7 +31,7 @@ def test_unreviewed_or_absent_sdk_disables_the_configured_capability(monkeypatch
 def test_configured_profile_projects_only_the_pinned_finite_transport(monkeypatch):
     monkeypatch.setattr(
         "open_workflow_agent.grpc_capabilities.version",
-        lambda name: {"grpcio": "1.84.0", "protobuf": "7.36.1"}[name],
+        lambda name: {"grpcio": "1.86.1", "protobuf": "7.36.1"}[name],
     )
     value = grpc_capabilities(enabled=True)
     assert value["enabled"] is True and value["sdkAvailable"] is True

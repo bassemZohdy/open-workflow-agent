@@ -1,7 +1,7 @@
 # LangGraph JavaScript foundation
 
 This isolated package establishes a pinned Node 24 / strict TypeScript
-toolchain around `@langchain/langgraph` 1.4.21. The package can parse a YAML or
+toolchain around `@langchain/langgraph` 1.8.2. The package can parse a YAML or
 JSON workflow definition and validate it against the repository's unchanged
 official Open Workflow 1.0.3 schema. The loader verifies the reviewed schema
 SHA-256 pin before use. A deterministic native-graph smoke test remains

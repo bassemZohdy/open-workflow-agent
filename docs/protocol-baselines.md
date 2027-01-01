@@ -14,7 +14,7 @@ Open Workflow Agent targets reviewed stable releases of external protocols, with
 | OpenAPI Specification | `3.2.0` | Bounded operation adapter only; no full parser/conformance claim |
 | CloudEvents | `1.0.2` | Bounded lifecycle snapshot/SSE profile using `specversion: 1.0` |
 | AsyncAPI Specification | `3.1.0` | Future binding baseline; not implemented |
-| gRPC Python SDK | `1.84.0` | Authored deployment-bound unary adapter with Protobuf `7.36.1`; qualification pending |
+| gRPC Python SDK | `1.86.1` | Authored deployment-bound unary adapter with Protobuf `7.36.1`; qualification pending |
 
 ## CI Drift Guard
 
@@ -103,8 +103,9 @@ Implemented v1 semantics also include:
 - JSON-RPC Task-not-cancelable `-32002`;
 - capability advertisement limited to implemented Task operations.
 
-S3-02 authors the reviewed official Python `a2a-sdk==1.2.2`, tag commit
-`2f9e44af243df5c7c7a3da361c8d095324bcd5e3` on 2026-10-13. Five independent
+S3-02 authors the reviewed official Python `a2a-sdk==1.4.1`, tag commit
+`30c76b0d25a1f49bdc548466ebcc42ab9f740c11` on 2027-01-01 (first reviewed with 1.2.2 on 2026-10-13). OWA uses
+only its message types, which are the same files in both versions. Five independent
 locks pin its artifacts. Enabled inbound startup, route mounting and card
 building reject missing or different SDK versions; sanitized capabilities
 separate configured `enabled` from `effectiveEnabled` and SDK availability.
@@ -146,9 +147,10 @@ The official A2A specification defines ordinary `SendMessage` as blocking by def
 
 The common OWA MCP client is pinned to `2026-07-28` and covered by deterministic method/version/transport tests. OWA claims only the bounded operations implemented by `ProtocolServices`, not complete MCP conformance.
 
-S3-01 authors the pinned official Python SDK `mcp==2.3.0` and matching
-`mcp-types==2.3.0`, reviewed at tag commit
-`2118f14f8a19bc158d8a1cf90af58d85d187f849` on 2026-10-13. Installed versions
+S3-01 authors the pinned official Python SDK `mcp==2.4.1` and matching
+`mcp-types==2.4.1`, reviewed at tag commit
+`8472c8a24364fe3015cae5948de5f58904edd708` on 2027-01-01 (first reviewed with 2.3.0 on 2026-10-13). The new
+release adds client middleware, OAuth helpers and extensions, which OWA does not use. Installed versions
 outside that pin fail before transport or credential I/O. All independent
 project locks carry the dependency; invocation never installs packages.
 See the [finite acceptance gates](s3-01-mcp-acceptance.md), which remain pending
@@ -204,8 +206,8 @@ https://www.asyncapi.com/docs/reference/specification/v3.1.0
 
 ## Upgrade Policy
 
-The selected gRPC adapter pins the reviewed [gRPC1.84.0 release](https://github.com/grpc/grpc/releases/tag/v1.84.0),
-commit `3252a89f10d8e92997862167ca7d095ecda85973`, and Python Protobuf `7.36.1`
+The selected gRPC adapter pins the reviewed [gRPC 1.86.1 release](https://github.com/grpc/grpc/releases/tag/v1.86.1),
+commit `a06dd0e97b42bebc077fb49c369bffe8308c578e`, and Python Protobuf `7.36.1`
 from the independent locked dependency profiles. SDK release numbering is not a
 new public workflow DSL or a wire-version negotiation. The authored profile uses
 deployment-bound closed compiled descriptors and unary calls, with no runtime
@@ -213,6 +215,10 @@ compilation/reflection or streaming activation. Default capability remains
 disabled unless a deployment supplies the complete reviewed binding. Authoring
 and these pins do not prove behavioral/native/backend/platform qualification;
 the finite acceptance record and independent gates remain required.
+
+The MCP, A2A and gRPC packages were reviewed again on 2027-01-01. Acceptance records such as
+[S3-01](s3-01-mcp-acceptance.md), [S3-02](s3-02-a2a-acceptance.md) and [S3-03](s3-03-operation-adapters-acceptance.md)
+keep the versions of their time; the [manifest](../resources/protocol-baselines.yaml) has the current ones.
 
 A new upstream stable release triggers review, not an automatic runtime change:
 
