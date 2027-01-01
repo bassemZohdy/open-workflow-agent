@@ -8,12 +8,12 @@ from typing import Any
 
 def grpc_capabilities(*, enabled: bool) -> dict[str, Any]:
     try:
-        available = version("grpcio") == "1.84.0" and version("protobuf") == "7.36.1"
+        available = version("grpcio") == "1.86.1" and version("protobuf") == "7.36.1"
     except PackageNotFoundError:
         available = False
     return {
         "enabled": enabled and available,
-        "sdkVersion": "1.84.0",
+        "sdkVersion": "1.86.1",
         "protobufVersion": "7.36.1",
         "sdkAvailable": available,
         "conformanceClaim": False,

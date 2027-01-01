@@ -44,7 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The JavaScript engine component uses `@langchain/langgraph` 1.8.2 and `@langchain/core` 1.5.7.
 - In the root package and the runtime images, LiteLLM is updated to 1.116.0, FastAPI to 0.170.9,
   Uvicorn to 0.58.0, HTTPX to 0.29.0, Pydantic to 2.14.4, Psycopg to 3.3.11, PyYAML to 6.0.5 and croniter to 8.0.1. Both sandbox
-  controllers use the same FastAPI and Uvicorn. The MCP, A2A and gRPC packages stay at their reviewed versions.
+  controllers use the same FastAPI and Uvicorn.
+- The MCP package is updated from 2.3.0 to 2.4.1, A2A from 1.2.2 to 1.4.1 and gRPC from 1.84.0 to 1.86.1, each after a review of
+  its changes. As before, the clients refuse any other version.
 - The Kubernetes sandbox controller image uses Python 3.15 instead of 3.14, and its build fails when `pip`, `setuptools`
   or `ensurepip` is left in the image. The Docker sandbox controller image uses Docker CLI 29.10.2.
 - The separate core package (`core/pyproject.toml`) pins the same versions as the root package, and a test keeps it that way.

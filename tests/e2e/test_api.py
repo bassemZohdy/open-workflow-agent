@@ -274,7 +274,7 @@ async def test_capabilities_advertise_activated_grpc_binding(tmp_path, monkeypat
     monkeypatch.setattr("open_workflow_agent.services.verify_grpc_sdk", lambda: None)
     monkeypatch.setattr(
         "open_workflow_agent.grpc_capabilities.version",
-        lambda package: {"grpcio": "1.84.0", "protobuf": "7.36.1"}[package],
+        lambda package: {"grpcio": "1.86.1", "protobuf": "7.36.1"}[package],
     )
 
     source = (

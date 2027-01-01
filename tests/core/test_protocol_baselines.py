@@ -54,9 +54,9 @@ def test_protocol_baseline_manifest_matches_runtime_wire_versions() -> None:
     assert baselines["asyncapi"]["release"] == "3.1.0"
     from open_workflow_agent.grpc_client import GRPC_SDK_VERSION, PROTOBUF_VERSION
 
-    assert baselines["grpc"]["sdk_version"] == GRPC_SDK_VERSION == "1.84.0"
+    assert baselines["grpc"]["sdk_version"] == GRPC_SDK_VERSION == "1.86.1"
     assert baselines["grpc"]["protobuf_version"] == PROTOBUF_VERSION == "7.36.1"
-    assert baselines["grpc"]["sdk_revision"] == "3252a89f10d8e92997862167ca7d095ecda85973"
+    assert baselines["grpc"]["sdk_revision"] == "a06dd0e97b42bebc077fb49c369bffe8308c578e"
 
 
 def test_protocol_baseline_manifest_keeps_claims_bounded() -> None:

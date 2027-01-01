@@ -14,7 +14,7 @@ dependencies = [
   "httpx==0.29.0",
   "mcp==2.4.1",
   "a2a-sdk==1.4.1",
-  "grpcio==1.84.0",
+  "grpcio==1.86.1",
   "jsonschema==4.26.0",
   "referencing==0.37.0",
   "jq==1.13.0",
