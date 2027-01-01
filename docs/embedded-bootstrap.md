@@ -1,13 +1,12 @@
 # Embedded deployment and bootstrap boundaries
 
-The staged source build starts with one selected engine container, embedded
+The runtime starts with one selected engine container, embedded
 SQLite invocation/knowledge/checkpoint stores and the in-process event bus.
 No external database or broker is required. With no model binding, the
 `fake/default` namespace selects the deterministic fake model, so the generated
 one-task agent workflow runs without provider credentials. The fake model echoes
 input for local validation; configure a real provider for model reasoning.
-Published release tags keep their own versioned behavior; these changed defaults
-are qualified against the recorded source commit before a replacement release.
+These defaults apply from 0.3.0 on.
 
 For repository builds, start one engine:
 

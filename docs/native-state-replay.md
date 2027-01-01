@@ -1,10 +1,10 @@
-# Native state replay (opt-in source profile)
+# Native state replay (opt-in profile)
 
 The opt-in profile `langgraph.state.replay@1.0.0` replays an initializer or a completed-task prefix of a
 workflow's root scope into a **new** invocation with immutable lineage to the source.
 It uses the native checkpoint store, the common execution lease and the common effect
-gate. SQLite is the embedded default; PostgreSQL is optional. This is a source profile,
-not a published image, and S4-02 remains open. See the
+gate. SQLite is the embedded default; PostgreSQL is optional. The images include
+this profile from 0.3.0 on, and S4-02 remains open. See the
 [design record](s4-02-public-replay-admission-design.md) for what is deliberately not
 done yet.
 

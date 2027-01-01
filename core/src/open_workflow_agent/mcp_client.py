@@ -20,6 +20,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import methods
 from pydantic import TypeAdapter, ValidationError
 
+from ._version import __version__
 from .errors import OwaError, ToolError, _McpOutcomeUncertain
 from .expressions import validate_expression_data
 
@@ -82,7 +83,7 @@ def validate_supported_configuration(payload: Mapping[str, Any]) -> None:
     transport = payload.get("transport")
     if isinstance(transport, Mapping) and "options" in transport:
         raise _failure("invalid_transport")
-    client = payload.get("client", {"name": "open-workflow-agent", "version": "0.2.0"})
+    client = payload.get("client", {"name": "open-workflow-agent", "version": __version__})
     if not isinstance(client, Mapping) or set(client) - {"name", "version"}:
         raise _failure("invalid_client")
 
@@ -373,7 +374,7 @@ async def call_mcp(
             raise ToolError("mcp call requires transport.http.endpoint")
     # Validate before opening either transport or resolving credentials.
     _request(payload, method)
-    client = payload.get("client", {"name": "open-workflow-agent", "version": "0.2.0"})
+    client = payload.get("client", {"name": "open-workflow-agent", "version": __version__})
     try:
         info = types.Implementation.model_validate(client, by_name=False)
     except ValidationError:

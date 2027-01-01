@@ -4,7 +4,7 @@ The opt-in LangGraph source profile `langgraph.state.read@1.0.0` exposes bounded
 views of existing root checkpoints. It reuses the pinned native saver, with
 SQLite as the embedded default and optional PostgreSQL. It creates no second
 checkpoint store and performs no native setup or migration during inspection.
-This source profile is not yet in a published image. S4-02 remains open.
+The images include this profile from 0.3.0 on. S4-02 remains open.
 
 Mount [the configuration](../examples/native-state.yaml) and [OWS workflow](../examples/native-state-workflow.yaml)
 at their configured paths, supply `OWA_NATIVE_STATE_TOKEN` through deployment

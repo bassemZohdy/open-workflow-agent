@@ -1,10 +1,10 @@
-# Native state branch (opt-in source profile)
+# Native state branch (opt-in profile)
 
 The LangGraph `langgraph.state.branch@1.0.0` profile creates a new invocation
 from a completed root-task checkpoint, replacing its task data with a declared,
 schema-validated object. The source invocation remains unchanged. This profile
 uses common ownership and effect authorization with native checkpoints; it is
-not full time travel, S4-02 completion, or a published-image qualification.
+not full time travel or S4-02 completion. The images include it from 0.3.0 on.
 
 ## Configure
 

@@ -514,6 +514,8 @@ jobs:
           set -euo pipefail
           notes="$RUNNER_TEMP/release-notes.md"
           cat > "$notes" <<EOF
+          What changed, and what to do before an upgrade: [changelog](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/CHANGELOG.md).
+
           ## Container images
 
           Docker Hub:

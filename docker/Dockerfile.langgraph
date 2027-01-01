@@ -68,7 +68,7 @@ RUN install -d -o 10001 -g 0 -m 0770 /config /knowledge /data \
     && chmod -R a+rX /opt/models
 
 # Source labels must not invalidate OS updates or filesystem preparation.
-ARG OWA_VERSION=0.2.0
+ARG OWA_VERSION=0.3.0
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="open-workflow-agent-langgraph" \
       org.opencontainers.image.version="$OWA_VERSION" \

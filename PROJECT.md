@@ -7,6 +7,26 @@
 - `TODO.md` — ordered backlog and any blocked-task deferrals.
 - `AGENTS.md` — mandatory repository/contributor rules.
 
+## Release candidate v0.3.0 — 2027-01-01
+
+Prepared, not published. `v0.2.0` stays the current formal release until the publication is recorded here. The versions of all packages,
+images and documents are set to `0.3.0`. The candidate contains `main` at `3f4ecd3` and only changes versions, release documents and
+the version that MCP clients announce.
+
+An upgrade was tried with the 0.2.0 server and a SQLite database on both engines. Approvals and memory are kept. Waiting invocations and schedules
+of 0.2.0 are refused, and the [upgrade notes](docs/troubleshooting.md#upgrade-notes) say what to do. An upgrade with PostgreSQL was not tried.
+
+Publication needs the decision of the owner, and then, in this order:
+
+1. Set the repository variables `OWA_AUTOMATIC_CI` and `OWA_AUTOMATIC_RELEASES` to `true`. The release workflow starts only after a CI run that
+   a push to `main` started, and not after one that was started by hand.
+2. Merge the release pull request, and put the tag `v0.3.0` on the merge commit before its CI run ends.
+3. Record the run numbers and the digests of the four images here, and say that `v0.3.0` is the current formal release here and in
+   `Project Definition.md`.
+
+While both variables are `true`, each further push to `main` that starts CI also publishes `latest`. Rollback references are the images of
+[v0.2.0](#formal-release-v020--2026-09-12).
+
 ## Development cleanup — 2026-10-25
 
 Automatic validation jobs now require `OWA_AUTOMATIC_CI=true`; manual validation

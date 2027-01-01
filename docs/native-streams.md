@@ -1,8 +1,8 @@
 # Declared native stream observations
 
 The opt-in LangGraph source profile `langgraph.streams@1.0.0` observes task data
-through the pinned SDK's native `values` and `updates` streams. It requires a
-build containing this source; it is not yet in a published runtime image.
+through the pinned SDK's native `values` and `updates` streams. The images
+include it from 0.3.0 on.
 Default installations advertise no native-stream capability. The existing
 sanitized lifecycle and A2A streams keep their separate contracts.
 

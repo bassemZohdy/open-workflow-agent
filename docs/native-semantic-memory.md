@@ -7,7 +7,7 @@ There is no external embedding API, runtime model download or startup package
 installation. SQLite remains the embedded default. PostgreSQL additionally
 requires a deployment with the `vector` extension available to its runtime
 schema; ordinary PostgreSQL without that extension cannot advertise this profile.
-This source profile is not yet in a published image. S4-02 remains open.
+The images include this profile from 0.3.0 on. S4-02 remains open.
 
 Mount [semantic-memory.yaml](../examples/semantic-memory.yaml) as the runtime
 configuration and [the workflow](../examples/semantic-memory-workflow.yaml) at

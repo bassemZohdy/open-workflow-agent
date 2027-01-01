@@ -3,8 +3,8 @@
 The opt-in LangGraph source profile `langgraph.state.update@1.0.0` manages the
 data of a waiting invocation. It uses the existing native checkpoint store,
 common execution lease and immutable control receipts. SQLite is the embedded
-default; PostgreSQL is optional. This source profile is not yet a published
-image, and S4-02 remains open.
+default; PostgreSQL is optional. The images include this profile from
+0.3.0 on, and S4-02 remains open.
 
 Mount the [bootstrap configuration](../examples/native-state-updates.yaml) and
 [OWS workflow](../examples/native-state-updates-workflow.yaml) under `/config`,

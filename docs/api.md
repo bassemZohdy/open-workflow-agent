@@ -92,6 +92,10 @@ Successful response shape:
 
 Common lifecycle states are `running`, `waiting`, `completed`, `faulted`, and `cancelled`.
 
+A workflow that reaches a `wait` or a `listen` answers with `waiting` at once and goes on by itself when the time has passed or the event
+has arrived. To get its result, watch the lifecycle events for `WorkflowCompleted` and then call `resume` with the `invocation_id`: for
+a completed invocation this returns the stored `output` and runs nothing again. Before that, `resume` would wake the wait early.
+
 ## Resume an invocation
 
 ```http
