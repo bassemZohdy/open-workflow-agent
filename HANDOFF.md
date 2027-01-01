@@ -47,7 +47,7 @@ of PRs #151, #159 and #160, and the `codex/` branches.
 
 - **S4-02:** the rest of T50. The `tools` stream profile passed all six hosted workflows at `02fbf9c`.
 - **S4-03:** the JavaScript engine is a component, not a complete adapter. The decisions above block most of the rest.
-- **S4-04:** 245 of the 443 proposed tests run on ADK, LangGraph Python and JavaScript. 198 are open: 40 whole-feature tests and 158
+- **S4-04:** 250 of the 443 proposed tests run on ADK, LangGraph Python and JavaScript. 193 are open: 40 whole-feature tests and 153
   about one schema field. T23 has cases, and only a decision on binary events is open. 33 of the 774 schema constraints are unmapped. The
   [coverage bridge](resources/compatibility/README.md) has each one.
 

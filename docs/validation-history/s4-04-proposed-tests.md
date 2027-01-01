@@ -252,6 +252,9 @@ of the machine is another one than that of the schedule. The five for T25:
 - `on` two events starts a run for each complete pair. The first event comes before a kill and the second after it. An
   event that comes twice counts once.
 
+These five also cover the field tests `P-AS007` and `P-AS024` to `P-AS027`, `schedule` and what it can hold: each case shows
+the effect of its field, and the schema refuses wrong values of it.
+
 In the four for T60 the process is killed when a run is due but not yet created, or when it is created but has not begun, for
 `every` and for `after`. Then 67 seconds pass. Each slot leads to one run:
 
