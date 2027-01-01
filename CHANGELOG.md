@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   controllers use the same FastAPI and Uvicorn. The MCP, A2A and gRPC packages stay at their reviewed versions.
 - The Kubernetes sandbox controller image uses Python 3.15 instead of 3.14, and its build fails when `pip`, `setuptools`
   or `ensurepip` is left in the image. The Docker sandbox controller image uses Docker CLI 29.10.2.
+- The separate core package (`core/pyproject.toml`) pins the same versions as the root package, and a test keeps it that way.
 - FastEmbed is updated to 0.10.0 and NumPy to 2.6.0. LangGraph semantic memory binds an index to the exact library versions,
   so an existing index needs a new binding ID and an empty collection. Knowledge bases and other memory are not affected.
 - Templates such as `https://example.test/items/{id}` in the addresses of `http`, `openapi`, `mcp`,

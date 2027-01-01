@@ -1,6 +1,6 @@
 # Third-party source attribution
 
-The runtime depends on [jq.py 1.12.0](https://github.com/mwilliamson/jq.py/tree/1.12.0),
+The runtime depends on [jq.py 1.13.0](https://github.com/mwilliamson/jq.py/tree/1.13.0),
 licensed under BSD-2-Clause. Its wheels bundle [jq 1.8.2](https://github.com/jqlang/jq/tree/jq-1.8.2)
 (MIT with bundled component notices) and Oniguruma (BSD-2-Clause).
 Those dependency distributions retain their own licenses; no jq source is
