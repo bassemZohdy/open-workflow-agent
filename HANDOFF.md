@@ -5,7 +5,7 @@ verified status; this page only gathers the open ends.
 
 ## Where the work stands
 
-- The dependency updates of January are in PR #163, and the `tools` stream profile of S4-02 is in a pull request after it. The
+- The dependency updates of January were merged with PR #163, and the `tools` stream profile of S4-02 is in a pull request after it. The
   [maintenance list in TODO.md](TODO.md) has what was updated and what was left on purpose, and the [changelog](CHANGELOG.md) the
   changes.
 - The Dependabot updates of December are done (PRs #157, #158, #160 and #161).

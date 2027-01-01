@@ -49,7 +49,7 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 - [x] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
 - [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification) with its open stream modes and hosted qualification.
 
-M1 to M6 are in PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
+M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
 [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089415589), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089417324) and
 [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089419409).
