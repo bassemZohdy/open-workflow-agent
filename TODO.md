@@ -50,6 +50,7 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 - [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification). Its last stream mode, `tools`, passed all six hosted workflows at `02fbf9c`. The
   rest of T50 is open.
 - [x] **X1** — Run [`use.extensions`](docs/task-extensions.md), tasks before and after others, on ADK, LangGraph and JavaScript. Local evidence; hosted CI is open.
+- [x] **X2** — Run [functions of a catalog](docs/s4-03-javascript-execution-acceptance.md#functions-of-a-catalog) in the JavaScript engine, as Python does. Local evidence; hosted CI is open.
 
 M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
@@ -448,7 +449,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 240 are
+  cover the full proposed inventory. Of the 443 proposed tests, 245 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

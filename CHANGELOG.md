@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   keep a run in a SQLite file, which Node reads and writes without a new dependency; the same
   call then continues the run after a crash or restart and never repeats a call to the outside.
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
+  Its workflows can call functions of a catalog, whose documents the host gives; nothing is fetched.
   The host receives the identity of each run and its children; the workflow fingerprint is the one that the Python engines give.
   It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form, and those of the specification.
   Runs, schedules and events can have an owner, so that events of one customer never reach the runs of another one.

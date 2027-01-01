@@ -10,10 +10,12 @@ type Section = (typeof REUSABLE_SECTIONS)[number];
 const MAX_FUNCTION_DEPTH = 32;
 /** Calls that a workflow function cannot replace: protocols, and `name:version@catalog`. */
 const PROTOCOLS = new Set(["http", "mcp", "a2a", "openapi", "grpc", "asyncapi"]);
-const CATALOG_CALL = /^[a-z0-9][a-z0-9-]*:([A-Za-z0-9.+-]+)@[A-Za-z][A-Za-z0-9_-]*$/;
+export const CATALOG_CALL = /^([a-z0-9][a-z0-9-]*):([A-Za-z0-9.+-]+)@([A-Za-z][A-Za-z0-9_-]*)$/;
 const NUMBER = "(?:0|[1-9][0-9]*)";
 const PRERELEASE = `(?:${NUMBER}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)`;
 const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-${PRERELEASE}(?:\\.${PRERELEASE})*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$`);
+
+export const isVersion = (text: string): boolean => VERSION.test(text);
 
 export class ReusableError extends Error {
   constructor(message: string, readonly reference: string, readonly code: "workflow_semantic_error" | "unsupported_workflow_feature" = "workflow_semantic_error") {
@@ -84,7 +86,7 @@ export class Reusable {
     const heights = new Map<string, number>();
     for (const name of calls.keys()) height(name, calls, heights, []);
     for (const name of calls.keys()) {
-      if (PROTOCOLS.has(name) || VERSION.test(CATALOG_CALL.exec(name)?.[1] ?? "")) {
+      if (PROTOCOLS.has(name) || isVersion(CATALOG_CALL.exec(name)?.[2] ?? "")) {
         throw new ReusableError("reusable functions cannot shadow protocol or catalog calls", `/use/functions/${pointer(name)}`);
       }
     }

@@ -50,13 +50,15 @@ test("calls outside the profile are rejected before the model is reached", async
   const model = scriptedModel({ responses: ["unused"] }, prompts);
   const first = { a: { call: LLM } };
   for (const task of [
-    { call: "llm" }, { call: "llm:2.0.0@default" }, { call: "llm:1.0.0@other" }, { call: "agent" }, { call: "agent:2.0.0@default" },
+    { call: "llm" }, { call: "llm:2.0.0@default" }, { call: "agent" }, { call: "agent:2.0.0@default" },
     { call: "custom" }, { call: "http", with: { method: "get", endpoint: "https://example.test" } },
   ]) {
     const error = await fault(executeLiteralWorkflow(workflow([first, { t: task }]), {}, { model }));
     assert.equal(error.code, "unsupported_workflow_feature");
     assert.equal(error.reference, "/do/1/t");
   }
+  const undeclared = await fault(executeLiteralWorkflow(workflow([first, { t: { call: "llm:1.0.0@other" } }]), {}, { model }));
+  assert.deepEqual(undeclared.asDict(), { code: "unsupported_workflow_feature", message: "catalog 'other' is not deployment-trusted", details: { function: "llm:1.0.0@other" } });
   const expression = await fault(executeLiteralWorkflow(workflow([first, { t: { call: LLM, with: { p: "${ $nope }" } } }]), {}, { model }));
   assert.equal(expression.code, "expression_error");
   assert.equal(expression.reference, "/do/1/t/with");

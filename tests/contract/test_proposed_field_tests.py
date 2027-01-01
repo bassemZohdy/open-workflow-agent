@@ -5,6 +5,7 @@ field and its outcome. With ``other`` instead, or without the field if ``other``
 outcome is a different one, so the field is not ignored. With an ``invalid`` value, or without a
 required field, the schema refuses the workflow. ``workflows`` holds what ``run`` can start.
 ``received`` holds the events that arrive before each run, and emitted events reach listeners too.
+``functions`` and ``schemas`` hold documents by their address; see ``resolved_documents``.
 ``engines/langgraph-js/test/proposed-tests.test.ts`` runs the same rows.
 """
 
@@ -21,6 +22,7 @@ from open_workflow_agent.config import RuntimeConfig
 from open_workflow_agent.errors import OwaError, WorkflowSchemaError
 from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
+from resolved_documents import compile_case
 from scripted_http_server import http_case
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,19 +68,19 @@ async def check(row, variants, tmp_path, engine_type, name):
                 other = variant == "other"
                 workflow = changed(row, row["other"]) if other else row["workflow"]
                 expected = row["other"]["expected"] if other else row["expected"]
-                assert await outcome(row, workflow, services, engine, name) == expected
+                assert await outcome(row, workflow, services, engine, name, tmp_path) == expected
     finally:
         await engine.shutdown()
         services.close()
 
 
-async def outcome(row, workflow, services, engine, name):
+async def outcome(row, workflow, services, engine, name, tmp_path):
     model = services.model
     script = row.get("model", {})
     model.response = copy.deepcopy(script.get("responses"))
     model.failures = script.get("failures", 0)
     try:
-        plan = compile_workflow(definition(row, workflow))
+        plan = await compile_case(row, definition(row, workflow), services, tmp_path)
     except OwaError as error:
         return {"refused": error.code}
     # The plan keeps the definition as it was written.
@@ -123,7 +125,7 @@ def test_rows_change_the_field_that_the_tracker_names():
         (ROOT / "resources/compatibility/feature-tracker.json").read_text(encoding="utf-8")
     )
     names = {test["id"]: test["name"].split("Field constraint ")[-1] for test in tracker["tests"]}
-    assert len({row["id"] for row in ROWS}) == len(ROWS) == 186
+    assert len({row["id"] for row in ROWS}) == len(ROWS) == 207
     for row in ROWS:
         node, key = parent(row["workflow"], row["at"])
         assert node[key] is not None

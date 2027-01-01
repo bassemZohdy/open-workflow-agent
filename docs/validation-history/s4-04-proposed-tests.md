@@ -53,6 +53,7 @@ make at least one case fail.
 | T13 | 20 | `map`, `select` and `reduce`, and null, false, zero and empty values, give the same JSON and the same truth. Several results and no result are faults. Wrong syntax, unknown functions, the environment, input streams, time, diagnostics and process control are refused before the run; the same words as fields, keys or own definitions work. |
 | T22 | 12 | `one`, `all` in the order of arrival, `any`, and `any` until a condition or until events. With an event missing, `all` and `until` do not complete. The event that ends an `any` is taken but is not part of the result. |
 | T21 | 2 | An event with a source and ID that are already known counts once, and does not start an action again. All events here came before the listener. A [third case](#proposed-restart-run) has an event after cancellation. |
+| T42 | 14 | Two exact versions of a function side by side, JSON and YAML, its data flow, the time limit of the caller that it names, and its failure at the calling task. A missing function, another version, a range and an undeclared catalog are refused before the run. A [Node test](../../engines/langgraph-js/test/function-catalog.test.ts) changes the function of a stored run, which then does not continue; [Python tests](../../tests/contract/test_catalog_bindings.py) show that the content is frozen and part of the fingerprint. A function cannot call another one, so there is no recursion. |
 | T43 | 5 | An extension calls a function that the workflow also uses. Functions called by an extension are not extended, so nothing recurs without end. Extensions in a loop run for each item. Unknown names and transitions are refused before the run. |
 | T73 | 5 | `all`, one type, several extensions of different types, `composite`, and tasks inside a function. |
 | T74 | 8 | A condition that is true, false or fails, with and without `${ }`, its input and variables, and a skipped task. |
@@ -85,7 +86,7 @@ Notes on the evidence:
 365 proposed tests, `P-AS001` to `P-AS365`, are each about one field of the official schema.
 A valid value must be kept and have an effect, a wrong value must be refused, and a parent
 test such as T12 must pass. [A second fixture](../../tests/fixtures/proposed-field-tests.json)
-covers 203 of them, whose parents are T04, T06, T12, T17, T18, T22, T36, T40, T43 and T55:
+covers 207 of them, whose parents are T04, T06, T12, T17, T18, T22, T36, T40, T43 and T55:
 
 - The definition that each language loads equals the written one.
 - Two values of the field, or a value and no value, give two different outcomes. For most fields

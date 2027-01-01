@@ -502,7 +502,7 @@ call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: real providers, external catalog functions, and
+Not included: real providers and
 protocol calls. The text of an answer can be [observed](#native-events). Only a [stored run](#stored-runs) keeps a record of its
 calls: any other workflow that starts again calls the model and any tools again.
 
@@ -871,6 +871,28 @@ The comparisons are local. S4-03 remains open.
 stored run continues after a restart. The shared cases of the
 [proposed tests](validation-history/s4-04-proposed-tests.md) T43 and T73 to T78 cover it. Three more cover the native events.
 They passed locally on 2027-01-01.
+
+<a id="functions-of-a-catalog"></a>
+
+## Functions of a catalog
+
+A call such as `echo:1.0.0@trusted` runs a function of a catalog in `use.catalogs`. The engine fetches nothing:
+the host gives the documents in `catalogFunctions`, by their exact address, in the
+[layout of the specification](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md#catalog).
+As in Python:
+
+- A function is one call of HTTP, OpenAPI, MCP or A2A. It cannot call another function or run a program, and may not
+  hold credentials. Only a named time limit comes from the workflow that calls it.
+- Every address that it calls must be `https`, and its host allowed in `http`.
+- Versions are exact. The document, its address and its digest are part of the workflow's fingerprint, so a stored run does
+  not continue with a changed function.
+- Errors and events name the task that calls it.
+
+Known differences: a document that no workflow could use is refused as soon as the host gives it, also when nothing calls it,
+and a catalog with authentication is not supported. `endpoint` is trusted because the host lists each function.
+
+14 shared cases of the [proposed test](validation-history/s4-04-proposed-tests.md) T42, three shared fingerprints and seven Node
+tests cover this. They passed locally on 2027-01-01.
 
 ## Ending the workflow from a fork
 

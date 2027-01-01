@@ -34,8 +34,9 @@ import {
   type Detail, lifecycleEvent, type LifecycleEvent, type LifecycleEventType, type Occurrence, specificationError, specificationEvent,
   type SpecificationEvent, type SpecificationEventKind,
 } from "./lifecycle-events.js";
+import { admitFunctions, CatalogError, FunctionCatalogs, type FunctionDocuments, hasCredentials, hasOnlySecureAddresses, type ImportedFunction } from "./function-catalog.js";
 import { type Address, WorkflowCatalog } from "./workflow-catalog.js";
-import { loadWorkflowDefinition, parseWorkflowDocument, WorkflowDefinitionError, workflowSource } from "./workflow-definition.js";
+import { loadWorkflowDefinition, parseWorkflowDocument, sourceValue, WorkflowDefinitionError, workflowSource } from "./workflow-definition.js";
 
 type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkflow: boolean }>;
 /**
@@ -43,7 +44,8 @@ type SwitchCase = Readonly<{ name: string; when?: Json; next: string; endsWorkfl
  * `body` that of the function.
  */
 /** `hook` is set within an extension, whose tasks are not extended themselves, nor are functions they call. */
-type Scope = Readonly<{ bindings: readonly string[]; call?: string; body?: string; hook?: true }>;
+/** `source` is set inside a catalog function: what goes wrong there is reported at the task that calls it. */
+type Scope = Readonly<{ bindings: readonly string[]; call?: string; body?: string; hook?: true; source?: string }>;
 /** Task-level data flow. `$context` changes only through `exported`. */
 type DataFlow = Readonly<{
   condition?: Json; from?: Json; as?: Json; exported?: Json;
@@ -85,6 +87,8 @@ type Task = Readonly<{
   wait?: Json;
   /** Which events a `listen` task takes, and what it does with each one. */
   listener?: Readonly<{ to: Json; read: ReadMode; item: string; at: string; children: readonly Task[]; flow: DataFlow }>;
+  /** The call is that of a catalog function. */
+  imported?: true;
   /** `with` of a call. Without it the call gets the task input. */
   payload?: Json;
   children?: readonly Task[];
@@ -131,7 +135,7 @@ const State = Annotation.Root({
 
 export class WorkflowExecutionError extends Error {
   constructor(
-    readonly code: "unsupported_workflow_feature" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error" | "event_validation_error" | "invocation_cancelled",
+    readonly code: "unsupported_workflow_feature" | "workflow_schema_error" | "workflow_semantic_error" | "workflow_execution_error" | "expression_error" | "model_error" | "tool_error" | "event_validation_error" | "invocation_cancelled",
     message: string,
     readonly reference: string,
     readonly problem?: Readonly<Record<string, Json>>,
@@ -447,6 +451,8 @@ async function act(task: Task, run: Run, send: (sent: () => void) => Promise<Jso
 
 async function callHost(task: Task, data: Json, variables: Variables, run: Run, intend: () => void): Promise<Json> {
   const value = callAddresses(task, callInput(run.jq, task, data, variables), data);
+  if (task.imported && hasCredentials(value)) throw new WorkflowExecutionError("unsupported_workflow_feature", "external catalog invocation authorization headers are disabled", task.reference);
+  if (task.imported && !hasOnlySecureAddresses(value)) throw new WorkflowExecutionError("unsupported_workflow_feature", "external catalogs require absolute HTTPS endpoints", task.reference);
   // Until these send their operation, nothing has changed and the outcome is known.
   let sent = !["openapi", "mcp", "a2a"].includes(task.completion!);
   if (sent) intend();
@@ -653,17 +659,12 @@ function admitReusable(definition: Record<string, Json>, source: Record<string, 
   const use = definition.use;
   if (object(use)) {
     for (const [section, entries] of Object.entries(use)) {
-      if (!["functions", "extensions", ...REUSABLE_SECTIONS].includes(section) && Object.keys(entries as object).length > 0) reject(`/use/${pointer(section)}`);
+      if (!["functions", "extensions", "catalogs", ...REUSABLE_SECTIONS].includes(section) && Object.keys(entries as object).length > 0) reject(`/use/${pointer(section)}`);
     }
   }
   const functions = object(source.use) ? source.use.functions : undefined;
   const reusable = new Reusable(use, object(functions) ? Object.keys(functions) : []);
-  try {
-    reusable.check(definition);
-  } catch (error) {
-    if (!(error instanceof ReusableError)) throw error;
-    throw new WorkflowExecutionError(error.code, error.message, error.reference);
-  }
+  refusing(() => reusable.check(definition));
   return reusable;
 }
 
@@ -811,7 +812,7 @@ const RUN_VARIABLES = ["workflow", "runtime"];
 const ROOT_SCOPE: Scope = { bindings: RUN_VARIABLES };
 
 /** What compiling the scopes of a workflow shares. `used` collects the functions that something calls, and the references of extensions. */
-type Admission = { tasks: number; readonly namesEvent: boolean; readonly events: boolean; readonly stored: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string>; readonly schemas: SchemaDocuments };
+type Admission = { tasks: number; readonly namesEvent: boolean; readonly events: boolean; readonly stored: boolean; readonly calls: ReadonlyMap<string, NonNullable<Task["completion"]>>; readonly jq: Jq; readonly reusable: Reusable; readonly used: Set<string>; readonly schemas: SchemaDocuments; readonly catalogs: FunctionCatalogs };
 /** Where events place a scope: inside a function, below its call, as in core. */
 function observedScope(reference: string, { call, body }: Scope): string {
   return call === undefined || body === undefined ? reference : `${call}/${body.slice(body.lastIndexOf("/") + 1)}${reference.slice(body.length)}`;
@@ -829,7 +830,7 @@ function compileScope(
     const [name, body] = Object.entries(entry)[0];
     const place = branch === "function" ? reference : `${reference}/${branch ?? index}`;
     if (name.length === 0 || Buffer.byteLength(name, "utf8") > 256) reject(place);
-    const taskReference = `${place}/${pointer(name)}`;
+    const taskReference = scope.source ?? `${place}/${pointer(name)}`;
     if (names.has(name)) {
       throw new WorkflowExecutionError("workflow_semantic_error", "duplicate task name in scope", taskReference);
     }
@@ -866,7 +867,7 @@ function compileScope(
     const flow = compileDataFlow(budget, body, taskReference, outer);
     const timeout = compileTimeout(budget.reusable.resolve(body.timeout, "timeouts", `${taskReference}/timeout`), `${taskReference}/timeout`);
     const { next, ends } = resolve(body.then ?? "continue", `${taskReference}/then`);
-    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "payload" | "child" | "detached" | "event" | "listener" | "wait">;
+    let operation: Pick<Task, "value" | "dynamic" | "children" | "problem" | "attempt" | "handler" | "branches" | "compete" | "cases" | "fallback" | "loop" | "completion" | "imported" | "payload" | "child" | "detached" | "event" | "listener" | "wait">;
     if (isLoop) {
       const spec = body.for;
       if (!object(spec) || typeof spec.in !== "string" || Object.keys(spec).some((field) => !["each", "in", "at"].includes(field))
@@ -900,7 +901,7 @@ function compileScope(
       const called = budget.reusable.functions.get(body.call as string);
       // Besides the workflow's functions, only the calls that the host has made possible.
       const completion = called === undefined ? budget.calls.get(body.call as string) : undefined;
-      if (called === undefined && completion === undefined) reject(taskReference);
+      const imported = called === undefined && completion === undefined ? findFunction(budget, body.call as string, taskReference) : undefined;
       const at = `${taskReference}/with`;
       const payload = body.with === undefined ? undefined : bounded(body.with, at);
       if (completion === "http") admitHttpArguments(body.with, at);
@@ -911,7 +912,9 @@ function compileScope(
       operation = {
         ...(payload === undefined ? {} : { payload }),
         // Every call gets its own copy of the function, which cannot see the caller's loop and error variables.
-        ...(called === undefined ? { completion } : { children: compileFunction(body.call as string, `${observedScope(taskReference, scope)}/call`, budget, depth + 1, scope.hook) }),
+        ...(imported !== undefined ? { children: compileImported(body.call as string, imported, taskReference, `${observedScope(taskReference, scope)}/call`, budget, depth + 1, scope.hook) }
+          : called === undefined ? { completion } : { children: compileFunction(body.call as string, `${observedScope(taskReference, scope)}/call`, budget, depth + 1, scope.hook) }),
+        ...(scope.source === undefined ? {} : { imported: true }),
       };
     }
     else if (Object.hasOwn(body, "run")) {
@@ -1038,7 +1041,7 @@ function compileScope(
 
 /** What the workflow's extension adds to a task, if there is one for it. */
 function compileHooks(body: Record<string, unknown>, task: string, budget: Admission, depth: number, scope: Scope): Pick<Task, "hooks"> {
-  const extension = scope.hook ? undefined : budget.reusable.extensionOf(body);
+  const extension = scope.hook || scope.source !== undefined ? undefined : budget.reusable.extensionOf(body);
   if (extension === undefined) return {};
   budget.used.add(extension.reference);
   return { hooks: compileExtension(extension, observedScope(task, scope), budget, depth + 1) };
@@ -1056,6 +1059,30 @@ function compileFunction(name: string, call: string, budget: Admission, depth: n
   budget.used.add(name);
   const body = `/use/functions/${pointer(name)}`;
   return compileScope([{ [name]: budget.reusable.functions.get(name) }], "/use/functions", budget, depth, "function", { ...ROOT_SCOPE, call, body, ...(hook && { hook }) });
+}
+
+/** The function that a call imports from a catalog of the workflow. */
+function findFunction({ catalogs, reusable }: Admission, call: string, reference: string): ImportedFunction {
+  const imported = refusing(() => catalogs.find(call));
+  if (imported === undefined) reject(reference);
+  refusing(() => reusable.resolve(imported.definition.timeout, "timeouts", `${reference}/timeout`));
+  return imported;
+}
+
+/** The function is a task of its own below the call, which extensions leave alone. */
+function compileImported(call: string, { definition }: ImportedFunction, source: string, scope: string, budget: Admission, depth: number, hook?: true): readonly Task[] {
+  return compileScope([{ [call]: sortKeys(definition as Json) }], source, budget, depth, "function", { ...ROOT_SCOPE, call: scope, source, ...(hook && { hook }) });
+}
+
+/** Reports what is wrong with `use` or a function of a catalog like any other reason to refuse a workflow. */
+function refusing<T>(step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    if (error instanceof ReusableError) throw new WorkflowExecutionError(error.code, error.message, error.reference);
+    if (!(error instanceof CatalogError)) throw error;
+    throw new WorkflowExecutionError(error.code, error.message, "", undefined, undefined, error.details);
+  }
 }
 
 type Outcome = { data: Json; context: Json; ended: boolean; /** The scope was left with `exit`. */ exited?: boolean };
@@ -1531,13 +1558,13 @@ type AdmittedWorkflow = Readonly<{
   from?: Json; as?: Json; inputSchema?: Json; outputSchema?: Json; timeout?: number; schedule?: Schedule;
 }>;
 
-type HostFunctions = Pick<Admission, "calls" | "events" | "stored"> & Readonly<{ schemas: SchemaSources }>;
+type HostFunctions = Pick<Admission, "calls" | "events" | "stored"> & Readonly<{ schemas: SchemaSources; catalogFunctions: FunctionDocuments }>;
 /** The schema documents of the host, and the text of each that is a part of the fingerprint. */
 type SchemaSources = Readonly<{ documents: ReadonlyMap<string, Json>; records: ReadonlyMap<string, string> }>;
 const digest = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /** Admission precedes graph construction and execution. `observed` tells whether the host receives native events. */
-function admitWorkflow(jq: Jq, text: string, loaded: Record<string, Json>, { calls, events, stored, schemas: { documents, records } }: HostFunctions, observed: boolean): AdmittedWorkflow {
+function admitWorkflow(jq: Jq, text: string, loaded: Record<string, Json>, { calls, events, stored, schemas: { documents, records }, catalogFunctions }: HostFunctions, observed: boolean): AdmittedWorkflow {
   const definition = sortKeys(loaded) as Record<string, Json>;
   if (Object.keys(definition).some((field) => !["document", "do", "input", "output", "timeout", "use", "evaluate", "schedule"].includes(field))) reject("/");
   const { language = "jq", mode = "strict" } = (definition.evaluate ?? {}) as Record<string, Json>;
@@ -1552,7 +1579,7 @@ function admitWorkflow(jq: Jq, text: string, loaded: Record<string, Json>, { cal
   const schemas = new SchemaDocuments(documents);
   const inputSchema = compileDataSchema(definition, "input", "", schemas);
   const outputSchema = compileDataSchema(definition, "output", "", schemas);
-  const admission: Admission = { tasks: 0, namesEvent: JSON.stringify(definition).includes("$event"), calls, events, stored, jq, reusable, used: new Set(), schemas };
+  const admission: Admission = { tasks: 0, namesEvent: JSON.stringify(definition).includes("$event"), calls, events, stored, jq, reusable, used: new Set(), schemas, catalogs: refusing(() => new FunctionCatalogs(sourceValue(text), catalogFunctions)) };
   const tasks = compileScope(definition.do, "/do", admission);
   const schedule = definition.schedule === undefined ? undefined : compileSchedule(jq, definition.schedule as Record<string, Json>);
   // As in core, functions that nothing calls must be valid too, and extensions of no task.
@@ -1560,7 +1587,9 @@ function admitWorkflow(jq: Jq, text: string, loaded: Record<string, Json>, { cal
   for (const extension of reusable.extensions) if (!admission.used.has(extension.reference)) compileExtension(extension, extension.reference, admission, 0);
   const source = workflowSource(text);
   const used = [...schemas.opened].sort(byCodePoint).map((uri) => records.get(uri)!);
-  const fingerprint = digest(used.length === 0 ? source : `{"imports":[],"resources":[${used.join(",")}],"source":${source}}`);
+  const imports = admission.catalogs.records();
+  const resources = used.length === 0 ? "" : `"resources":[${used.join(",")}],`;
+  const fingerprint = digest(used.length + imports.length === 0 ? source : `{"imports":[${imports.join(",")}],${resources}"source":${source}}`);
   return { jq, definition, source, fingerprint, tasks, extensions, from, as, inputSchema, outputSchema, timeout, schedule };
 }
 
@@ -1742,7 +1771,7 @@ export function literalExecutionCapabilities() {
     engine: "langgraph-js", experimental: true, dsl: "1.0.3",
     tasks: ["set", "do", "raise", "try", "fork", "switch", "for", "call", "run", "emit", "listen", "wait"], waits: "in_process", runs: ["workflow"], detachedRunsRequire: "host_store", transitions: ["continue", "exit", "end", "scope_task_name"],
     expressions: true, expressionScope: ["set", "with", "wait", "emit.event", "listen.to", "foreach.output.as", "foreach.export.as", "run.workflow.input", "switch.when", "for.in", "while", "if", "input.from", "output.as", "export.as", "catch.when", "catch.exceptWhen", "retry.when", "retry.exceptWhen"],
-    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: false,
+    expressionVariables: ["workflow", "runtime", "task", "context", "input", "output"], jq: "1.8.2", evaluationModes: ["strict", "loose"], dataSchemas: "2020-12-subset", schemaResources: "host_schemas", catalogCalls: "host_functions",
     timeouts: ["workflow", "task"], reusable: [...REUSABLE_SECTIONS, "functions", "extensions"], calls: [MODEL_CALL, AGENT_CALL, HTTP_CALL, OPENAPI_CALL, MCP_CALL, A2A_CALL], httpRequires: "host_allowed_hosts", emitRequires: "host_events", listenRequires: "host_store", schedules: ["after", "every", "cron", "on"], scheduleRequires: "host_store", eventReadModes: ["data", "envelope", "raw"], agentTools: "host_supplied", maxAgentRounds: MAX_AGENT_ROUNDS, callsRequire: "host_model", nativeExtensions: STREAM_PROFILES, nativeExtensionsRequire: "host_observer",
     persistence: "host_store", recovery: "same_call", publicInvocationIdentity: false,
     maxTasks: MAX_TASKS, maxSteps: MAX_STEPS, maxScopeDepth: MAX_SCOPE_DEPTH, maxValueBytes: MAX_VALUE_BYTES, maxWorkflows: MAX_WORKFLOWS, maxChildDepth: MAX_CHILD_DEPTH, maxChildren: MAX_CHILDREN, maxSchemas: MAX_SCHEMAS,
@@ -1762,6 +1791,12 @@ export type WorkflowOptions = HostOptions & EventOptions & Readonly<{
    * their exact `https` address. Nothing is fetched: a workflow that needs another one is rejected.
    */
   schemas?: Readonly<Record<string, string>>;
+  /**
+   * The functions of the catalogs in `use.catalogs`, as JSON or YAML, by the exact `https` address of their
+   * `function.yaml`. Nothing is fetched: a workflow that calls another one is rejected. A function is one call
+   * of HTTP, OpenAPI, MCP or A2A, and reaches only `https` addresses at the hosts in `http`.
+   */
+  catalogFunctions?: Readonly<Record<string, string>>;
   /**
    * Receives the native events of a workflow that requires `langgraph.streams@1.0.0`, in order and all
    * of them before the run settles. A workflow that requires them is rejected without it. A slow
@@ -1853,7 +1888,7 @@ async function prepare(source: string | undefined, options: WorkflowOptions): Pr
   const calls = new Map<string, NonNullable<Task["completion"]>>([
     ...(host === undefined ? [] : [[MODEL_CALL, "llm"], [AGENT_CALL, "agent"]] as const), ...(http === undefined ? [] : [[HTTP_CALL, "http"], [OPENAPI_CALL, "openapi"], [MCP_CALL, "mcp"], [A2A_CALL, "a2a"]] as const),
   ]);
-  const functions: HostFunctions = { calls, events: events !== undefined, stored: options.storage !== undefined, schemas: admitSchemas(options.schemas ?? {}) };
+  const functions: HostFunctions = { calls, events: events !== undefined, stored: options.storage !== undefined, schemas: admitSchemas(options.schemas ?? {}), catalogFunctions: await admitFunctions(options.catalogFunctions ?? {}) };
   const text = source ?? JSON.stringify(DEFAULT_WORKFLOW);
   const workflow = admitWorkflow(jq, text, await loadWorkflowDefinition(text) as Record<string, Json>, functions, report !== undefined);
   const catalog = await admitCatalog(jq, workflows, functions);
