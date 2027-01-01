@@ -278,6 +278,9 @@ def _check_native_configuration() -> None:
     )
 
 
+_DESCRIPTORS = frozenset({"workflow", "task", "_extended_task"})
+
+
 def _bindings(variables: Mapping[str, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in variables.items():
@@ -287,7 +290,7 @@ def _bindings(variables: Mapping[str, Any]) -> dict[str, Any]:
             raise ExpressionError("invalid expression variable binding")
         # Descriptor wrappers surround independently bounded raw input and
         # definitions. Do not count those wrappers against the user-data limit.
-        validate_expression_data(value, max_depth=68 if key in {"workflow", "task"} else 64)
+        validate_expression_data(value, max_depth=68 if key in _DESCRIPTORS else 64)
         result[key] = copy.deepcopy(value)
     return result
 

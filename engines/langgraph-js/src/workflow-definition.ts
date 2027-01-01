@@ -281,7 +281,10 @@ export function parseWorkflowDocument(source: string): unknown {
 }
 
 /** The text of a document that `parseWorkflowDocument` accepts, as core keeps it. */
-export const workflowSource = (source: string): string => sourceJson(parseDocument(source, { intAsBigInt: true }).toJS());
+export const workflowSource = (source: string): string => sourceJson(sourceValue(source));
+
+/** The content of such a document, with integers as `bigint`, which tells them from fractions. */
+export const sourceValue = (source: string): unknown => parseDocument(source, { intAsBigInt: true }).toJS();
 
 /** Parse and validate a YAML or JSON document against the pinned official OWS 1.0.3 schema. */
 export async function loadWorkflowDefinition(

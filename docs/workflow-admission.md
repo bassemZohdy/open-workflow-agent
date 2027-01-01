@@ -30,8 +30,8 @@ switch defaults, iteration and graceful end behavior.
 Reusable functions, errors, retry policies and timeouts resolve during
 admission and execute through the common task pipeline. See the
 [resolution and identity contract](reusable-definitions.md).
-`use.authentications`, `extensions` and `secrets` remain rejected until their
-security/extension stages. Catalog calls retain the existing
+`use.extensions` runs tasks [before and after others](task-extensions.md).
+`use.authentications` and `secrets` remain rejected until their security stage. Catalog calls retain the existing
 deployment-controlled trust gate; declarations cannot authorize a remote
 catalog themselves. Metadata is inert; native extension admission is staged
 in S4-01.

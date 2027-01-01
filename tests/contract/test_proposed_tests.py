@@ -15,7 +15,8 @@ idempotency keys of the requests in the order in which they first appear. ``exte
 native extensions that the workflow requires, and ``unsupported`` the error of the engines without
 them. An engine whose SDK is not installed has none of them. ``received`` holds the events that
 arrive before the workflow starts. ``refused`` holds only the code of the refusal, because
-engines word some of them differently.
+engines word some of them differently. ``functions`` holds the documents of the catalog
+``trusted`` by their address. Their calls reach only the ``server`` of the case.
 """
 
 import asyncio
@@ -31,7 +32,7 @@ from open_workflow_agent.catalog import FakeModel
 from open_workflow_agent.config import RuntimeConfig
 from open_workflow_agent.errors import OwaError
 from open_workflow_agent.services import RuntimeServices
-from open_workflow_agent.workflow import compile_workflow
+from resolved_documents import compile_case
 from scripted_http_server import http_case
 
 CASES = json.loads(
@@ -102,7 +103,7 @@ async def test_proposed_tests_run_alike_on_every_engine(tmp_path, case, name, en
             }
 
             async def start():
-                plan = compile_workflow(definition)
+                plan = await compile_case(case, definition, services, tmp_path)
                 handle = services.invocations.create(
                     engine=name,
                     session_id=None,

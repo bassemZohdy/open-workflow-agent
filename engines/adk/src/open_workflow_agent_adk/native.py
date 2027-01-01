@@ -66,6 +66,7 @@ except ImportError:  # pragma: no cover - optional ADK db extra
 # canonical task reference, so replay is safe only when the external effect
 # honors the propagated idempotency key.
 ADK_RESUME_STRATEGY = "replay_with_stable_operation_ids"
+SESSION_TABLES = frozenset({"sessions", "events", "app_states", "user_states"})
 
 _RECEIPT_AUTHOR = "owa_receipt_dependencies"
 
@@ -958,10 +959,18 @@ class NativeAdkRunner:
                             "SELECT name FROM sqlite_master WHERE type = 'table'"
                         )
                     }
-                if not tables:
-                    return False
-                if not {"sessions", "events", "app_states", "user_states"}.issubset(tables):
-                    raise InvocationStateError("native scheduled storage schema is incomplete")
+                    if not tables:
+                        return False
+                    if not SESSION_TABLES.issubset(tables):
+                        if any(
+                            connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                            for table in sorted(SESSION_TABLES & tables)
+                        ):
+                            raise InvocationStateError(
+                                "native scheduled storage schema is incomplete"
+                            )
+                        # A process stopped while it created the tables, and stored nothing.
+                        return False
             except sqlite3.Error:
                 raise InvocationStateError("native scheduled storage could not be read") from None
         sessions = self._session_service(database_path)
@@ -988,8 +997,17 @@ class NativeAdkRunner:
                     tables = set(rows.scalars())
                     if not tables:
                         return False
-                    if not {"sessions", "events", "app_states", "user_states"}.issubset(tables):
-                        raise InvocationStateError("native scheduled storage schema is incomplete")
+                    if not SESSION_TABLES.issubset(tables):
+                        for table in sorted(SESSION_TABLES & tables):
+                            rows = await connection.execute(
+                                text(f"SELECT 1 FROM owa_adk.{table} LIMIT 1")
+                            )
+                            if rows.first() is not None:
+                                raise InvocationStateError(
+                                    "native scheduled storage schema is incomplete"
+                                )
+                        # A process stopped while it created the tables, and stored nothing.
+                        return False
                     sessions._db_schema_version = await connection.run_sync(
                         schema_utils.get_db_schema_version_from_connection
                     )

@@ -308,3 +308,29 @@ def test_message_stream_rejects_malformed_or_extra_provider_fields(data, referen
     log.append("messages", MESSAGE, scope="/do", task_reference="/do/0/answer")
     with pytest.raises(ValueError, match="native"):
         log.append("messages", data, scope="/do", task_reference=reference)
+
+
+TOOL = {"call": "a" * 32, "tool": "lookup", "status": "started"}
+
+
+@pytest.mark.parametrize(
+    "data,reference",
+    [
+        (TOOL, None),
+        ("lookup", "/do/0/answer"),
+        ({**TOOL, "call": "A" * 32}, "/do/0/answer"),
+        ({**TOOL, "call": None}, "/do/0/answer"),
+        ({**TOOL, "tool": ""}, "/do/0/answer"),
+        ({**TOOL, "tool": "x" * 257}, "/do/0/answer"),
+        ({**TOOL, "tool": ["lookup"]}, "/do/0/answer"),
+        ({**TOOL, "status": "interrupted"}, "/do/0/answer"),
+        ({**TOOL, "status": ["started"]}, "/do/0/answer"),
+        ({**TOOL, "input": {}}, "/do/0/answer"),
+    ],
+)
+def test_tool_stream_rejects_malformed_or_extra_tool_fields(data, reference):
+    log = NativeStreamLog("inv")
+    for status in ("started", "completed", "faulted"):
+        log.append("tools", {**TOOL, "status": status}, scope="/do", task_reference="/do/0/answer")
+    with pytest.raises(ValueError, match="native"):
+        log.append("tools", data, scope="/do", task_reference=reference)

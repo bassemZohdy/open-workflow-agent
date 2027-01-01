@@ -103,6 +103,39 @@
     "https://s.test/c.json": "true"
    },
    "fingerprint": "bd36d125add9786926623668c9dac84287cda6f8a9b96d6d5ff2aff4c22ea5bb"
+  },
+  {
+   "id": "functions-of-a-catalog",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"x\": {\"call\": \"b:1.0.0@trusted\", \"if\": \"${ false }\"}}, {\"y\": {\"call\": \"a:1.0.0-rc.1+x.5@trusted\", \"if\": \"${ false }\"}}, {\"z\": {\"call\": \"b:1.0.0@trusted\", \"if\": \"${ false }\"}}], \"use\": {\"catalogs\": {\"trusted\": {\"endpoint\": \"https://s.test/root\"}}, \"timeouts\": {\"short\": {\"after\": {\"seconds\": 2.0}}}}}",
+   "functions": {
+    "https://s.test/root/functions/b/1.0.0/function.yaml": "call: http\nwith: {method: get, endpoint: \"https://s.test/é\", headers: {x: \"1\"}}\ntimeout: {after: {seconds: 1.0}}\n",
+    "https://s.test/root/functions/a/1.0.0-rc.1+x.5/function.yaml": "{\"timeout\": \"short\", \"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/a\"}}",
+    "https://s.test/root/functions/c/1.0.0/function.yaml": "{\"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/c\"}}"
+   },
+   "fingerprint": "07f6fb8fc7430f283bc81b7ad0f3b88ab1af74bd0cbd16062f3926d64b6ba79b"
+  },
+  {
+   "id": "a-catalog-and-schema-documents",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"x\": {\"call\": \"c:1.0.0@trusted\", \"if\": \"${ false }\"}}], \"input\": {\"schema\": {\"resource\": {\"endpoint\": \"https://s.test/b.json\"}}}, \"use\": {\"catalogs\": {\"trusted\": {\"endpoint\": {\"uri\": \"https://s.test/root/\"}}}}}",
+   "schemas": {
+    "https://s.test/b.json": "type: object\n"
+   },
+   "functions": {
+    "https://s.test/root/functions/b/1.0.0/function.yaml": "call: http\nwith: {method: get, endpoint: \"https://s.test/é\", headers: {x: \"1\"}}\ntimeout: {after: {seconds: 1.0}}\n",
+    "https://s.test/root/functions/a/1.0.0-rc.1+x.5/function.yaml": "{\"timeout\": \"short\", \"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/a\"}}",
+    "https://s.test/root/functions/c/1.0.0/function.yaml": "{\"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/c\"}}"
+   },
+   "fingerprint": "d801080ca97c7ee1faed09bff721405ebd968d3e22b3b69224f57f6d7fcbd5f4"
+  },
+  {
+   "id": "functions-that-nothing-calls",
+   "workflow": "{\"document\": {\"dsl\": \"1.0.3\", \"namespace\": \"tests\", \"name\": \"n\", \"version\": \"1.0.0\"}, \"do\": [{\"t\": {\"set\": {\"x\": 1}}}]}",
+   "functions": {
+    "https://s.test/root/functions/b/1.0.0/function.yaml": "call: http\nwith: {method: get, endpoint: \"https://s.test/é\", headers: {x: \"1\"}}\ntimeout: {after: {seconds: 1.0}}\n",
+    "https://s.test/root/functions/a/1.0.0-rc.1+x.5/function.yaml": "{\"timeout\": \"short\", \"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/a\"}}",
+    "https://s.test/root/functions/c/1.0.0/function.yaml": "{\"call\": \"http\", \"with\": {\"method\": \"get\", \"endpoint\": \"https://s.test/c\"}}"
+   },
+   "fingerprint": "40d5bfbeb55171ee74058efaecb6a95cb1ae82a1ce01c438c60011c5a8039ef6"
   }
  ],
  "invocations": [

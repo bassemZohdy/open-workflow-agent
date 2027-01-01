@@ -247,6 +247,9 @@ export async function dispatch(
 /** Part of one answer's text. The parts of an answer share a random `message` ID and count from zero. */
 export type MessagePart = Readonly<{ message: string; index: number; text: string }>;
 type Report = (part: MessagePart) => void;
+/** What is reported of one tool call. Its events share a random `call` ID. What the tool got, returned or failed with is left out. */
+export type ToolCallEvent = Readonly<{ call: string; tool: string; status: "started" | "completed" | "faulted" }>;
+type ReportTool = (event: ToolCallEvent) => void;
 
 /** Asks the model and reports the answer's text: as the host publishes it, or else all of it at the end. */
 async function completeAloud(host: ModelHost, prompt: Json, options: ActionOptions, report: Report): Promise<unknown> {
@@ -292,11 +295,28 @@ export async function completeModel(host: ModelHost, prompt: Json, run?: AbortSi
   return (await ask(host, prompt, run, report)).answer;
 }
 
-async function invokeTool(host: ModelHost, name: string, request: Json, run?: AbortSignal): Promise<Json> {
+/** Reports when a tool starts and how it ends. As in core, a call that the run stopped has no end. */
+async function observeTool<T>(name: string, run: AbortSignal | undefined, report: ReportTool, act: () => Promise<T>): Promise<T> {
+  const call = randomUUID().replaceAll("-", "");
+  const end = (status: "completed" | "faulted") => { if (!run?.aborted) report({ call, tool: name, status }); };
+  report({ call, tool: name, status: "started" });
+  try {
+    const result = await act();
+    end("completed");
+    return result;
+  } catch (error) {
+    end("faulted");
+    throw error;
+  }
+}
+
+async function invokeTool(host: ModelHost, name: string, request: Json, run?: AbortSignal, report?: ReportTool): Promise<Json> {
   const tool = host.tools.get(name);
   if (tool === undefined) throw new ToolCallError(`agent tool is not approved for managed function context: ${name}`);
-  const result = await dispatch(host.abort, run, "agent tool", ToolCallError, host.toolTimeoutMs,
+  const act = () => dispatch(host.abort, run, "agent tool", ToolCallError, host.toolTimeoutMs,
     (options) => tool(structuredClone(request), options));
+  assertRunning(run);
+  const result = await (report === undefined ? act() : observeTool(name, run, report, act));
   if (result === undefined) return null;
   try {
     host.admit(result);
@@ -309,7 +329,9 @@ async function invokeTool(host: ModelHost, name: string, request: Json, run?: Ab
 }
 
 /** Core's agent loop: ask, run the requested tools in order, and ask again with their results. */
-export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal, report?: Report): Promise<Json> {
+export async function runAgent(
+  host: ModelHost, payload: Json, run?: AbortSignal, report?: Report, reportTool?: ReportTool,
+): Promise<Json> {
   // The host's instruction and tool list replace any the workflow supplies.
   const prompt: JsonObject = {
     ...(isObject(payload) ? payload : { input: payload }), instruction: host.instruction, tools: [...host.tools.keys()],
@@ -323,7 +345,7 @@ export async function runAgent(host: ModelHost, payload: Json, run?: AbortSignal
     const results: Json[] = [];
     for (const request of requests) {
       const { name } = request;
-      const result = await invokeTool(host, name as string, requestValue(request), run);
+      const result = await invokeTool(host, name as string, requestValue(request), run, reportTool);
       results.push({ name, result });
       messages.push({ role: "tool", name, content: result });
     }

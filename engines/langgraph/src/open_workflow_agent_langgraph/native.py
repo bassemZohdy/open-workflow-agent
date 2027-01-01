@@ -406,9 +406,15 @@ class LangGraphFunctionalAdapter:
                         if not tables:
                             return False
                         if not required.issubset(tables):
-                            raise InvocationStateError(
-                                "native scheduled storage schema is incomplete"
-                            )
+                            for table in sorted((required & tables) - {"checkpoint_migrations"}):
+                                async with saver.conn.cursor() as cursor:
+                                    await cursor.execute(f"SELECT 1 FROM {table} LIMIT 1")
+                                    if await cursor.fetchone() is not None:
+                                        raise InvocationStateError(
+                                            "native scheduled storage schema is incomplete"
+                                        )
+                            # A process stopped while it created the tables, and stored nothing.
+                            return False
                         return await inspect(saver)
             except InvocationStateError:
                 raise
@@ -430,8 +436,16 @@ class LangGraphFunctionalAdapter:
                     tables = {row[0] for row in await cursor.fetchall()}
                 if not tables:
                     return False
-                if not {"checkpoints", "writes"}.issubset(tables):
-                    raise InvocationStateError("native scheduled storage schema is incomplete")
+                required = {"checkpoints", "writes"}
+                if not required.issubset(tables):
+                    for table in sorted(required & tables):
+                        async with connection.execute(f"SELECT 1 FROM {table} LIMIT 1") as cursor:
+                            if await cursor.fetchone() is not None:
+                                raise InvocationStateError(
+                                    "native scheduled storage schema is incomplete"
+                                )
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 sqlite_saver = AsyncSqliteSaver(connection)
                 # Skip SDK setup DDL only after inspecting its current table set.
                 sqlite_saver.is_setup = True

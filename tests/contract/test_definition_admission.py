@@ -74,7 +74,7 @@ def test_document_metadata_is_preserved_and_plan_cannot_be_mutated():
     [
         {"secrets": ["private-key"]},
         {"authentications": {"auth": {"bearer": {"token": "secret-value"}}}},
-        {"extensions": [{"logging": {"extend": "all", "before": [{"log": {"set": {"x": 1}}}]}}]},
+        {"extensions": [{name: {"extend": "set", "before": []}} for name in ("one", "two")]},
     ],
 )
 def test_unused_reusable_definitions_fail_closed(use):

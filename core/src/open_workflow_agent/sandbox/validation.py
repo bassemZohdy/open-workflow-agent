@@ -9,7 +9,7 @@ from typing import Any
 
 from ..catalog import FunctionCatalog
 from ..config import SandboxConfig
-from ..definitions import resolve_reusable_components
+from ..definitions import resolve_reusable_components, workflow_scopes
 from ..errors import SandboxPolicyError, UnsupportedWorkflowFeature, WorkflowSemanticError
 from ..executable_source_plan import capture_script_resources, materialize_script_resources
 from ..executable_sources import ExecutableSource, ExecutableSourceRegistry
@@ -100,12 +100,8 @@ def _validate_stdio_calls(workflow: Mapping[str, Any], *, sandbox: SandboxConfig
             for suffix, children in _task_scopes(definition):
                 tasks(children, f"{reference}/{suffix}", not suffix.startswith("fork/branches/"))
 
-    tasks(workflow.get("do", []), "/do")
-    use = workflow.get("use")
-    functions = use.get("functions") if isinstance(use, Mapping) else None
-    if isinstance(functions, Mapping):
-        for name, definition in functions.items():
-            tasks([{name: definition}], "/use/functions", False)
+    for reference, items, indexed in workflow_scopes(workflow):
+        tasks(items, reference, indexed)
 
 
 def compile_sandbox_workflow(
@@ -204,9 +200,8 @@ def _rewrite_executable_runs(value: Any, *, sandbox: SandboxConfig, reference: s
                     children, f"{task_reference}/{suffix}", not suffix.startswith("fork/branches/")
                 )
 
-    tasks(value.get("do", []), f"{reference}/do")
-    for name, definition in value.get("use", {}).get("functions", {}).items():
-        tasks([{name: definition}], f"{reference}/use/functions", False)
+    for prefix, items, indexed in workflow_scopes(value):
+        tasks(items, f"{reference}{prefix}", indexed)
 
 
 def _validate_executable_run(

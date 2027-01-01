@@ -502,7 +502,7 @@ call, so the hosted exact-source comparison does not cover them.
 - Known difference: a rejected call uses this package's own message; its code and
   reference are the same as core's.
 
-Not included: real providers, external catalog functions, and
+Not included: real providers and
 protocol calls. The text of an answer can be [observed](#native-events). Only a [stored run](#stored-runs) keeps a record of its
 calls: any other workflow that starts again calls the model and any tools again.
 
@@ -618,11 +618,13 @@ document:
         - {name: langgraph.streams, version: '1.0.0', required: true}
         - {name: langgraph.streams.tasks, version: '1.0.0', required: true}
         - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tools, version: '1.0.0', required: true}
 ```
 
 The first reports the data of each scope (`values`) and the result of each task
-(`updates`). The other two need it and add when a task starts, completes or faults
-(`tasks`), and the text of model answers (`messages`). The host passes
+(`updates`). The others need it and add when a task starts, completes or faults
+(`tasks`), the text of model answers (`messages`), and when a tool call of an agent starts,
+completes or faults (`tools`). The host passes
 `options.onObservation`, a function that receives each event:
 
 ```ts
@@ -638,6 +640,9 @@ The first reports the data of each scope (`values`) and the result of each task
   answer or a string `content` is reported once the model has answered. Text is split into
   parts of at most 4096 characters, and the parts of one answer share a random ID. Text
   that comes after the call has ended or was given up is not reported.
+- A tool event holds a random call ID, the tool's name and its status. What the tool got,
+  returned or failed with is left out. A request for a tool that the host did not pass
+  reports nothing, and a call that the run stopped has a start and no end.
 - A workflow can declare 1 to 64 events of its own (`custom`) with
   `langgraph.streams.custom@1.0.0` and its bindings in `nativeExtensionData`, as in the
   [guide](native-streams.md). Each is reported just before the `updates` event of its
@@ -654,14 +659,15 @@ The first reports the data of each scope (`values`) and the result of each task
 
 Differences from Python: an event has no `schema`, `id` or `invocation_id`; events are not
 stored, replayed or limited in size; and text is not filtered for credentials, because this
-component is given none. The `debug`, `checkpoints` and `subgraphs` extensions, other data in
-`nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
+component is given none. Tool events come from the component's own agent loop and not from the
+`tools` mode of LangGraph JavaScript. The `debug`, `checkpoints` and `subgraphs` extensions and
+other data in `nativeExtensionData` are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 92 runs with 1,043 events, and 162
-declarations of which 138 are refused. Node and LangGraph Python match on all of them;
+`tests/fixtures/javascript-native-streams.json` holds 104 runs with 1,163 events, and 168
+declarations of which 142 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
-workflows with 4,192 events, which are not committed, were compared once:
+workflows with 4,192 events, which are not committed, were compared once, before tool events existed:
 
 - 263 gave the same outcome and events.
 - 14 gave the same outcome, but a failing fork's other branches were stopped at a
@@ -817,7 +823,7 @@ A workflow can define errors, retry policies and timeouts in `use` and name them
 - An entry is checked where it is used. Entries that nothing names are not checked beyond
   the official schema.
 - `$workflow.definition` and `$task.definition` show the name, not the entry behind it.
-- `catalogs`, `authentications`, `extensions` and `secrets` in `use` must be
+- `catalogs`, `authentications` and `secrets` in `use` must be
   empty. Otherwise the workflow is rejected before the run.
 
 19 shared cases cover this on Node, ADK and LangGraph Python, and Node tests cover the
@@ -858,6 +864,37 @@ runs. The 33 workflow cases and the model-call case also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`, and the ten runs in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
 The comparisons are local. S4-03 remains open.
+
+## Extensions of tasks
+
+`use.extensions` runs tasks before and after others, by [the same rules](task-extensions.md) as in Python, and also when a
+stored run continues after a restart. The shared cases of the
+[proposed tests](validation-history/s4-04-proposed-tests.md) T43 and T73 to T78 cover it. Three more cover the native events.
+They passed locally on 2027-01-01 and in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`.
+
+<a id="functions-of-a-catalog"></a>
+
+## Functions of a catalog
+
+A call such as `echo:1.0.0@trusted` runs a function of a catalog in `use.catalogs`. The engine fetches nothing:
+the host gives the documents in `catalogFunctions`, by their exact address, in the
+[layout of the specification](https://github.com/open-workflow-specification/specification/blob/v1.0.3/dsl-reference.md#catalog).
+As in Python:
+
+- A function is one call of HTTP, OpenAPI, MCP or A2A. It cannot call another function or run a program, and may not
+  hold credentials. Only a named time limit comes from the workflow that calls it.
+- Every address that it calls must be `https`, and its host allowed in `http`.
+- Versions are exact. The document, its address and its digest are part of the workflow's fingerprint, so a stored run does
+  not continue with a changed function.
+- Errors and events name the task that calls it.
+
+Known differences: a document that no workflow could use is refused as soon as the host gives it, also when nothing calls it,
+and a catalog with authentication is not supported. `endpoint` is trusted because the host lists each function.
+
+14 shared cases of the [proposed test](validation-history/s4-04-proposed-tests.md) T42, three shared fingerprints and seven Node
+tests cover this. They passed locally on 2027-01-01 and in
+[hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677) at `612a3b0`.
 
 ## Ending the workflow from a fork
 

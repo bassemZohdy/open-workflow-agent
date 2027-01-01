@@ -31,6 +31,10 @@ The separate `langgraph.streams.messages@1.0.0` profile reports model text while
 a completion is still running, through the SDK's native messages stream. It
 requires the base stream profile. See [model message text](#model-message-text).
 
+The separate `langgraph.streams.tools@1.0.0` profile reports when an agent's tool
+call starts and how it ends, through the SDK's native tools stream. It requires
+the base stream profile. See [agent tool calls](#agent-tool-calls).
+
 The separate `langgraph.streams.subgraphs@1.0.0` profile projects native
 updates from directly nested `do` scopes. It requires the base stream profile.
 It also admits up to three nested `for` tasks, each with a literal `in` array of
@@ -181,6 +185,36 @@ response is validated, and a message that later fails has no end marker; use the
 task or update observations to learn the outcome. A child invocation started by
 `run.workflow` never reports its text to the parent's stream.
 
+### Agent tool calls
+
+Require both profiles to follow the tool calls of agent tasks:
+
+```yaml
+document:
+  metadata:
+    owa:
+      nativeExtensions:
+        - {name: langgraph.streams, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tools, version: '1.0.0', required: true}
+```
+
+Each event identifies the public scope and task and carries
+`data: {"call": ..., "tool": ..., "status": ...}`. `call` is a random identifier
+for one tool call, not a provider or SDK identifier. `tool` is the name that the
+deployment gives the tool. `status` is `started`, and then `completed` or
+`faulted`. `faulted` means that the call ended with an error; it does not prove
+that the tool had no effect. Calls of concurrent fork branches can overlap, so
+match events by `call`.
+
+Arguments, results, error details and model requests are not published. A model
+request for an unknown tool, and one that the authorization policy refuses,
+never starts a call and adds no event. A cancelled call has a start and no end;
+use the task observations to learn the outcome. Resuming or recovering a
+workflow does not repeat the events of a retained agent task. A child invocation
+started by `run.workflow` never reports its tools to the parent's stream.
+
+### Retention settings
+
 A long answer can produce more fragments than the default `max_events` of 256
 retains, and it shares that limit with the other modes. Raise `max_events`,
 `max_bytes` and `queue_size` within their bounds when readers need to replay a
@@ -207,13 +241,14 @@ Responses keep their slot until closed, including after their log is evicted.
 ## Stream and replay behavior
 
 `mode` selects `values`, `updates`, `tasks`, `checkpoints`, `debug`, `custom`,
-`subgraphs`, `messages` or `all` (default).
+`subgraphs`, `messages`, `tools` or `all` (default).
 Other modes are rejected.
 Each `native.observation` SSE event contains an immutable JSON envelope with
 schema `owa/native-observation/v1`, event ID, invocation ID, mode, public OWS
 scope/task reference and task `data`. In a [workflow function](reusable-definitions.md) the
 scope is below the call, such as `/do/0/a/call`, and the task reference is that of the
-definition, such as `/use/functions/fetch`. The adapter excludes its native snapshot,
+definition, such as `/use/functions/fetch`. Tasks of an [extension](task-extensions.md) have a scope such as
+`/do/0/a/before` and a reference such as `/use/extensions/0/log/before/0/b`. The adapter excludes its native snapshot,
 routing, receipts, counters, variables, context, graph IDs and checkpoints.
 Task data can contain sensitive application values; this stream has a different
 permission boundary from sanitized lifecycle diagnostics. A task event contains
@@ -230,10 +265,10 @@ either a public task reference with lifecycle status or an opaque root
 checkpoint occurrence without a checkpoint reference. A custom event carries
 its declared name and selected data with the public task reference. A subgraph
 event carries `data: {"mode": "updates", "data": ...}` for a child task.
-A message event carries one ordered text fragment. The experimental JavaScript
-component reports value, update, task, message and custom events to a function in its host
+A message event carries one ordered text fragment. A tool event carries the name
+and status of one agent tool call. The experimental JavaScript
+component reports value, update, task, message, tool and custom events to a function in its host
 instead of this endpoint; see its [native events](s4-03-javascript-execution-acceptance.md#native-events).
-JavaScript tool stream modes remain unsupported.
 
 Events follow native emission order and are observations, not proof that a
 checkpoint or business effect committed. The single SDK stream drives normal

@@ -22,8 +22,9 @@ Function bodies cannot shadow standard protocol calls or versioned catalog
 calls. Recursive reusable functions fail admission. Function depth is limited
 to 32 and derived expansion to 10,000 tasks; capabilities report both guards.
 Recursive child workflows remain a separate S2-07 track. Arbitrary host/Python
-imports and arbitrary URI function imports are disabled. Authentication,
-secrets and extensions remain rejected until their security/extension stages.
+imports and arbitrary URI function imports are disabled. Authentication and
+secrets remain rejected until their security stage. `use.extensions` has its
+[own rules](task-extensions.md).
 
 Named errors resolve from `use.errors`; their expressions run in the raising
 task's scope, and `instance` identifies the actual raising task. Named

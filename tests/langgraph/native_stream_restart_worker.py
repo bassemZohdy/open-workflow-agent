@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROOT / "core/src"), str(ROOT / "engines/langgraph/src")]
 
 async def run() -> None:
     from native_stream_test_support import (
+        ToolModel,
         authority,
         loop_in_protected_waiting_workflow,
         loop_subgraph_waiting_workflow,
@@ -21,6 +22,7 @@ async def run() -> None:
         repeated_subgraph_waiting_workflow,
         subgraph_waiting_workflow,
         three_nested_loop_subgraph_waiting_workflow,
+        tool_waiting_workflow,
         try_loop_subgraph_waiting_workflow,
         try_subgraph_waiting_workflow,
         with_messages,
@@ -48,7 +50,9 @@ async def run() -> None:
     LangGraphScopeExecutor._invoke_scope_graph = diagnostic
     request = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     config = RuntimeConfig.model_validate(request["config"])
-    services = RuntimeServices(config, model=FakeModel(), database_root=request["root"])
+    tools = bool(request.get("tool_stream"))
+    model = ToolModel() if tools else FakeModel()
+    services = RuntimeServices(config, model=model, database_root=request["root"])
     engine = LangGraphWorkflowEngine()
     await engine.initialize(services)
     await engine._timer_dispatcher.stop()
@@ -84,6 +88,8 @@ async def run() -> None:
         plan = try_subgraph_waiting_workflow(fault=request.get("catch_subgraph_stream", False))
     elif request.get("message_stream"):
         plan = with_messages(workflow(waiting=True))
+    elif tools:
+        plan = tool_waiting_workflow()
     handle = services.invocations.create(
         engine="langgraph",
         session_id="same",
@@ -122,7 +128,7 @@ async def run() -> None:
             result = await engine.resume(handle, {}, plan)
         assert result.status == "waiting", result.error
     frames, _ = services.native_streams.subscribe(handle)
-    assert frames and len(services.model.calls) == resumes + 1
+    assert frames and len(services.model.calls) == resumes + 1 + tools
     with Path(sys.argv[2]).open("w", encoding="utf-8") as output:
         json.dump({"invocation_id": handle.invocation_id, "cursor": frames[-1].event_id}, output)
         output.flush()

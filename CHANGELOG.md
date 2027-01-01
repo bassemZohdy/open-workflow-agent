@@ -11,17 +11,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.
+- LangGraph source profile `langgraph.streams.tools@1.0.0`: workflows that declare it report to the original
+  owner when a tool call of an agent starts and how it ends, without arguments, results or error details.
+  The JavaScript engine component reports the same events to its host.
 - The experimental JavaScript engine component runs task `if`, `input.from`,
   `output.as` and `export.as`, workflow-level `input.from` and `output.as`, inline
   JSON Schema 2020-12 data schemas, workflow and task `timeout`, named errors, retry
   policies and timeouts and functions in `use`, `catch.when`, `catch.exceptWhen` and `catch.retry`, and provides core's
   runtime variables, matching both Python engines on shared fixtures. It also runs the
   `llm:1.0.0@default` and `agent:1.0.0@default` calls, and so the default workflow, with a
-  model and tools supplied by the host, and it can report native value, update, task and
-  message events to the host. `wait` pauses within the running process. The host can
+  model and tools supplied by the host, and it can report native value, update, task,
+  message and tool events to the host. `wait` pauses within the running process. The host can
   keep a run in a SQLite file, which Node reads and writes without a new dependency; the same
   call then continues the run after a crash or restart and never repeats a call to the outside.
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.
+  Its workflows can call functions of a catalog, whose documents the host gives; nothing is fetched.
   The host receives the identity of each run and its children; the workflow fingerprint is the one that the Python engines give.
   It can also receive the common lifecycle events, such as `TaskCompleted`, in core's CloudEvents form, and those of the specification.
   Runs, schedules and events can have an owner, so that events of one customer never reach the runs of another one.
@@ -31,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,
   and `protocolTools` the MCP, A2A and OpenAPI tools that the host configures.
 
+- `use.extensions`: tasks that run before or after other tasks of a workflow, or in their place, on ADK, LangGraph and the JavaScript
+  engine component. See [the rules](docs/task-extensions.md). Two extensions that can match the same task are refused.
 - The lifecycle events that Open Workflow 1.0.3 defines (`io.serverlessworkflow.…`), as a second form of
   `/v1/events/lifecycle` and its stream with `form=specification`. They are off by default
   (`observability.specification_events`), hold no outputs, and leave the common events as they are.
@@ -81,6 +87,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- LangGraph: a workflow whose process stopped between storing the result of a task and the next checkpoint could, when
+  resumed, end as completed without running the tasks that were left. It now runs them.
+- LangGraph: a workflow whose process stopped just before the first step of a nested scope, such as the body of a loop or
+  of a `try`, could not be resumed. It now continues.
+- ADK and LangGraph: if a process stopped while the engine created its tables in a new database, the engine refused every
+  workflow on this database from then on. It now creates the missing tables. A database in which a table is missing but
+  another one holds data is still refused.
 - A workflow that calls `delete_memory` with the ID `true` is refused. Previously it deleted entry 1.
 - A workflow that handles the failure of a `listen` with `catch`, for example its timeout, now
   completes. Previously it failed at its end with `invalid invocation transition: waiting -> completed`.

@@ -8,8 +8,11 @@ one starts at that time. ``kill`` is when it is killed: at a time, when a run is
 created, or when it is ``created`` but has not begun. The last process cancels the schedule after
 the last expected call. ``calls`` are the calls of the model with the least and most time of each,
 and ``runs`` are the states of the runs in the end. ``events`` have a time, a type and a number.
+``fields`` are the tests ``P-AS…`` of the fields whose effect the case shows, with values that the
+schema refuses.
 """
 
+import copy
 import json
 import os
 import queue
@@ -21,12 +24,19 @@ from pathlib import Path
 
 import pytest
 from engine_cases import engine_cases
+from open_workflow_agent.errors import WorkflowSchemaError
+from open_workflow_agent.workflow import compile_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKER = Path(__file__).with_name("_proposed_schedule_worker.py")
 CASES = json.loads(
     (ROOT / "tests/fixtures/proposed-schedule-tests.json").read_text(encoding="utf-8")
 )
+FIELDS = [
+    pytest.param(case, field, id=name)
+    for case in CASES
+    for name, field in case.get("fields", {}).items()
+]
 START = 1774699200  # 2026-03-28T12:00:00Z
 
 
@@ -113,3 +123,19 @@ def test_schedules_go_on_alike_on_every_engine(tmp_path, case, name, engine_type
     assert [call for _, call in calls] == [call for _, _, call in expected], calls
     for (at, _), (least, most, _) in zip(calls, expected, strict=True):
         assert least - 0.01 <= at <= most, (calls, expected)
+
+
+@pytest.mark.parametrize("case,field", FIELDS)
+def test_wrong_values_of_a_schedule_field_are_refused(case, field):
+    document = {"dsl": "1.0.3", "namespace": "tests", "name": case["id"], "version": "1.0.0"}
+    definition = {"document": document, **case["workflow"]}
+    assert compile_workflow(definition).source == definition
+    for value in field["invalid"]:
+        changed = copy.deepcopy(definition)
+        *path, last = field["at"].split("/")[1:]
+        node = changed
+        for part in path:
+            node = node[part]
+        node[last] = value
+        with pytest.raises(WorkflowSchemaError):
+            compile_workflow(changed)

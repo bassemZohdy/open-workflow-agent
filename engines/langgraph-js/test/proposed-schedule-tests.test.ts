@@ -6,6 +6,7 @@ import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { loadWorkflowDefinition, WorkflowDefinitionError } from "../src/workflow-definition.js";
 import { readFixture } from "./scripted-host.js";
 import { newFile } from "./stored-runs.js";
 
@@ -13,7 +14,7 @@ import { newFile } from "./stored-runs.js";
 type Case = {
   test: string; id: string; workflow: object; input: unknown; timezone?: string; events?: unknown[];
   processes: { from?: number; at?: number; kill?: number | "due" | "created" }[];
-  calls: [least: number, most: number, ask: unknown][]; runs: string[];
+  calls: [least: number, most: number, ask: unknown][]; runs: string[]; fields?: Record<string, { at: string; invalid: unknown[] }>;
 };
 type Line = { ready?: true; begun?: number; stopped?: true; call?: unknown; at?: number; runs?: string[] };
 const START = Date.UTC(2026, 2, 28, 12);
@@ -80,4 +81,20 @@ for (const recorded of await readFixture<Case[]>("proposed-schedule-tests.json")
     assert.deepEqual(calls.map(([, ask]) => ask), sorted.map(([, , ask]) => ask));
     calls.forEach(([at], place) => assert.ok(at >= sorted[place][0] - 0.01 && at <= sorted[place][1], JSON.stringify([calls, sorted])));
   });
+}
+
+for (const { id, workflow, fields = {} } of await readFixture<Case[]>("proposed-schedule-tests.json")) {
+  for (const [name, { at, invalid }] of Object.entries(fields)) {
+    test(`proposed test ${name}: ${at}`, async () => {
+      const definition = { document: { dsl: "1.0.3", namespace: "tests", name: id, version: "1.0.0" }, ...workflow };
+      assert.deepEqual(await loadWorkflowDefinition(JSON.stringify(definition)), definition);
+      for (const value of invalid) {
+        const changed = structuredClone(definition) as Record<string, unknown>;
+        const path = at.split("/").slice(1);
+        const last = path.pop()!;
+        path.reduce((node, part) => node[part] as Record<string, unknown>, changed)[last] = value;
+        await assert.rejects(loadWorkflowDefinition(JSON.stringify(changed)), WorkflowDefinitionError, JSON.stringify(value));
+      }
+    });
+  }
 }

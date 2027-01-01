@@ -25,7 +25,7 @@ def workflow_profile() -> dict[str, Any]:
             "timeouts": True,
             "authentications": False,
             "secrets": False,
-            "extensions": False,
+            "extensions": True,
             "recursiveFunctions": False,
             "functionDepthLimit": 32,
             "expandedTaskLimit": 10000,

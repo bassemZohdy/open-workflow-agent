@@ -21,7 +21,7 @@ from open_workflow_agent.timers import TimerSuspension
 from open_workflow_agent.workflow import WorkflowPlan
 
 from .agent import AdkAgentFactory
-from .native import ADK_AVAILABLE, AdkRecoveryContext, NativeAdkRunner
+from .native import ADK_AVAILABLE, SESSION_TABLES, AdkRecoveryContext, NativeAdkRunner
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,7 +81,13 @@ class AdkWorkflowEngine(PortableWorkflowEngine):
                 if not tables:
                     return False
                 if not {"sessions", "events"}.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                    if any(
+                        common.execute(f"SELECT 1 FROM owa_adk.{table} LIMIT 1").fetchone()
+                        for table in sorted(SESSION_TABLES & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return (
                     common.execute(
                         "SELECT 1 FROM owa_adk.events WHERE app_name=? AND user_id=? "
@@ -109,7 +115,13 @@ class AdkWorkflowEngine(PortableWorkflowEngine):
                 if not tables:
                     return False
                 if not {"sessions", "events"}.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                    if any(
+                        db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                        for table in sorted(SESSION_TABLES & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return (
                     db.execute(
                         "SELECT 1 FROM events WHERE app_name=? AND user_id=? "

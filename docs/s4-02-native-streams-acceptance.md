@@ -1,5 +1,34 @@
 # S4-02 native stream observations
 
+## Agent tool calls candidate — 2027-01-01
+
+`langgraph.streams.tools@1.0.0` reports when an agent's tool call starts and whether it
+completed or faulted. Earlier text here said that only LangGraph JavaScript has a `tools`
+stream mode. That was wrong: the pinned LangGraph Python 1.3.6 has it too.
+
+Core provides an engine-neutral observer around the common tool boundary, after the
+authorization check. LangGraph drives the SDK's tool callbacks with the public tool name
+only, so arguments, results and errors never enter the SDK stream. The
+[guide](native-streams.md#agent-tool-calls) lists what is not published.
+
+Local Linux evidence at `7ccd8ca`, with PostgreSQL 16:
+
+| Selection | Passed | Failed | Skipped |
+| --- | --- | --- | --- |
+| Native streams, SQLite and PostgreSQL | 590 | 0 | 1 |
+| Agent, tool and admission tests, LangGraph | 252 | 0 | 92 |
+| Agent, tool and admission tests, ADK | 266 | 0 | 92 |
+
+The skipped stream case needs LiteLLM, which this environment did not have. The other skips
+are cases of the engine that is not installed. ADK rejects the profile before an invocation
+starts. Two later tests, on both stores, cover a process that stops after a tool call and a
+replay from a checkpoint: a finished call is not repeated or reported again. Tool output
+deltas are not projected. The JavaScript component reports the same events on 12 new
+[shared cases](s4-03-javascript-execution-acceptance.md#native-events).
+
+All six hosted workflows pass at `02fbf9c`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134047174), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134049271), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134051513),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134053321), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134055119) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134057138). T50 and S4-02 stay open.
+
 ## All modes together — 2026-12-25
 
 One workflow now declares every stream profile at once, with two nested model calls and
@@ -15,8 +44,8 @@ PostgreSQL, check that:
   and can then continue without a gap;
 - after a wait, nothing that had finished is reported again and no model call is repeated.
 
-The `tools` mode, which only LangGraph JavaScript has, remains unsupported. T50 and S4-02
-stay open. This is local evidence.
+T50 and S4-02 stay open. This is local evidence. On this date the `tools` mode was still
+missing; the section above adds it.
 
 ## Model message text candidate — 2026-12-24
 

@@ -27,6 +27,7 @@ from open_workflow_agent.native_extensions import (
     LANGGRAPH_STREAM_MESSAGES,
     LANGGRAPH_STREAM_SUBGRAPHS,
     LANGGRAPH_STREAM_TASKS,
+    LANGGRAPH_STREAM_TOOLS,
     LANGGRAPH_STREAMS,
     MAX_NATIVE_SEND_BRANCHES,
 )
@@ -59,6 +60,17 @@ if TYPE_CHECKING:
     from .native_state import LangGraphStateReader
     from .replay_control import LangGraphReplayController
     from .state_control import LangGraphStateController
+
+# Their evidence covers only workflows whose tasks have no `before` and `after`.
+_WITHOUT_TASK_EXTENSIONS = frozenset(
+    {
+        LANGGRAPH_CHANNELS,
+        LANGGRAPH_SEND,
+        STATE_UPDATE_CAPABILITY,
+        STATE_REPLAY_CAPABILITY,
+        STATE_BRANCH_CAPABILITY,
+    }
+)
 
 
 class LangGraphWorkflowEngine(PortableWorkflowEngine):
@@ -253,7 +265,13 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                     return False
                 required = {"checkpoints", "checkpoint_writes"}
                 if not required.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                    if any(
+                        common.execute(f"SELECT 1 FROM owa_langgraph.{table} LIMIT 1").fetchone()
+                        for table in sorted({*required, "checkpoint_blobs"} & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return any(
                     common.execute(
                         f"SELECT 1 FROM owa_langgraph.{table} WHERE thread_id IN (?,?) LIMIT 1",
@@ -275,8 +293,15 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                 }
                 if not tables:
                     return False
-                if not {"checkpoints", "writes"}.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                required = {"checkpoints", "writes"}
+                if not required.issubset(tables):
+                    if any(
+                        db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                        for table in sorted(required & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return any(
                     db.execute(
                         f"SELECT 1 FROM {table} WHERE thread_id IN (?,?) LIMIT 1", thread_ids
@@ -303,6 +328,12 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
     def _verify_workflow_capabilities(self, plan: WorkflowPlan) -> None:
         super()._verify_workflow_capabilities(plan)
         required = {item.capability_id for item in plan.native_extensions if item.required}
+        unverified = required & _WITHOUT_TASK_EXTENSIONS
+        if unverified and plan.source.get("use", {}).get("extensions"):
+            raise UnsupportedWorkflowFeature(
+                "native extensions are not verified for workflows with use.extensions",
+                details={"extensions": sorted(unverified)},
+            )
         if LANGGRAPH_STREAM_TASKS in required and LANGGRAPH_STREAMS not in required:
             raise UnsupportedWorkflowFeature(
                 "native task observations require the base native stream profile"
@@ -314,6 +345,10 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
         if LANGGRAPH_STREAM_MESSAGES in required and LANGGRAPH_STREAMS not in required:
             raise UnsupportedWorkflowFeature(
                 "native message observations require the base native stream profile"
+            )
+        if LANGGRAPH_STREAM_TOOLS in required and LANGGRAPH_STREAMS not in required:
+            raise UnsupportedWorkflowFeature(
+                "native tool observations require the base native stream profile"
             )
         if LANGGRAPH_STREAM_SUBGRAPHS in required:
             if LANGGRAPH_STREAMS not in required:
@@ -527,6 +562,7 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                     LANGGRAPH_STREAM_CUSTOM,
                     LANGGRAPH_STREAM_SUBGRAPHS,
                     LANGGRAPH_STREAM_MESSAGES,
+                    LANGGRAPH_STREAM_TOOLS,
                 )
                 if STATE_READ_CAPABILITY in extensions:
                     extensions += (LANGGRAPH_STREAM_CHECKPOINTS,)

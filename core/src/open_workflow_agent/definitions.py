@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from .errors import WorkflowSemanticError
@@ -24,6 +24,25 @@ def definition_at_pointer(source: Mapping[str, Any], reference: str) -> Any:
         else:
             return None
     return value
+
+
+def extension_scopes(workflow: Mapping[str, Any]) -> Iterator[tuple[str, list[Any]]]:
+    """The task lists that `use.extensions` adds around other tasks, each with its pointer."""
+    for index, item in enumerate(workflow.get("use", {}).get("extensions", [])):
+        for name, extension in item.items():
+            for phase in ("before", "after"):
+                if phase in extension:
+                    start = f"/use/extensions/{index}/{pointer_token(name)}"
+                    yield f"{start}/{phase}", extension[phase]
+
+
+def workflow_scopes(workflow: Mapping[str, Any]) -> Iterator[tuple[str, list[Any], bool]]:
+    """Every outermost task list: pointer, tasks, and whether pointers have an index."""
+    yield "/do", workflow.get("do", []), True
+    for name, definition in workflow.get("use", {}).get("functions", {}).items():
+        yield "/use/functions", [{name: definition}], False
+    for reference, tasks in extension_scopes(workflow):
+        yield reference, tasks, True
 
 
 def resolve_reusable_components(workflow: Mapping[str, Any]) -> dict[str, Any]:
@@ -75,6 +94,8 @@ def resolve_reusable_components(workflow: Mapping[str, Any]) -> dict[str, Any]:
     tasks(result["do"], "/do")
     for name, value in use.get("functions", {}).items():
         task(value, f"/use/functions/{pointer_token(name)}")
+    for reference, items in extension_scopes(result):
+        tasks(items, reference)
     functions = use.get("functions", {})
     dependencies: dict[str, set[str]] = {}
 

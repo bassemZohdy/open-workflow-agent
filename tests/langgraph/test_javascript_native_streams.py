@@ -68,7 +68,9 @@ async def runtime(tmp_path, monkeypatch):
     config = configuration(
         max_events=256, max_bytes=4_194_304, max_event_bytes=262_144, queue_size=8
     )
-    config.execution_authorization.policy.rules[0].actions.extend(["event.emit", "workflow.run"])
+    config.execution_authorization.policy.rules[0].actions.extend(
+        ["event.emit", "workflow.run", "tool.invoke"]
+    )
     config.model.bounds = ProviderBoundsConfig()
     model = SelectedModel()
     services = RuntimeServices(config, model=model, database_root=tmp_path)
@@ -81,7 +83,7 @@ async def runtime(tmp_path, monkeypatch):
 
 
 async def observe(runtime, plan, value):
-    """Run a plan and return its result and its events, with messages numbered in order."""
+    """Run a plan and return its result and events, with messages and tool calls numbered."""
     services, engine, _ = runtime
     handle = services.invocations.create(
         engine="langgraph",
@@ -95,7 +97,7 @@ async def observe(runtime, plan, value):
     with authority_scope(authority(services, "alice")):
         result = await asyncio.wait_for(engine.invoke(plan, handle, value), timeout=20)
     entry = services.native_streams._entries.get(handle.invocation_id)
-    events, messages = [], {}
+    events, messages, calls = [], {}, {}
     if entry is not None:
         backlog, _ = entry.log.subscribe()
         for frame in backlog:
@@ -105,6 +107,8 @@ async def observe(runtime, plan, value):
                 data = data["status"]
             elif event["mode"] == "messages":
                 data = {**data, "message": messages.setdefault(data["message"], len(messages))}
+            elif event["mode"] == "tools":
+                data = {**data, "call": calls.setdefault(data["call"], len(calls))}
             events.append([event["mode"], event["scope"], event["task_reference"], data])
     return result, events
 
@@ -123,7 +127,8 @@ async def test_same_native_events_match_python(runtime, case):
     if case.get("acting"):
         model.selected = ActingModel()
         services.agent_tools = ("act",)
-        services.invoke_agent_tool = model.selected.invoke_tool
+        # Below the common tool boundary, which reports the calls.
+        services._invoke_authorized_tool = model.selected.invoke_tool
     else:
         script = case.get("model", {})
         model.selected = FakeModel(script.get("responses"), failures=script.get("failures", 0))
@@ -135,7 +140,7 @@ async def test_same_native_events_match_python(runtime, case):
                 raise ToolError("controlled fake tool failure")
             return tools[name]["results"].pop(0)
 
-        services.invoke_agent_tool = invoke_tool
+        services._invoke_authorized_tool = invoke_tool
     for workflow in case.get("workflows", []):
         services.workflow_catalog.register(workflow)
     owa = {

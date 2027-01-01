@@ -47,9 +47,14 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 - [x] **M4** — Review `mcp` 2.3.0 to 2.4.1. Held on purpose: the client accepts only its reviewed version.
 - [x] **M5** — Review `a2a-sdk` 1.2.2 to 1.4.1, held for the same reason.
 - [x] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
-- [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification) with its open stream modes and hosted qualification.
+- [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification). Its last stream mode, `tools`, passed all six hosted workflows at `02fbf9c`. The
+  rest of T50 is open.
+- [x] **X1** — Run [`use.extensions`](docs/task-extensions.md), tasks before and after others, on ADK, LangGraph and JavaScript. Passed all six hosted workflows at `612a3b0`.
+- [x] **X2** — Run [functions of a catalog](docs/s4-03-javascript-execution-acceptance.md#functions-of-a-catalog) in the JavaScript engine, as Python does. Passed all six hosted workflows at `612a3b0`.
 
-M1 to M6 are in PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
+The runs of X1 and X2 at `612a3b0`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155887760), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155889768), [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155891941), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155894101) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155896241).
+
+M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
 [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089415589), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089417324) and
 [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089419409).
@@ -264,8 +269,10 @@ treated as a deferred task or as additional feature completion.
   statuses without native identifiers or payloads. Local SQLite/PostgreSQL,
   owner isolation, failure/suspension/resume and ADK rejection evidence is
   recorded in [stream acceptance](docs/s4-02-native-streams-acceptance.md);
-  hosted qualification and remaining T50 modes remain open. A test with all modes in one
-  workflow passes locally on both stores; the JavaScript `tools` mode is not supported.
+  hosted qualification and full T50 remain open. A test with all modes in one
+  workflow passes locally on both stores.
+  A `langgraph.streams.tools@1.0.0` profile reports the name and status of agent tool calls,
+  with local SQLite/PostgreSQL evidence, and passes all six hosted workflows at `02fbf9c`.
   A separate checkpoint-stream source profile requires state read and the base
   stream profile, and emits only opaque root checkpoint references. References
   are observations rather than proof of retained state; inspection retains its
@@ -304,7 +311,7 @@ treated as a deferred task or as additional feature completion.
   A `langgraph.streams.messages@1.0.0` profile streams model answer text, with local
   SQLite/PostgreSQL evidence and hosted CI and PostgreSQL workflows at `5f7b971`.
   Its existing loop/nesting limits and rejection gates are preserved.
-  The JavaScript component reports the base, task and message events to its host only.
+  The JavaScript component reports the base, task, message, custom and tool events to its host only.
   The first full qualification exposed CI setup, dependency-audit and aggregate
   stream-job allowance gaps; corrections and retained failures are recorded in
   the [2026-11-19 audit](docs/validation-history/project-status-2026-11-19.md).
@@ -427,8 +434,8 @@ treated as a deferred task or as additional feature completion.
   `runSchedule` follows a `schedule` with `every`, `after`, `cron` or `on` in such a file, with 144 shared cases for `cron`;
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
   a workflow can declare custom stream events of its own, with 25 shared runs;
-  the host can observe native value, update, task and message events, which match LangGraph
-  Python on 92 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
+  the host can observe native value, update, task, message and tool events, which match LangGraph
+  Python on 104 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
   agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
   the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25, or those of the specification, in 32;
   runs, schedules and events belong to an owner that the host authenticates;
@@ -444,7 +451,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 214 are
+  cover the full proposed inventory. Of the 443 proposed tests, 250 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

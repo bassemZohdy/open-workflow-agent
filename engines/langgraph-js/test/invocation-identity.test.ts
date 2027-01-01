@@ -10,7 +10,7 @@ import { countingModel, definition, during, interrupt, LLM, newFile, refused } f
 type Expected = { invocation_id: number; session_id: string | null; user_id: string | null; workflow_name: string; workflow_version: string; workflow_fingerprint: string; parent_invocation_id: number | null; parent_task_reference: string | null };
 type Case = { id: string; workflow: Json; workflows?: Json[]; session?: string; user?: string; output_id: number; invocations: Expected[] };
 const cases = JSON.parse(await readFile(new URL("../../../../tests/fixtures/invocation-identity.json", import.meta.url), "utf8")) as {
-  fingerprints: { id: string; workflow?: string; schemas?: Record<string, string>; fingerprint: string }[]; invocations: Case[];
+  fingerprints: { id: string; workflow?: string; schemas?: Record<string, string>; functions?: Record<string, string>; fingerprint: string }[]; invocations: Case[];
 };
 
 /** Runs a workflow and gives the identities that it reports. */
@@ -22,7 +22,7 @@ async function identities(source: string | undefined, options: WorkflowOptions =
 
 for (const fixture of cases.fingerprints) {
   test(`the fingerprint is core's: ${fixture.id}`, async () => {
-    const { found, error } = await identities(fixture.workflow, { schemas: fixture.schemas, model: countingModel().model });
+    const { found, error } = await identities(fixture.workflow, { schemas: fixture.schemas, catalogFunctions: fixture.functions, http: { allowedHosts: ["s.test"] }, model: countingModel().model });
     assert.deepEqual([found.map(({ workflowFingerprint }) => workflowFingerprint), found.length === 1 ? undefined : error], [[fixture.fingerprint], undefined]);
   });
 }

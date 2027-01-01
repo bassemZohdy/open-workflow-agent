@@ -33,8 +33,8 @@ CASES = json.loads(
 PRIVATE = {"engine", "engine_execution_reference", "owner_principal", "output", "error", "status"}
 
 
-def _resolver(schemas):
-    raw = {uri: text.encode() for uri, text in schemas.items()}
+def _resolver(schemas, functions):
+    raw = {uri: text.encode() for uri, text in {**schemas, **functions}.items()}
 
     async def respond(request):
         return httpx.Response(200, content=raw[str(request.url)])
@@ -45,7 +45,8 @@ def _resolver(schemas):
         integrity_pins={uri: hashlib.sha256(body).hexdigest() for uri, body in raw.items()},
     )
     http = HttpClient(transport=httpx.MockTransport(respond))
-    return ExternalCatalogResolver({}, resource_policies={"schemas": policy}, http=http)
+    trusted = {"trusted": ExternalCatalogConfig(allowed_hosts=["s.test"])}
+    return ExternalCatalogResolver(trusted, resource_policies={"schemas": policy}, http=http)
 
 
 @pytest.mark.asyncio
@@ -54,8 +55,8 @@ async def test_fingerprint(case):
     definition = (
         load_workflow_text(case["workflow"]) if "workflow" in case else generate_default_workflow()
     )
-    if "schemas" in case:
-        resolver = _resolver(case["schemas"])
+    if "schemas" in case or "functions" in case:
+        resolver = _resolver(case.get("schemas", {}), case.get("functions", {}))
         plan = await resolve_and_compile_workflow(
             definition,
             resolver=resolver,

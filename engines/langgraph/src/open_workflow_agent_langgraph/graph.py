@@ -40,6 +40,7 @@ from open_workflow_agent.native_extensions import (
     LANGGRAPH_STREAM_MESSAGES,
     LANGGRAPH_STREAM_SUBGRAPHS,
     LANGGRAPH_STREAM_TASKS,
+    LANGGRAPH_STREAM_TOOLS,
     MAX_CHANNEL_VALUE_BYTES,
     MAX_CHANNEL_VALUE_TOTAL_BYTES,
     NATIVE_CHANNEL_VARIABLE,
@@ -48,6 +49,7 @@ from open_workflow_agent.native_extensions import (
 from open_workflow_agent.native_streams import NativeStreamLog, NativeStreamMode
 from open_workflow_agent.timers import TimerSuspension
 from open_workflow_agent.timing import root_clock_identity
+from open_workflow_agent.tool_calls import tool_call_observer
 from open_workflow_agent.workflow import (
     BranchDispatcher,
     ExecutionState,
@@ -355,6 +357,10 @@ class LangGraphScopeExecutor:
         )
         self.native_stream_messages = any(
             item.required and item.capability_id == LANGGRAPH_STREAM_MESSAGES
+            for item in plan.native_extensions
+        )
+        self.native_stream_tools = any(
+            item.required and item.capability_id == LANGGRAPH_STREAM_TOOLS
             for item in plan.native_extensions
         )
         self.native_stream_subgraphs = any(
@@ -1243,6 +1249,11 @@ class LangGraphScopeExecutor:
             if checkpoint is None:
                 continue
             channels = checkpoint.checkpoint["channel_values"]
+            started = set(channels) != {START} or checkpoint.metadata.get("source") != "input"
+            if not started:
+                # The process stopped before the first step of this scope. Its input is stored
+                # whole, so it is verified like any state, and the scope then starts with it.
+                channels = channels[START]
             _, counters = self._validate_native(channels, reference, occurrence)
             for _task_id, channel, value in checkpoint.pending_writes or ():
                 if channel == "__interrupt__":
@@ -1250,7 +1261,7 @@ class LangGraphScopeExecutor:
                         self._native_interrupt(pending_interrupt.value)
             observed[(reference, occurrence)] = (
                 self._state_digest(channels),
-                channels["next_node"],
+                channels["next_node"] if started else START,  # It cannot count as completed.
             )
             candidates = {(reference, occurrence + 1), *counters.items(), *self._required_scopes}
             pending.update(candidates - inspected)
@@ -1423,7 +1434,10 @@ class LangGraphScopeExecutor:
                     try:
                         # Always replace the observer: an in-process child
                         # invocation must not report to its parent's stream.
-                        with model_text_observer(self._message_observer()):
+                        with (
+                            model_text_observer(self._message_observer()),
+                            tool_call_observer(self._tool_observer()),
+                        ):
                             await executor._run_task_item(
                                 task.name,
                                 task.definition,
@@ -1626,12 +1640,14 @@ class LangGraphScopeExecutor:
         if prefix != "/do" or self.resume:
             saved = await graph.aget_state(config)
             if saved.values:
-                if not saved.next and not saved.interrupts:
+                # `next` leaves out a task whose writes are stored, although the process may
+                # have stopped before the checkpoint that applies them and starts what follows.
+                if not saved.tasks and not saved.interrupts:
                     self._read(cast(_GraphState, saved.values), state, prefix)
                     self._record_completed_scope(
                         cast(_GraphState, saved.values), prefix, occurrence
                     )
-                    state.scope_exit = False
+                    state.scope_exit, state.exited_scope = False, state.scope_exit
                     return
                 native_input = None
                 if saved.interrupts:
@@ -1710,7 +1726,7 @@ class LangGraphScopeExecutor:
             raise self._native_interrupt(saved.interrupts[0].value)
         self._read(cast(_GraphState, result), state, prefix)
         self._record_completed_scope(cast(_GraphState, result), prefix, occurrence)
-        state.scope_exit = False
+        state.scope_exit, state.exited_scope = False, state.scope_exit
 
     def _message_observer(self) -> Any:
         observer = self.stream_observer
@@ -1720,6 +1736,18 @@ class LangGraphScopeExecutor:
             from .native_messages import NativeMessageObserver
 
             return NativeMessageObserver(observer, get_config())
+        except Exception:
+            observer.fail("projection_failure")
+            return None
+
+    def _tool_observer(self) -> Any:
+        observer = self.stream_observer
+        if not self.native_stream_tools or observer is None or not observer.available:
+            return None
+        try:
+            from .native_tools import NativeToolObserver
+
+            return NativeToolObserver(observer, get_config())
         except Exception:
             observer.fail("projection_failure")
             return None
@@ -1743,6 +1771,8 @@ class LangGraphScopeExecutor:
             modes.append("custom")
         if self.native_stream_messages:
             modes.append("messages")
+        if self.native_stream_tools:
+            modes.append("tools")
         root_subgraphs = self.native_stream_subgraphs and scope.reference == "/do"
         async for event in graph.astream(
             native_input,
@@ -1757,28 +1787,33 @@ class LangGraphScopeExecutor:
                 if namespace:
                     if mode == "updates":
                         self._observe_subgraph_update(namespace, payload)
-                    # Each child scope's own stream already reports its messages.
+                    # Each child scope's own stream already reports its messages and tools.
                     continue
             else:
                 mode, payload = event
             if mode == "values":
                 result = payload
-            if mode == "messages":
-                self._observe_message(payload, scope)
+            if mode in {"messages", "tools"}:
+                self._observe_callback(mode, payload, scope)
             else:
                 self._observe_scope_event(mode, payload, scope)
         return result
 
-    def _observe_message(self, payload: Any, scope: ScopePlan) -> None:
+    def _observe_callback(self, mode: NativeStreamMode, payload: Any, scope: ScopePlan) -> None:
         observer = self.stream_observer
         if observer is None:
             return
         try:
-            from .native_messages import project_message
+            if mode == "messages":
+                from .native_messages import project_message
 
-            node, data = project_message(payload)
+                node, data = project_message(payload)
+            else:
+                from .native_tools import project_tool_call
+
+                node, data = project_tool_call(payload)
             task = next(task for task in scope.tasks if _node_name(task) == node)
-            observer.append("messages", data, scope=scope.reference, task_reference=task.reference)
+            observer.append(mode, data, scope=scope.reference, task_reference=task.reference)
         except (StopIteration, TypeError, ValueError, OwaError):
             observer.fail("projection_failure")
         except RuntimeError:
