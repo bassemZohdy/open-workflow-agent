@@ -691,7 +691,7 @@ Without this, the SDK treats both as subgraphs: the host's checkpoint store rece
 run's data and context, and a tool's graph started from an empty thread on every call.
 `engines/langgraph-js/test/calling-graph.test.ts` reproduces both.
 
-The component uses the SDK's own context API from `@langchain/core` 1.2.18. LangGraph
+The component uses the SDK's own context API from `@langchain/core` 1.5.7. LangGraph
 already requires that package, so the manifest now names it and the set of installed
 packages does not change.
 
