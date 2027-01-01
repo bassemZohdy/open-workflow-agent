@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Google ADK is updated from 2.7.1 to 2.17.1. It now accepts the OpenTelemetry version that this repository requires, so the
+  override for it in the ADK package is gone.
 - LangGraph is updated from 1.2.22 to 1.3.6, with its checkpoint packages for SQLite (3.2.0) and PostgreSQL (3.3.0), and
   the optional Agent Framework package to 1.29.0.
 - In the root package and the runtime images, LiteLLM is updated to 1.114.2, FastAPI to 0.168.4,
