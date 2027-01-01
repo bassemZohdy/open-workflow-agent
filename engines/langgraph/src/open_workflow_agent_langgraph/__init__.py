@@ -254,7 +254,13 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                     return False
                 required = {"checkpoints", "checkpoint_writes"}
                 if not required.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                    if any(
+                        common.execute(f"SELECT 1 FROM owa_langgraph.{table} LIMIT 1").fetchone()
+                        for table in sorted({*required, "checkpoint_blobs"} & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return any(
                     common.execute(
                         f"SELECT 1 FROM owa_langgraph.{table} WHERE thread_id IN (?,?) LIMIT 1",
@@ -276,8 +282,15 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
                 }
                 if not tables:
                     return False
-                if not {"checkpoints", "writes"}.issubset(tables):
-                    raise InvocationStateError("native initial storage schema is incomplete")
+                required = {"checkpoints", "writes"}
+                if not required.issubset(tables):
+                    if any(
+                        db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                        for table in sorted(required & tables)
+                    ):
+                        raise InvocationStateError("native initial storage schema is incomplete")
+                    # A process stopped while it created the tables, and stored nothing.
+                    return False
                 return any(
                     db.execute(
                         f"SELECT 1 FROM {table} WHERE thread_id IN (?,?) LIMIT 1", thread_ids

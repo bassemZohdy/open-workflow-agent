@@ -184,6 +184,7 @@ on:
       - "tests/contract/test_schema_resources.py"
       - "tests/contract/test_competitive_forks.py"
       - "tests/contract/test_checkpoint_recovery.py"
+      - "tests/contract/test_native_setup_recovery.py"
       - "tests/contract/test_recovery_admission.py"
       - "tests/contract/test_process_crash_recovery.py"
       - "tests/contract/_process_recovery_worker.py"
@@ -461,6 +462,7 @@ jobs:
             uv run --directory engines/langgraph --locked --exact --extra knowledge --extra postgres \
             --with pytest --with pytest-asyncio pytest ../../tests/contract/test_competitive_forks.py \
             ../../tests/contract/test_checkpoint_recovery.py \
+            ../../tests/contract/test_native_setup_recovery.py \
             ../../tests/contract/test_recovery_admission.py \
             ../../tests/contract/test_runtime_execution_ownership.py \
             ../../tests/contract/test_action_execution_authority.py \
@@ -924,6 +926,7 @@ jobs:
             uv run --directory engines/adk --locked --exact --extra native --extra knowledge --extra postgres \
             --with pytest --with pytest-asyncio pytest ../../tests/contract/test_competitive_forks.py \
             ../../tests/contract/test_checkpoint_recovery.py \
+            ../../tests/contract/test_native_setup_recovery.py \
             ../../tests/contract/test_recovery_admission.py \
             ../../tests/contract/test_adk_native_event_consistency.py \
             ../../tests/contract/test_native_receipt_consistency.py \

@@ -195,9 +195,14 @@ The same stops, without events, were also tried once on ADK and LangGraph with l
 workflow, and on ADK with a `wait`. This is not committed. All continued with the right result, except that a workflow whose
 child was running fails as unresolved, like one that stops during a [call](#proposed-restart-run).
 
+The stops were also tried on LangGraph with PostgreSQL. This found a third error, which SQLite and ADK had too: after a stop
+during the creation of the engine's tables, the database refused every workflow for good. [A test](../../tests/contract/test_native_setup_recovery.py)
+covers it on both engines with SQLite and PostgreSQL. A database in which a table is missing but another one holds data is
+still refused.
+
 [Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
 [Node](../../engines/langgraph-js/test/proposed-boundary-tests.test.ts) on the JavaScript engine, where the storage stops working
-at the chosen write. They passed locally on 2027-01-01 and have not run in hosted CI yet. PostgreSQL is not covered.
+at the chosen write. They passed locally on 2027-01-01 and have not run in hosted CI yet. They do not cover PostgreSQL.
 
 <a id="proposed-identity-run"></a>
 

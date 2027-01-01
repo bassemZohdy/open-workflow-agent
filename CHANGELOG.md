@@ -88,6 +88,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   resumed, end as completed without running the tasks that were left. It now runs them.
 - LangGraph: a workflow whose process stopped just before the first step of a nested scope, such as the body of a loop or
   of a `try`, could not be resumed. It now continues.
+- ADK and LangGraph: if a process stopped while the engine created its tables in a new database, the engine refused every
+  workflow on this database from then on. It now creates the missing tables. A database in which a table is missing but
+  another one holds data is still refused.
 - A workflow that calls `delete_memory` with the ID `true` is refused. Previously it deleted entry 1.
 - A workflow that handles the failure of a `listen` with `catch`, for example its timeout, now
   completes. Previously it failed at its end with `invalid invocation transition: waiting -> completed`.
