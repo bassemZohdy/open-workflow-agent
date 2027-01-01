@@ -46,7 +46,11 @@ if TYPE_CHECKING:
 from ._version import __version__
 from .catalog import CatalogContext, FunctionCatalog
 from .child_suspension import ChildSuspension
-from .definitions import definition_at_pointer, resolve_reusable_components
+from .definitions import (
+    definition_at_pointer,
+    resolve_reusable_components,
+    workflow_scopes,
+)
 from .effects import (
     ChildInvocationDependency,
     EffectIdentity,
@@ -104,6 +108,12 @@ from .resources import SchemaResource, materialize_schema_resources, with_absolu
 from .resources import schema_registry as build_schema_registry
 from .retry import RetryPolicy
 from .specification_events import Occurrence
+from .task_extensions import (
+    EXTENSION_KEY,
+    extended_workflow,
+    extensions_by_reference,
+    validate_extensions,
+)
 from .timers import TimerSuspension
 from .timing import DeadlineAnchor, RetrySchedule, clock_started_at, root_clock_identity
 from .workflow_profile import SCHEMA_SHA256, WORKFLOW_DSL
@@ -539,12 +549,15 @@ def validate_capabilities(
         if "run" in definition:
             _validate_run_capability(definition["run"], reference)
     if _prefix == "/do":
-        for name, definition in functions.items():
+        validate_extensions(workflow)
+        for prefix, items, indexed in workflow_scopes(workflow):
+            if prefix == "/do":
+                continue
             validate_capabilities(
-                {"do": [{name: definition}], "use": dict(cast(Mapping[str, Any], use))},
+                {"do": items, "use": dict(cast(Mapping[str, Any], use))},
                 trusted_catalogs=trusted_catalogs,
-                _prefix="/use/functions",
-                _indexed=False,
+                _prefix=prefix,
+                _indexed=indexed,
                 _resource_preflight=_resource_preflight,
                 _schema_registry=_schema_registry,
                 _mcp_stdio=_mcp_stdio,
@@ -589,6 +602,7 @@ def validate_expression_profile(workflow: Mapping[str, Any]) -> None:
             "_task_reference",
             "_task_name",
             "_execution_reference",
+            "_extended_task",
         }:
             raise WorkflowSemanticError(
                 "invalid or reserved expression binding", details={"reference": reference}
@@ -701,9 +715,10 @@ def validate_expression_profile(workflow: Mapping[str, Any]) -> None:
     schedule = workflow.get("schedule")
     if isinstance(schedule, Mapping) and "on" in schedule:
         check(schedule["on"], globals_ | {"context", "event"}, "/schedule/on")
-    tasks(workflow.get("do", []), ambient, "/do")
-    for name, definition in workflow.get("use", {}).get("functions", {}).items():
-        tasks([{name: definition}], ambient, "/use/functions", indexed=False)
+    for reference, extension in extensions_by_reference(workflow).items():
+        check(extension.get("when"), ambient | {"task", "input"}, f"{reference}/when")
+    for prefix, items, indexed in workflow_scopes(workflow):
+        tasks(items, ambient, prefix, indexed=indexed)
 
 
 def _unsupported(feature: str, reference: str) -> NoReturn:
@@ -755,7 +770,6 @@ def _validate_definition_profile(
                 )
         for key in (
             "authentications",
-            "extensions",
             "secrets",
         ):
             if use.get(key):
@@ -1123,7 +1137,10 @@ def normalize_workflow(
         effective = materialize_script_resources(effective, script_resources)
     if resources:
         effective = materialize_schema_resources(effective)
-    functions = effective.get("use", {}).get("functions", {})
+    extensions = extensions_by_reference(effective)
+    bare_functions = effective.get("use", {}).get("functions", {})
+    effective_tasks = extended_workflow(effective)
+    extended_functions = effective_tasks.get("use", {}).get("functions", {})
     imported_functions = {item.reference: item.execution_definition for item in imports}
     document = workflow["document"]
     scopes: list[ScopePlan] = []
@@ -1136,9 +1153,12 @@ def normalize_workflow(
         source_prefix: str | None = None,
         stack: tuple[str, ...] = (),
         source_override: str | None = None,
+        hook: bool = False,
     ) -> ScopePlan:
+        # The tasks of an extension are not extended themselves, nor are functions they call.
+        functions = bare_functions if hook else extended_functions
         tasks: list[TaskPlan] = []
-        children: list[tuple[str, list[Any], str, bool, tuple[str, ...], str | None]] = []
+        children: list[tuple[str, list[Any], str, bool, tuple[str, ...], str | None, bool]] = []
         for index, item in enumerate(task_list):
             if not isinstance(item, Mapping) or len(item) != 1:
                 raise WorkflowSemanticError(
@@ -1157,14 +1177,7 @@ def normalize_workflow(
             )
             if source_override is not None:
                 source_reference = source_override
-            kind = next(
-                (
-                    candidate
-                    for candidate in SUPPORTED_TASKS
-                    if candidate in definition and (candidate != "do" or "for" not in definition)
-                ),
-                "unknown",
-            )
+            kind = task_kind(definition)
             tasks.append(
                 TaskPlan(
                     name=str(task_name),
@@ -1184,9 +1197,25 @@ def normalize_workflow(
                     not suffix.startswith("fork/branches/"),
                     stack,
                     None,
+                    hook,
                 )
                 for suffix, nested in _task_scopes(definition)
             )
+            extension = definition.get(EXTENSION_KEY)
+            if extension is not None:
+                children.extend(
+                    (
+                        f"{task_reference}/{phase}",
+                        extensions[extension][phase],
+                        f"{extension}/{phase}",
+                        True,
+                        (),
+                        None,
+                        True,
+                    )
+                    for phase in ("before", "after")
+                    if phase in extensions[extension]
+                )
             call = definition.get("call")
             if isinstance(call, str) and call in functions:
                 if call in stack or len(stack) >= 32:
@@ -1202,6 +1231,7 @@ def normalize_workflow(
                         False,
                         (*stack, call),
                         None,
+                        hook,
                     )
                 )
             elif isinstance(call, str) and call in imported_functions:
@@ -1213,6 +1243,7 @@ def normalize_workflow(
                         False,
                         stack,
                         source_reference,
+                        hook,
                     )
                 )
         result = ScopePlan(reference=reference, indexed=indexed, tasks=tuple(tasks))
@@ -1226,6 +1257,7 @@ def normalize_workflow(
             child_indexed,
             child_stack,
             child_override,
+            child_hook,
         ) in children:
             scope(
                 nested,
@@ -1234,10 +1266,11 @@ def normalize_workflow(
                 source_prefix=child_source,
                 stack=child_stack,
                 source_override=child_override,
+                hook=child_hook,
             )
         return result
 
-    root = scope(effective["do"], "/do")
+    root = scope(effective_tasks["do"], "/do")
     native_extensions = native_extension_requirements(workflow)
     native_channels = native_channel_config(workflow, native_extensions)
     native_custom_stream = native_custom_stream_config(workflow, native_extensions)
@@ -1372,7 +1405,11 @@ class ExecutionState:
     expressions: ExpressionEvaluator | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     scope_exit: bool = False
+    # Whether the last nested scope was left with `exit`.
+    exited_scope: bool = False
     transition_selected: bool = False
+    # The extension whose `after` tasks run once the output of this task is known.
+    after: Mapping[str, Any] | None = None
     flow: _FlowControl = field(default_factory=_FlowControl)
     branch_owners: tuple[asyncio.Task[Any], ...] = ()
     scope_executor: ScopeExecutor | None = None
@@ -1643,7 +1680,7 @@ class WorkflowExecutor:
         metadata: dict[str, Any] | None = None,
         scope_executor: ScopeExecutor | None = None,
     ) -> Any:
-        workflow = plan.execution_source
+        workflow = extended_workflow(plan.execution_source)
         metadata = dict(metadata or {})
         metadata["_workflow_fingerprint"] = plan.fingerprint
         metadata["_workflow_source"] = plan.source
@@ -1656,6 +1693,8 @@ class WorkflowExecutor:
             for task in scope.tasks
         }
         metadata["_functions"] = workflow.get("use", {}).get("functions", {})
+        metadata["_bare_functions"] = plan.execution_source.get("use", {}).get("functions", {})
+        metadata["_extensions"] = extensions_by_reference(plan.execution_source)
         metadata["_imports"] = {item.reference: item for item in plan.imports}
         metadata["_schema_registry"] = build_schema_registry(plan.resources)
         metadata["_catalog_tasks"] = {
@@ -1840,6 +1879,7 @@ class WorkflowExecutor:
         indexed: bool = True,
     ) -> None:
         tasks = list(task_list)
+        state.exited_scope = False
         if state.scope_executor is not None:
             await state.scope_executor.run_scope(self, tasks, state, prefix=prefix, indexed=indexed)
         else:
@@ -1872,7 +1912,7 @@ class WorkflowExecutor:
             if state.stop:
                 return
             if state.scope_exit:
-                state.scope_exit = False
+                state.scope_exit, state.exited_scope = False, True
                 return
             if state.jump_to is not None:
                 target = state.jump_to
@@ -1965,6 +2005,8 @@ class WorkflowExecutor:
                 },
             }
         )
+        if "_extended_task" in local.variables:
+            local.variables["task"] = copy.deepcopy(local.variables["_extended_task"])
         task_started = time.perf_counter()
         occurrence = Occurrence(reference, local.execution_path)
         self._specify("task.created", local.metadata, occurrence)
@@ -1978,6 +2020,10 @@ class WorkflowExecutor:
                 if skipped
                 else self._apply_task_data(definition, result, local)
             )
+            if local.after is not None and not local.stop:
+                hook = await self._run_hook(local.after, "after", output, local)
+                if hook.stop:
+                    output = hook.data
         except asyncio.CancelledError:
             interruption = getattr(self._control(local), "interruption_reason", None)
             if interruption in {"host_drain", "ownership_lost"}:
@@ -2173,6 +2219,53 @@ class WorkflowExecutor:
         )
         state.data = copy.deepcopy(task_input)
         state.variables["input"] = copy.deepcopy(task_input)
+        extension = state.metadata.get("_extensions", {}).get(definition.get(EXTENSION_KEY))
+        if extension is not None and self._extension_applies(extension, state):
+            if "before" in extension:
+                hook = await self._run_hook(extension, "before", task_input, state)
+                if hook.exited_scope or hook.stop:
+                    return hook.data
+            if "after" in extension:
+                state.after = extension
+        return await self._run_task_body(name, definition, state, task_input, task_reference)
+
+    def _extension_applies(self, extension: Mapping[str, Any], state: ExecutionState) -> bool:
+        return "when" not in extension or self._expressions(state).condition(
+            extension["when"],
+            state.data,
+            variables={**state.variables, "task": self._extended_task(state)},
+        )
+
+    @staticmethod
+    def _extended_task(state: ExecutionState) -> dict[str, Any]:
+        """What `$task` is in an extension: the extended task, and the fields of its definition."""
+        task = state.variables["task"]
+        return {**task["definition"], **task}
+
+    async def _run_hook(
+        self, extension: Mapping[str, Any], phase: str, data: Any, state: ExecutionState
+    ) -> ExecutionState:
+        """Run `before` or `after` in a scope of its own. Only its context and `end` last."""
+        child = self._copy_state(state)
+        child.data = copy.deepcopy(data)
+        child.variables["_extended_task"] = copy.deepcopy(self._extended_task(state))
+        await self._run_tasks(extension[phase], child, prefix=self._nested_prefix(state, phase))
+        state.context = copy.deepcopy(child.context)
+        state.variables["context"] = state.context
+        state.stop = child.stop
+        for key in ("event", "resume_input"):
+            if key in child.variables:
+                state.variables[key] = copy.deepcopy(child.variables[key])
+        return child
+
+    async def _run_task_body(
+        self,
+        name: str,
+        definition: Mapping[str, Any],
+        state: ExecutionState,
+        task_input: Any,
+        task_reference: str,
+    ) -> Any:
         if "set" in definition:
             return self._expressions(state).evaluate(
                 definition["set"], task_input, variables=state.variables
@@ -2185,7 +2278,9 @@ class WorkflowExecutor:
                 if "with" in definition
                 else copy.deepcopy(task_input)
             )
-            functions = state.metadata.get("_functions", {})
+            functions = state.metadata.get(
+                "_bare_functions" if "_extended_task" in state.variables else "_functions", {}
+            )
             call = definition["call"]
             imported = state.metadata.get("_imports", {}).get(call)
             if call in functions or isinstance(imported, ResolvedCatalogFunction):
@@ -4173,7 +4268,7 @@ class WorkflowExecutor:
     ) -> Any:
         validate_expression_data(result)
         task = state.variables.get("task")
-        if isinstance(task, dict):
+        if isinstance(task, dict) and "_extended_task" not in state.variables:
             task["output"] = copy.deepcopy(result)
         output_spec = definition.get("output")
         output = (
@@ -4727,6 +4822,17 @@ def _nested_task_lists(definition: Mapping[str, Any]) -> list[list[Any]]:
         if isinstance(case, Mapping) and case.get("do") is not None:
             nested.append(_task_body(case["do"]))
     return nested
+
+
+def task_kind(definition: Mapping[str, Any]) -> str:
+    return next(
+        (
+            candidate
+            for candidate in SUPPORTED_TASKS
+            if candidate in definition and (candidate != "do" or "for" not in definition)
+        ),
+        "unknown",
+    )
 
 
 def _task_scopes(definition: Mapping[str, Any]) -> Iterable[tuple[str, list[Any]]]:

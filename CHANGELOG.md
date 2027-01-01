@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `AgentMemory` gives agents the tools `add_memory`, `search_memory` and `delete_memory`,
   and `protocolTools` the MCP, A2A and OpenAPI tools that the host configures.
 
+- `use.extensions`: tasks that run before or after other tasks of a workflow, or in their place, on ADK, LangGraph and the JavaScript
+  engine component. See [the rules](docs/task-extensions.md). Two extensions that can match the same task are refused.
 - The lifecycle events that Open Workflow 1.0.3 defines (`io.serverlessworkflow.…`), as a second form of
   `/v1/events/lifecycle` and its stream with `form=specification`. They are off by default
   (`observability.specification_events`), hold no outputs, and leave the common events as they are.

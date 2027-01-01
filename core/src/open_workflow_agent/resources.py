@@ -17,6 +17,7 @@ from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
 from .config import ExternalCatalogConfig
+from .definitions import workflow_scopes
 from .errors import (
     OwaError,
     ToolError,
@@ -146,9 +147,8 @@ def schema_specs(workflow: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str
                 )
 
     yield from data(workflow, "")
-    yield from tasks(workflow.get("do", []), "/do")
-    for name, definition in workflow.get("use", {}).get("functions", {}).items():
-        yield from tasks([{name: definition}], "/use/functions", False)
+    for reference, items, indexed in workflow_scopes(workflow):
+        yield from tasks(items, reference, indexed)
 
 
 def materialize_schema_resources(workflow: Mapping[str, Any]) -> dict[str, Any]:

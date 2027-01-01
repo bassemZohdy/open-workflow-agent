@@ -823,7 +823,7 @@ A workflow can define errors, retry policies and timeouts in `use` and name them
 - An entry is checked where it is used. Entries that nothing names are not checked beyond
   the official schema.
 - `$workflow.definition` and `$task.definition` show the name, not the entry behind it.
-- `catalogs`, `authentications`, `extensions` and `secrets` in `use` must be
+- `catalogs`, `authentications` and `secrets` in `use` must be
   empty. Otherwise the workflow is rejected before the run.
 
 19 shared cases cover this on Node, ADK and LangGraph Python, and Node tests cover the
@@ -864,6 +864,13 @@ runs. The 33 workflow cases and the model-call case also pass in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51784473798) at `9146fd2`, and the ten runs in
 [hosted CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/51805311906) at `d9d7d3a`.
 The comparisons are local. S4-03 remains open.
+
+## Extensions of tasks
+
+`use.extensions` runs tasks before and after others, by [the same rules](task-extensions.md) as in Python, and also when a
+stored run continues after a restart. The shared cases of the
+[proposed tests](validation-history/s4-04-proposed-tests.md) T43 and T73 to T78 cover it. Three more cover the native events.
+They passed locally on 2027-01-01.
 
 ## Ending the workflow from a fork
 

@@ -61,6 +61,17 @@ if TYPE_CHECKING:
     from .replay_control import LangGraphReplayController
     from .state_control import LangGraphStateController
 
+# Their evidence covers only workflows whose tasks have no `before` and `after`.
+_WITHOUT_TASK_EXTENSIONS = frozenset(
+    {
+        LANGGRAPH_CHANNELS,
+        LANGGRAPH_SEND,
+        STATE_UPDATE_CAPABILITY,
+        STATE_REPLAY_CAPABILITY,
+        STATE_BRANCH_CAPABILITY,
+    }
+)
+
 
 class LangGraphWorkflowEngine(PortableWorkflowEngine):
     """LangGraph-facing engine boundary.
@@ -317,6 +328,12 @@ class LangGraphWorkflowEngine(PortableWorkflowEngine):
     def _verify_workflow_capabilities(self, plan: WorkflowPlan) -> None:
         super()._verify_workflow_capabilities(plan)
         required = {item.capability_id for item in plan.native_extensions if item.required}
+        unverified = required & _WITHOUT_TASK_EXTENSIONS
+        if unverified and plan.source.get("use", {}).get("extensions"):
+            raise UnsupportedWorkflowFeature(
+                "native extensions are not verified for workflows with use.extensions",
+                details={"extensions": sorted(unverified)},
+            )
         if LANGGRAPH_STREAM_TASKS in required and LANGGRAPH_STREAMS not in required:
             raise UnsupportedWorkflowFeature(
                 "native task observations require the base native stream profile"

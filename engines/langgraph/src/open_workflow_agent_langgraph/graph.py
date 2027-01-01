@@ -1647,7 +1647,7 @@ class LangGraphScopeExecutor:
                     self._record_completed_scope(
                         cast(_GraphState, saved.values), prefix, occurrence
                     )
-                    state.scope_exit = False
+                    state.scope_exit, state.exited_scope = False, state.scope_exit
                     return
                 native_input = None
                 if saved.interrupts:
@@ -1726,7 +1726,7 @@ class LangGraphScopeExecutor:
             raise self._native_interrupt(saved.interrupts[0].value)
         self._read(cast(_GraphState, result), state, prefix)
         self._record_completed_scope(cast(_GraphState, result), prefix, occurrence)
-        state.scope_exit = False
+        state.scope_exit, state.exited_scope = False, state.scope_exit
 
     def _message_observer(self) -> Any:
         observer = self.stream_observer

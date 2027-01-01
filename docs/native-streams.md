@@ -247,7 +247,8 @@ Each `native.observation` SSE event contains an immutable JSON envelope with
 schema `owa/native-observation/v1`, event ID, invocation ID, mode, public OWS
 scope/task reference and task `data`. In a [workflow function](reusable-definitions.md) the
 scope is below the call, such as `/do/0/a/call`, and the task reference is that of the
-definition, such as `/use/functions/fetch`. The adapter excludes its native snapshot,
+definition, such as `/use/functions/fetch`. Tasks of an [extension](task-extensions.md) have a scope such as
+`/do/0/a/before` and a reference such as `/use/extensions/0/log/before/0/b`. The adapter excludes its native snapshot,
 routing, receipts, counters, variables, context, graph IDs and checkpoints.
 Task data can contain sensitive application values; this stream has a different
 permission boundary from sanitized lifecycle diagnostics. A task event contains

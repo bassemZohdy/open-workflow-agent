@@ -24,7 +24,10 @@ are cases of the engine that is not installed. ADK rejects the profile before an
 starts. Two later tests, on both stores, cover a process that stops after a tool call and a
 replay from a checkpoint: a finished call is not repeated or reported again. Tool output
 deltas are not projected. The JavaScript component reports the same events on 12 new
-[shared cases](s4-03-javascript-execution-acceptance.md#native-events). Hosted qualification, T50 and S4-02 stay open.
+[shared cases](s4-03-javascript-execution-acceptance.md#native-events).
+
+All six hosted workflows pass at `02fbf9c`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134047174), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134049271), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134051513),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134053321), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134055119) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53134057138). T50 and S4-02 stay open.
 
 ## All modes together — 2026-12-25
 

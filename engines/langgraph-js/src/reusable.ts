@@ -16,7 +16,7 @@ const PRERELEASE = `(?:${NUMBER}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)`;
 const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-${PRERELEASE}(?:\\.${PRERELEASE})*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$`);
 
 export class ReusableError extends Error {
-  constructor(message: string, readonly reference: string) {
+  constructor(message: string, readonly reference: string, readonly code: "workflow_semantic_error" | "unsupported_workflow_feature" = "workflow_semantic_error") {
     super(message);
   }
 }
@@ -29,17 +29,35 @@ export function pointer(name: string): string {
   return name.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
+/** Tasks that run before and after every task of a type. */
+export type Extension = Readonly<{ reference: string; extend: string; when?: string; before?: Json; after?: Json }>;
+/** `composite` was the one task of earlier versions that had sub-tasks, in sequence or parallel. */
+const EXTENSION_TARGETS = { for: "for", do: "composite", fork: "composite", call: "call", emit: "emit", listen: "listen", raise: "raise", run: "run", set: "set", switch: "switch", try: "try", wait: "wait" };
+
 /** What a workflow defines in `use`. */
 export class Reusable {
   readonly #use: Mapping;
   /** Functions by name, in the order of the source; each is one task. */
   readonly functions: ReadonlyMap<string, Mapping>;
+  readonly extensions: readonly Extension[];
 
   /** `names` are the function names in the order of the source, which decides what is reported first. */
   constructor(use: Json | undefined, names: readonly string[]) {
     this.#use = mapping(use) ? use : {};
-    const { functions } = this.#use;
+    const { functions, extensions = [] } = this.#use;
+    this.extensions = (extensions as readonly Mapping[]).flatMap((item, index) => Object.entries(item).map(([name, value]) => {
+      const { when, ...others } = value as Omit<Extension, "reference">;
+      // As in the examples of the DSL, `when` needs no `${ }`.
+      const condition = when === undefined ? {} : { when: when.includes("${") ? when : `\${ ${when} }` };
+      return { ...others, ...condition, reference: `/use/extensions/${index}/${pointer(name)}` };
+    }));
     this.functions = new Map(mapping(functions) ? names.map((name) => [name, functions[name] as Mapping]) : []);
+  }
+
+  /** The extension of a task. No task has more than one. */
+  extensionOf(body: Record<string, unknown>): Extension | undefined {
+    const target = Object.entries(EXTENSION_TARGETS).find(([kind]) => Object.hasOwn(body, kind))?.[1];
+    return this.extensions.find(({ extend }) => extend === "all" || extend === target);
   }
 
   /** `value` itself, or the definition it names. */
@@ -60,11 +78,19 @@ export class Reusable {
       this.#task(body, `/use/functions/${pointer(name)}`, called);
       calls.set(name, called);
     }
+    for (const { reference, before, after } of this.extensions) {
+      for (const [phase, tasks] of Object.entries({ before, after })) if (tasks !== undefined) this.#tasks(tasks, `${reference}/${phase}`, new Set());
+    }
     const heights = new Map<string, number>();
     for (const name of calls.keys()) height(name, calls, heights, []);
     for (const name of calls.keys()) {
       if (PROTOCOLS.has(name) || VERSION.test(CATALOG_CALL.exec(name)?.[1] ?? "")) {
         throw new ReusableError("reusable functions cannot shadow protocol or catalog calls", `/use/functions/${pointer(name)}`);
+      }
+    }
+    for (const [index, { extend, reference }] of this.extensions.entries()) {
+      if (this.extensions.slice(0, index).some((other) => other.extend === extend || other.extend === "all" || extend === "all")) {
+        throw new ReusableError("extensions of the same task are not supported: their order is not specified", reference, "unsupported_workflow_feature");
       }
     }
   }

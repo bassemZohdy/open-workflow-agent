@@ -19,6 +19,7 @@ import httpx
 from .catalog import CatalogContext, FunctionCatalog
 from .config import CatalogAuthenticationConfig, ExternalCatalogConfig
 from .credential_guard import LiteralCredentialGuard, credential_scope
+from .definitions import workflow_scopes
 from .errors import OwaError, ToolError, UnsupportedWorkflowFeature, WorkflowSchemaError
 from .expressions import ExpressionEvaluator, ExpressionMode
 from .observability import EventSink, WorkflowEvent
@@ -971,9 +972,8 @@ def _referenced_functions(workflow: Mapping[str, Any]) -> set[CatalogFunctionRef
             for _, nested in _task_scopes(definition):
                 tasks(nested)
 
-    tasks(workflow.get("do", []))
-    for name, definition in workflow.get("use", {}).get("functions", {}).items():
-        tasks([{name: definition}])
+    for _, items, _ in workflow_scopes(workflow):
+        tasks(items)
     return references
 
 

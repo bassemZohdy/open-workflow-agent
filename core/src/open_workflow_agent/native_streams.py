@@ -28,8 +28,8 @@ NativeStreamMode = Literal[
     "messages",
     "tools",
 ]
-# The workflow's own tasks, and those of the functions it defines.
-_SCOPE_ROOTS = ("/do/", "/use/functions/")
+# The workflow's own tasks, and those of the functions and extensions it defines.
+_SCOPE_ROOTS = ("/do/", "/use/functions/", "/use/extensions/")
 
 
 @dataclass(frozen=True, slots=True)

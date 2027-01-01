@@ -47,7 +47,9 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 - [x] **M4** — Review `mcp` 2.3.0 to 2.4.1. Held on purpose: the client accepts only its reviewed version.
 - [x] **M5** — Review `a2a-sdk` 1.2.2 to 1.4.1, held for the same reason.
 - [x] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
-- [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification) with its open stream modes and hosted qualification.
+- [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification). Its last stream mode, `tools`, passed all six hosted workflows at `02fbf9c`. The
+  rest of T50 is open.
+- [x] **X1** — Run [`use.extensions`](docs/task-extensions.md), tasks before and after others, on ADK, LangGraph and JavaScript. Local evidence; hosted CI is open.
 
 M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
@@ -267,7 +269,7 @@ treated as a deferred task or as additional feature completion.
   hosted qualification and full T50 remain open. A test with all modes in one
   workflow passes locally on both stores.
   A `langgraph.streams.tools@1.0.0` profile reports the name and status of agent tool calls,
-  with local SQLite/PostgreSQL evidence; its hosted qualification is open.
+  with local SQLite/PostgreSQL evidence, and passes all six hosted workflows at `02fbf9c`.
   A separate checkpoint-stream source profile requires state read and the base
   stream profile, and emits only opaque root checkpoint references. References
   are observations rather than proof of retained state; inspection retains its
@@ -446,7 +448,7 @@ treated as a deferred task or as additional feature completion.
   The 13-case actual native outcome comparison requires one source, exact SDK/
   runtime versions and matching fixture/schema bytes; all 13 outcomes pass the
   hosted aggregate at `5310f5a`. Existing selected Portable Profile CTK automation does not
-  cover the full proposed inventory. Of the 443 proposed tests, 216 are
+  cover the full proposed inventory. Of the 443 proposed tests, 240 are
   [executed](docs/validation-history/s4-04-proposed-tests.md) with shared fixtures on ADK,
   LangGraph Python and JavaScript, none is verified, and the others are unmapped; 741 of the
   774 schema constraints are executed against the packaged schema with Python, and give the

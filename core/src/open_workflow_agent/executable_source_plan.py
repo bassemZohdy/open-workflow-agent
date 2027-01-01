@@ -6,7 +6,7 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
-from .definitions import resolve_reusable_components
+from .definitions import resolve_reusable_components, workflow_scopes
 from .errors import UnsupportedWorkflowFeature, WorkflowSemanticError
 from .executable_sources import (
     ExecutableScriptBinding,
@@ -29,10 +29,8 @@ def _script_tasks(workflow: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]
             for suffix, children in _task_scopes(task):
                 walk(children, f"{reference}/{suffix}", not suffix.startswith("fork/branches/"))
 
-    walk(workflow.get("do", []), "/do")
-    functions = workflow.get("use", {}).get("functions", {})
-    for name, task in functions.items():
-        walk([{name: task}], "/use/functions", False)
+    for reference, items, indexed in workflow_scopes(workflow):
+        walk(items, reference, indexed)
     return result
 
 

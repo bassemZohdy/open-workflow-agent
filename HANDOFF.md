@@ -16,7 +16,7 @@ verified status; this page only gathers the open ends.
 ## For the next session
 
 1. Ask the owner about the decisions below. They block most of S4-03 and part of S4-04.
-2. Without a decision, continue with S4-02: its hosted qualification and what is left of T50. Every stream mode of LangGraph Python now
+2. Without a decision, continue with S4-02: what is left of T50. Every stream mode of LangGraph Python now
    has a profile; see the [stream acceptance](docs/s4-02-native-streams-acceptance.md).
 3. The MCP (2.4.1), A2A (1.4.1) and gRPC (1.86.1) packages accept only their reviewed versions, so an update is a review of its own
    and not a normal dependency update.
@@ -45,9 +45,9 @@ of PRs #151, #159 and #160, and the `codex/` branches.
 
 ## Open backlog
 
-- **S4-02:** hosted qualification of the `tools` stream profile and the rest of T50.
+- **S4-02:** the rest of T50. The `tools` stream profile passed all six hosted workflows at `02fbf9c`.
 - **S4-03:** the JavaScript engine is a component, not a complete adapter. The decisions above block most of the rest.
-- **S4-04:** 216 of the 443 proposed tests run on ADK, LangGraph Python and JavaScript. 227 are open: 48 whole-feature tests and 179
+- **S4-04:** 240 of the 443 proposed tests run on ADK, LangGraph Python and JavaScript. 203 are open: 41 whole-feature tests and 162
   about one schema field. T23 has cases, and only a decision on binary events is open. 33 of the 774 schema constraints are unmapped. The
   [coverage bridge](resources/compatibility/README.md) has each one.
 
