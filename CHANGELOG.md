@@ -20,8 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   policies and timeouts and functions in `use`, `catch.when`, `catch.exceptWhen` and `catch.retry`, and provides core's
   runtime variables, matching both Python engines on shared fixtures. It also runs the
   `llm:1.0.0@default` and `agent:1.0.0@default` calls, and so the default workflow, with a
-  model and tools supplied by the host, and it can report native value, update, task and
-  message events to the host. `wait` pauses within the running process. The host can
+  model and tools supplied by the host, and it can report native value, update, task,
+  message and tool events to the host. `wait` pauses within the running process. The host can
   keep a run in a SQLite file, which Node reads and writes without a new dependency; the same
   call then continues the run after a crash or restart and never repeats a call to the outside.
   Such a run can also `listen` for events that the host gives to the file, and can be cancelled for good.

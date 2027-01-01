@@ -306,7 +306,7 @@ treated as a deferred task or as additional feature completion.
   A `langgraph.streams.messages@1.0.0` profile streams model answer text, with local
   SQLite/PostgreSQL evidence and hosted CI and PostgreSQL workflows at `5f7b971`.
   Its existing loop/nesting limits and rejection gates are preserved.
-  The JavaScript component reports the base, task and message events to its host only.
+  The JavaScript component reports the base, task, message, custom and tool events to its host only.
   The first full qualification exposed CI setup, dependency-audit and aggregate
   stream-job allowance gaps; corrections and retained failures are recorded in
   the [2026-11-19 audit](docs/validation-history/project-status-2026-11-19.md).
@@ -429,8 +429,8 @@ treated as a deferred task or as additional feature completion.
   `runSchedule` follows a `schedule` with `every`, `after`, `cron` or `on` in such a file, with 144 shared cases for `cron`;
   `evaluate.mode` can be `strict` or `loose`, with 120 shared cases;
   a workflow can declare custom stream events of its own, with 25 shared runs;
-  the host can observe native value, update, task and message events, which match LangGraph
-  Python on 92 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
+  the host can observe native value, update, task, message and tool events, which match LangGraph
+  Python on 104 shared runs; an agent can remember entries of one owner in a SQLite file of their own, with 39 shared cases;
   agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
   the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25, or those of the specification, in 32;
   runs, schedules and events belong to an owner that the host authenticates;
