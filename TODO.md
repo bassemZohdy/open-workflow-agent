@@ -41,13 +41,18 @@ All six hosted workflows passed for PR #161 at `b48c665`, which has the same fil
 
 Maintenance first, then S4-02. An item is checked only after its tests passed.
 
-- [ ] **M1** — Update google-adk from 2.7.1 to 2.17.1 and run the ADK, contract and PostgreSQL tests again.
-- [ ] **M2** — Update PyYAML, FastAPI, LiteLLM, Psycopg, NumPy, `@langchain/langgraph` and `@langchain/core`.
-- [ ] **M3** — Give `core/pyproject.toml` the same versions as the root package.
-- [ ] **M4** — Review `mcp` 2.3.0 to 2.4.1. Held on purpose: the client accepts only its reviewed version.
-- [ ] **M5** — Review `a2a-sdk` 1.2.2 to 1.4.1, held for the same reason.
-- [ ] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
+- [x] **M1** — Update google-adk from 2.7.1 to 2.17.1 and run the ADK, contract and PostgreSQL tests again.
+- [x] **M2** — Update PyYAML, FastAPI, LiteLLM, Psycopg, NumPy, `@langchain/langgraph` and `@langchain/core`.
+- [x] **M3** — Give `core/pyproject.toml` the same versions as the root package.
+- [x] **M4** — Review `mcp` 2.3.0 to 2.4.1. Held on purpose: the client accepts only its reviewed version.
+- [x] **M5** — Review `a2a-sdk` 1.2.2 to 1.4.1, held for the same reason.
+- [x] **M6** — Review `grpcio` 1.84.0 to 1.86.1, held for the same reason.
 - [ ] Then continue [S4-02](#stage-4--advanced-features-and-full-verification) with its open stream modes and hosted qualification.
+
+M1 to M6 are in PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
+[PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
+[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089415589), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089417324) and
+[security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089419409).
 
 This repository may become the one agent runtime that micro-agents and open-simple-agent merge into. A separate plan for
 that merge is being written. The merge is not part of this plan and does not start here.
