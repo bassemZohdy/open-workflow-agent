@@ -1249,6 +1249,11 @@ class LangGraphScopeExecutor:
             if checkpoint is None:
                 continue
             channels = checkpoint.checkpoint["channel_values"]
+            started = set(channels) != {START} or checkpoint.metadata.get("source") != "input"
+            if not started:
+                # The process stopped before the first step of this scope. Its input is stored
+                # whole, so it is verified like any state, and the scope then starts with it.
+                channels = channels[START]
             _, counters = self._validate_native(channels, reference, occurrence)
             for _task_id, channel, value in checkpoint.pending_writes or ():
                 if channel == "__interrupt__":
@@ -1256,7 +1261,7 @@ class LangGraphScopeExecutor:
                         self._native_interrupt(pending_interrupt.value)
             observed[(reference, occurrence)] = (
                 self._state_digest(channels),
-                channels["next_node"],
+                channels["next_node"] if started else START,  # It cannot count as completed.
             )
             candidates = {(reference, occurrence + 1), *counters.items(), *self._required_scopes}
             pending.update(candidates - inspected)

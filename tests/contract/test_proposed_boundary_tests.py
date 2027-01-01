@@ -4,10 +4,11 @@
 ``engines/langgraph-js/test/proposed-boundary-tests.test.ts`` runs them too. The workflow listens
 for both ``events``. The first one comes before the run, the second one while it waits, and then
 the first one again. One process is run for each write to its storage, and ``scenario`` says what
-happens there. ``stop`` kills the process. ``arrive`` lets the second event come at that moment.
-``cancel`` cancels the waiting workflow before the second event comes, and kills the process.
+happens there. ``stop`` ends the process abruptly. ``arrive`` lets the second event come at that
+moment. ``cancel`` cancels the waiting workflow before the second event comes, and ends the
+process.
 
-After a kill another process gets the events again and resumes the workflow. One that was killed
+After that another process gets the events again and resumes the workflow. One that stopped
 before its first checkpoint cannot be resumed. It is refused and has to be started again.
 """
 
@@ -27,7 +28,6 @@ CASES = json.loads(
 )
 
 
-@pytest.mark.skipif(not hasattr(os, "fork"), reason="the processes of these cases are forked")
 @pytest.mark.parametrize(
     "name,engine_type", [case for case in engine_cases() if case[0] in ("adk", "langgraph")]
 )
@@ -62,13 +62,14 @@ def test_no_event_is_lost_at_any_boundary_on_every_engine(tmp_path, case, name, 
         if not (outcome == completed or (cancels and outcome == cancelled))
     }
     assert wrong == {}
-    if cancels:
+    assert outcomes[-1] == (cancelled if cancels else completed)
+    # Background writes move the boundaries a little, so each run is judged by what it had reached.
+    stopped = [item for item in results if item["reached"] is not None]
+    assert bool(stopped) == (case["scenario"] != "arrive")
+    for item in stopped:
+        assert not (item["never_started"] and item["reached"]["second_task"]), item
         # Once the cancellation is stored, nothing continues the workflow.
-        first = outcomes.index(cancelled)
-        assert all(outcome == cancelled for outcome in outcomes[first:])
-        assert any(item["stopped"] for item in results[first:])
-    else:
-        assert outcomes[-1] == completed
-    refused = [item["never_started"] for item in results]
-    assert refused == sorted(refused, reverse=True), "a workflow with a checkpoint was refused"
-    assert refused.count(False) > 10 and any(refused) == (case["scenario"] != "arrive")
+        assert item["status"] == "cancelled" or not item["reached"]["cancelled"], item
+    if stopped:
+        assert sum(item["reached"]["second_task"] for item in stopped) > 5
+        assert any(item["reached"]["cancelled"] for item in stopped) == cancels

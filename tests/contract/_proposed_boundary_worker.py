@@ -1,17 +1,17 @@
 """Runs one case of ``test_proposed_boundary_tests.py`` once for each write of its first process.
 
-Every run has processes of its own. They are forked, so that the engine is imported only once.
+Every run has processes of its own. They are forked where that is possible, so that the engine is
+imported only once.
 """
 
 import asyncio
 import importlib
 import json
+import multiprocessing.connection
 import os
-import signal
 import sqlite3
 import sys
 import time
-import traceback
 from pathlib import Path
 
 from _proposed_restart_worker import ENDS, ENGINES, write
@@ -22,6 +22,7 @@ from open_workflow_agent.services import RuntimeServices
 from open_workflow_agent.workflow import compile_workflow
 
 AT_ONCE = 4
+STOPPED = 86  # The exit code of a process that stopped at its write.
 
 
 class Writes:
@@ -79,6 +80,15 @@ async def process(case, name, directory, mode, chosen):
             await asyncio.sleep(0.02)
         return handle
 
+    reached = {"cancelled": False}
+
+    def stop():
+        # Once the second task has started, there is a checkpoint after the first one.
+        events = [event.as_dict()["data"] for event in services.lifecycle_events.snapshot(1000)]
+        second_task = any("/do/1/" in (event.get("task_reference") or "") for event in events)
+        write(directory / "reached.json", {**reached, "second_task": second_task})
+        os._exit(STOPPED)  # Nothing else is written or closed.
+
     never_started = False
     if mode == "start":
         invocation, handle = begin()
@@ -89,14 +99,14 @@ async def process(case, name, directory, mode, chosen):
                 lambda: running.append(loop.create_task(deliver(second)))
             )
         else:
-            writes.act = lambda: os.kill(os.getpid(), signal.SIGKILL)
+            writes.act = stop
         writes.chosen = chosen
         await deliver(first)
         running.append(asyncio.create_task(engine.invoke(plan, handle, case["input"])))
         if case["scenario"] != "arrive":
             handle = await until(invocation, "waiting")
             if case["scenario"] == "cancel":
-                await engine.cancel(handle)
+                reached["cancelled"] = (await engine.cancel(handle)).status == "cancelled"
             await deliver(second)
             await deliver(first)
         elif chosen > 1:  # It may listen for the event only after its last write before that.
@@ -136,48 +146,58 @@ async def process(case, name, directory, mode, chosen):
     )
 
 
-def fork(case, name, directory, mode, chosen):
-    child = os.fork()
-    if child:
-        return child
-    try:
-        log = os.open(directory / f"{mode}.log", os.O_CREAT | os.O_WRONLY)
-        os.dup2(log, 1)
-        os.dup2(log, 2)
-        signal.alarm(60)
-        asyncio.run(process(case, name, directory, mode, chosen))
-    except BaseException:
-        traceback.print_exc()
-        sys.stderr.flush()
-        os._exit(1)
-    os._exit(0)
+def enter(case, name, directory, mode, chosen):
+    log = os.open(directory / f"{mode}.log", os.O_CREAT | os.O_WRONLY)
+    os.dup2(log, 1)
+    os.dup2(log, 2)
+    asyncio.run(process(case, name, directory, mode, chosen))
 
 
 def main(root, name):
     case = json.loads((root / "case.json").read_text(encoding="utf-8"))
     importlib.import_module(ENGINES[name][0])
+    methods = multiprocessing.get_all_start_methods()
+    context = multiprocessing.get_context("fork" if "fork" in methods else "spawn")
     results = {}
-    active = {}
+    active = []
     chosen, finished = 0, False
     deadline = time.monotonic() + 540
+
+    def launch(number, mode, at):
+        directory = root / str(number)
+        arguments = (case, name, directory, mode, at)
+        child = context.Process(target=enter, args=arguments, daemon=True)
+        child.start()
+        active.append((child, number, mode, directory))
+
     while active or not finished:
-        assert time.monotonic() < deadline
+        assert time.monotonic() < deadline, [(number, mode) for _, number, mode, _ in active]
         while len(active) < AT_ONCE and not finished:
             chosen += 1
-            directory = root / str(chosen)
-            directory.mkdir()
-            active[fork(case, name, directory, "start", chosen)] = (chosen, "start")
-        child, code = os.wait()
-        number, mode = active.pop(child)
-        directory = root / str(number)
-        if mode == "start" and code == signal.SIGKILL:
-            active[fork(case, name, directory, "again", 0)] = (number, "again")
-            continue
-        assert code == 0, (number, mode, (directory / f"{mode}.log").read_text()[-4000:])
-        result = json.loads((directory / f"{mode}.json").read_text(encoding="utf-8"))
-        results[number] = {**result, "stopped": mode == "again"}
-        # The run has fewer writes than this one was to act on.
-        finished = finished or (mode == "start" and result["writes"] < number)
+            (root / str(chosen)).mkdir()
+            launch(chosen, "start", chosen)
+        multiprocessing.connection.wait([child.sentinel for child, *_ in active], timeout=1)
+        for entry in [entry for entry in active if not entry[0].is_alive()]:
+            active.remove(entry)
+            child, number, mode, directory = entry
+            if mode == "start" and child.exitcode == STOPPED:
+                launch(number, "again", 0)
+                continue
+            assert child.exitcode == 0, (
+                number,
+                mode,
+                (directory / f"{mode}.log").read_text(encoding="utf-8")[-4000:],
+            )
+            result = json.loads((directory / f"{mode}.json").read_text(encoding="utf-8"))
+            reached = directory / "reached.json"
+            results[number] = {
+                **result,
+                "reached": json.loads(reached.read_text(encoding="utf-8"))
+                if mode == "again"
+                else None,
+            }
+            # The run has fewer writes than this one was to act on.
+            finished = finished or (mode == "start" and result["writes"] < number)
     write(root / "results.json", [results[number] for number in sorted(results)])
 
 

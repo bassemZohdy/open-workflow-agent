@@ -34,7 +34,7 @@ verified status; this page only gathers the open ends.
 | Approvals and sandboxed processes in the JavaScript engine | S4-03; T27, T28, T40 and T41. |
 | A way to suspend a run | The events `suspended` and `resumed`, and so T24. |
 | What `read: data` gives for a binary event (`data_base64`) | T23. Today it is null on all engines, and only `envelope` and `raw` have the content. |
-| Whether an interrupted call is repeated with its idempotency key | T26 and T57. Today the run fails as unresolved on all engines. |
+| Whether an interrupted call is repeated with its idempotency key | T26 and T57. Today the run fails as unresolved on all engines. So does one that stops while a child workflow runs, on the Python engines. |
 | Credentials and request bodies for OpenAPI calls in the JavaScript engine | T37. |
 | What a branch that fails does in a fork with `compete: true` | T07. The specification does not say; all engines do what core does. |
 | Agent Framework support, a transport for external events, multi-tenancy | S4-09, S4-10 and S4-11. Each needs a concrete user or requirement first. |

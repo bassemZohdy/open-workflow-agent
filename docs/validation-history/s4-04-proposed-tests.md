@@ -172,20 +172,28 @@ instead and do not repeat the call, so the two stay unmapped.
 
 ## Events at every boundary of the storage
 
-T59 wants a crash at every boundary between the storage of events and the checkpoints. [Three cases](../../tests/fixtures/proposed-boundary-tests.json)
+T59 wants a crash at every boundary between the storage of events and the checkpoints. [Four cases](../../tests/fixtures/proposed-boundary-tests.json)
 have a workflow that listens for two events. The first comes before the run, the second while the workflow waits, and then the
-first once more. Each case runs once for every commit to SQLite, which is up to 45 times on a Python engine:
+first once more. Each case runs once for every commit to SQLite, which is 30 to 60 times on a Python engine:
 
-- The process is killed just before the commit, and the next one gets both events again. The workflow ends once, with each
-  event once.
+- The process stops abruptly just before the commit, and the next one gets both events again. The workflow ends once, with
+  each event once. A second case has the listener in a `do` within a `try`.
 - Nothing is killed, and the second event arrives at the commit. The workflow never misses it.
-- The waiting workflow is cancelled, and the process is killed. Once the cancellation is stored, no event continues the workflow.
+- The waiting workflow is cancelled, and the process stops. Once the cancellation is stored, no event continues the workflow.
 
-On ADK and LangGraph a workflow that was killed before its first checkpoint is refused, and has to be started again. The new run
+On ADK and LangGraph a workflow that stopped before its first checkpoint is refused, and has to be started again. The new run
 gets both events. The JavaScript engine continues such a run, because the same call starts and continues it.
 
-The first case found an error on LangGraph. If the process stopped after the result of a task was stored, but before the next
-checkpoint, the resumed workflow ended as completed and skipped all tasks that were left. This is fixed, and the case fails without the fix.
+These cases found two errors on LangGraph. Both are fixed, and a case fails without each fix:
+
+- If the process stopped after the result of a task was stored, but before the next checkpoint, the resumed workflow ended
+  as completed and skipped all tasks that were left.
+- If it stopped just before the first step of a nested scope, such as the body of a loop or of a `try`, the workflow
+  could never be resumed.
+
+The same stops, without events, were also tried once on LangGraph with loops, a retry, a `fork` and a child workflow.
+This is not committed. All continued with the right result, except that a workflow whose child was running fails as
+unresolved, like one that stops during a [call](#proposed-restart-run).
 
 [Python](../../tests/contract/test_proposed_boundary_tests.py) runs the cases on ADK and LangGraph, and
 [Node](../../engines/langgraph-js/test/proposed-boundary-tests.test.ts) on the JavaScript engine, where the storage stops working
