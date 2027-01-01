@@ -1,15 +1,16 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 
 import { type Json, validateExpressionData } from "./expressions.js";
-import type { MessagePart } from "./model-call.js";
+import type { MessagePart, ToolCallEvent } from "./model-call.js";
 import { pointer } from "./reusable.js";
 
 const STREAMS = "langgraph.streams@1.0.0";
 export const STREAM_CUSTOM = "langgraph.streams.custom@1.0.0";
 const STREAM_MESSAGES = "langgraph.streams.messages@1.0.0";
 const STREAM_TASKS = "langgraph.streams.tasks@1.0.0";
+const STREAM_TOOLS = "langgraph.streams.tools@1.0.0";
 /** The native extensions a workflow may require when the host observes its run. */
-export const STREAM_PROFILES = [STREAMS, STREAM_CUSTOM, STREAM_MESSAGES, STREAM_TASKS] as const;
+export const STREAM_PROFILES = [STREAMS, STREAM_CUSTOM, STREAM_MESSAGES, STREAM_TASKS, STREAM_TOOLS] as const;
 
 /**
  * One native event of a run. Names and values are the ones the Python engine reports. `data` is a
@@ -20,6 +21,7 @@ export type Observation = Readonly<
   | { mode: "updates"; scope: string; task_reference: string; data: Json }
   | { mode: "tasks"; scope: string; task_reference: string; data: Readonly<{ status: "started" | "completed" | "faulted" }> }
   | { mode: "messages"; scope: string; task_reference: string; data: MessagePart }
+  | { mode: "tools"; scope: string; task_reference: string; data: ToolCallEvent }
   | { mode: "custom"; scope: string; task_reference: string; data: Readonly<{ name: string; data: Json }> }
 >;
 export type Observer = (event: Observation) => void;
@@ -37,6 +39,8 @@ export type RunObservation = Readonly<{
   nodes: Map<string, Place>;
   /** Reports part of a model's answer. Present only when messages are observed. */
   say?: (place: Place, part: MessagePart) => void;
+  /** Reports the start or end of an agent's tool call. Present only when tools are observed. */
+  called?: (place: Place, event: ToolCallEvent) => void;
   /** Reports the events declared for a task that has completed or was skipped. */
   completed: (place: Place, data: Json) => void;
   /** Tells that a node is about to fail only because the run needs it no more. */
@@ -156,7 +160,7 @@ export function admitNativeExtensions(owa: unknown, supported: readonly string[]
       );
     }
   }
-  for (const [extension, label] of [[STREAM_TASKS, "task"], [STREAM_MESSAGES, "message"]] as const) {
+  for (const [extension, label] of [[STREAM_TASKS, "task"], [STREAM_MESSAGES, "message"], [STREAM_TOOLS, "tool"]] as const) {
     if (required.has(extension) && !required.has(STREAMS)) {
       throw new NativeExtensionError("unsupported_workflow_feature", `native ${label} observations require the base native stream profile`);
     }
@@ -169,7 +173,7 @@ type NativeEvent =
   | readonly ["values", Readonly<{ scope?: string; data: Json }>]
   | readonly ["updates", Readonly<Record<string, Readonly<{ data: Json }>>>]
   | readonly ["tasks", Readonly<{ name: string; result?: object }>]
-  | readonly ["custom", Readonly<{ place: Place; part: MessagePart } | { place: Place; event: Readonly<{ name: string; data: Json }> } | { stopped: string }>];
+  | readonly ["custom", Readonly<{ place: Place; part: MessagePart } | { place: Place; tool: ToolCallEvent } | { place: Place; event: Readonly<{ name: string; data: Json }> } | { stopped: string }>];
 
 /** Keeps a task's data and public place. Context, routing and node names stay private. */
 function project([mode, payload]: NativeEvent, nodes: ReadonlyMap<string, Place>, stopped: Set<string>): Observation | undefined {
@@ -182,6 +186,7 @@ function project([mode, payload]: NativeEvent, nodes: ReadonlyMap<string, Place>
       return undefined;
     }
     const at = { scope: payload.place.scope, task_reference: payload.place.reference };
+    if ("tool" in payload) return { mode: "tools", ...at, data: payload.tool };
     return "part" in payload ? { mode: "messages", ...at, data: payload.part } : { mode, ...at, data: structuredClone(payload.event) };
   }
   const [name, update] = mode === "tasks" ? [payload.name, undefined] : Object.entries(payload)[0];
@@ -214,6 +219,7 @@ export async function observeRun<T>(
           for (const { task, name, literal = data } of declared) if (task === place.reference) writer?.({ place, event: { name, data: literal } });
         },
         ...(required.has(STREAM_MESSAGES) ? { say: (place, part) => writer?.({ place, part }) } : {}),
+        ...(required.has(STREAM_TOOLS) ? { called: (place, tool) => writer?.({ place, tool }) } : {}),
       })]);
       return { done: true };
     })

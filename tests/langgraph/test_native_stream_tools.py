@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from open_workflow_agent.errors import OwaError, ToolError
@@ -12,7 +16,13 @@ from open_workflow_agent.execution_authority import authority_scope
 from open_workflow_agent.workflow import compile_workflow
 
 pytest.importorskip("langgraph.graph")
-from native_stream_test_support import authority, with_tools, workflow
+from native_stream_test_support import (
+    ToolModel,
+    authority,
+    tool_waiting_workflow,
+    with_tools,
+    workflow,
+)
 from test_native_stream_api import client_for, frames, invoke, stream_runtime  # noqa: F401
 
 STORES = pytest.mark.parametrize(
@@ -21,26 +31,8 @@ STORES = pytest.mark.parametrize(
     indirect=True,
 )
 AGENT = "agent:1.0.0@default"
-TOOL = "search_knowledge"
+TOOL = ToolModel.NAME
 ASK = [{"ask": {"call": AGENT}}]
-
-
-class ToolModel:
-    """Asks for the given number of tools in each agent task, one round at a time."""
-
-    def __init__(self, rounds=1, *, batch=1, name=TOOL):
-        self.rounds = rounds
-        self.batch = batch
-        self.name = name
-        self.calls = []
-
-    async def complete(self, prompt, *, options=None):
-        self.calls.append(prompt)
-        done = len([item for item in prompt.get("messages", []) if item["role"] == "assistant"])
-        if done == self.rounds:
-            return {"answer": "done"}
-        request = {"name": self.name, "arguments": {"query": "private-query"}}
-        return {"tool_calls": [request] * self.batch, "content": "private-thought"}
 
 
 def prepare(runtime, model, monkeypatch, search=None):
@@ -370,6 +362,112 @@ async def test_child_invocation_tools_are_not_reported_to_its_parent(
         _, events = await observed(client, owner)
     assert by_call(events) == [("/do", "/do/1/own", TOOL, ["started", "completed"])]
     assert len(model.calls) == 4
+
+
+@pytest.mark.asyncio
+@STORES
+async def test_process_exit_loses_tool_replay_but_not_native_resume(
+    stream_runtime,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    model = ToolModel()
+    services = prepare(stream_runtime, model, monkeypatch)
+    _, engine = stream_runtime
+    request, result_path = tmp_path / "request.json", tmp_path / "result.json"
+    request.write_text(
+        json.dumps(
+            {
+                "config": services.config.model_dump(mode="json", exclude={"sandbox"}),
+                "root": str(services.database_root) if services.database_root is not None else None,
+                "tool_stream": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    worker = await asyncio.to_thread(
+        subprocess.run,
+        [
+            sys.executable,
+            str(Path(__file__).with_name("native_stream_restart_worker.py")),
+            str(request),
+            str(result_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=Path(__file__).resolve().parents[2],
+    )
+    assert worker.returncode == 0, worker.stderr[-4000:]
+    previous = json.loads(result_path.read_text(encoding="utf-8"))
+    owner = services.invocations.get(previous["invocation_id"])
+    assert owner.status == "waiting"
+    with authority_scope(authority(services, "alice")):
+        result = await engine.resume(owner, {}, tool_waiting_workflow())
+    assert result.status == "completed", result.error
+    async with client_for(stream_runtime) as client:
+        absent = await client.get(
+            f"/v1/invocations/{owner.invocation_id}/stream",
+            headers={"Last-Event-ID": previous["cursor"]},
+        )
+        assert absent.status_code == 409
+        # The finished tool call is neither repeated nor reconstructed as events.
+        _, events = await observed(client, owner)
+        assert events == []
+    assert model.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stream_runtime",
+    [
+        (backend, {"max_events": 64, "lineage": True, "lineage_timeout": 30})
+        for backend in ("sqlite", "postgresql")
+    ],
+    indirect=True,
+)
+async def test_replay_target_does_not_repeat_retained_tool_calls(
+    stream_runtime,  # noqa: F811
+    monkeypatch,
+):
+    model = ToolModel()
+    services = prepare(stream_runtime, model, monkeypatch)
+    source = with_tools(
+        workflow(checkpoint_stream=True),
+        do=[{"kept": {"call": AGENT}}, {"after": {"call": AGENT}}],
+    ).source
+    metadata = source["document"]["metadata"]["owa"]
+    metadata["nativeExtensions"].append({"name": "langgraph.state.replay", "version": "1.0.0"})
+    metadata["nativeExtensionData"] = {
+        "langgraph.state.replay@1.0.0": {
+            "authorizationPolicyRef": services.config.execution_authorization.id,
+            "replayEffectPolicy": "reexecute",
+        }
+    }
+    owner, _ = await invoke(stream_runtime, plan=compile_workflow(source))
+    path = f"/v1/invocations/{owner.invocation_id}"
+    async with client_for(stream_runtime) as client:
+        history = await client.get(path + "/states")
+        reference = next(
+            item["reference"]
+            for item in history.json()["items"]
+            if item["root_task_visits"] == {"/do/0/kept": 1}
+        )
+        accepted = await client.post(
+            path + "/state-replays",
+            headers={"Idempotency-Key": "tools"},
+            json={"reference": reference, "acknowledge_reexecution": True},
+        )
+        assert accepted.status_code == 202, accepted.text
+        target = services.invocations.get(accepted.json()["invocation_id"])
+        async with asyncio.timeout(120):
+            while target.status not in {"completed", "faulted", "cancelled"}:
+                await asyncio.sleep(0.1)
+                target = services.invocations.get(target.invocation_id)
+        assert target.status == "completed"
+        _, events = await observed(client, target)
+    assert by_call(events) == [("/do", "/do/1/after", TOOL, ["started", "completed"])]
+    assert len(model.calls) == 6
 
 
 def test_tool_projection_rejects_foreign_native_payloads():

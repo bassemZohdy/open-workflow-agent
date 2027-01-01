@@ -454,7 +454,8 @@ async function callHost(task: Task, data: Json, variables: Variables, run: Run, 
     if (task.completion === "mcp") return responseValue(await callMcp(run.http!, value, operation(), run.signal, onSend), "MCP call");
     if (task.completion === "a2a") return responseValue(await callA2a(run.http!, value, operation(), run.signal, onSend), "A2A call");
     const say = run.observation?.say?.bind(undefined, task);
-    return sortKeys(await (task.completion === "agent" ? runAgent(run.host!, value, run.signal, say) : completeModel(run.host!, value, run.signal, say)));
+    const called = run.observation?.called?.bind(undefined, task);
+    return sortKeys(await (task.completion === "agent" ? runAgent(run.host!, value, run.signal, say, called) : completeModel(run.host!, value, run.signal, say)));
   } catch (error) {
     if (error instanceof OutcomeUnknown) {
       throw new UncatchableError("workflow_execution_error", error.message, task.reference, { reason: error.reason });

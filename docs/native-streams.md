@@ -266,9 +266,8 @@ its declared name and selected data with the public task reference. A subgraph
 event carries `data: {"mode": "updates", "data": ...}` for a child task.
 A message event carries one ordered text fragment. A tool event carries the name
 and status of one agent tool call. The experimental JavaScript
-component reports value, update, task, message and custom events to a function in its host
+component reports value, update, task, message, tool and custom events to a function in its host
 instead of this endpoint; see its [native events](s4-03-javascript-execution-acceptance.md#native-events).
-It does not report the SDK's tool stream.
 
 Events follow native emission order and are observations, not proof that a
 checkpoint or business effect committed. The single SDK stream drives normal

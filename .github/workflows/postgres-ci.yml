@@ -636,6 +636,8 @@ jobs:
               "test_tool_observation_failure_does_not_change_workflow_execution",
               "test_tool_stream_requires_base_profile_before_invocation",
               "test_child_invocation_tools_are_not_reported_to_its_parent",
+              "test_process_exit_loses_tool_replay_but_not_native_resume",
+              "test_replay_target_does_not_repeat_retained_tool_calls",
           } <= names
           PY
       - name: Upload native stream results

@@ -159,6 +159,38 @@ def with_tools(plan, *, required=True, do=None):
     return compile_workflow(source)
 
 
+class ToolModel:
+    """Asks for the given number of tools in each agent task, one round at a time."""
+
+    NAME = "search_knowledge"
+
+    def __init__(self, rounds=1, *, batch=1, name=NAME):
+        self.rounds = rounds
+        self.batch = batch
+        self.name = name
+        self.calls = []
+
+    async def complete(self, prompt, *, options=None):
+        self.calls.append(prompt)
+        done = len([item for item in prompt.get("messages", []) if item["role"] == "assistant"])
+        if done == self.rounds:
+            return {"answer": "done"}
+        request = {"name": self.name, "arguments": {"query": "private-query"}}
+        return {"tool_calls": [request] * self.batch, "content": "private-thought"}
+
+
+def tool_waiting_workflow():
+    """An agent task which calls a tool, and then a wait."""
+    return with_tools(
+        workflow(),
+        do=[
+            {"ask": {"call": "agent:1.0.0@default"}},
+            {"pause": {"wait": {"seconds": 300}}},
+            {"last": {"set": {"done": True}}},
+        ],
+    )
+
+
 def subgraph_waiting_workflow():
     import copy
 

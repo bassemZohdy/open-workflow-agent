@@ -42,6 +42,7 @@ function workflow(tasks: unknown[], owa?: unknown, fields: object = {}): string 
 function recorder() {
   const events: Event[] = [];
   const messages = new Map<string, number>();
+  const calls = new Map<string, number>();
   const onObservation = (event: Observation) => {
     let data: unknown = event.data;
     if (event.mode === "tasks") data = event.data.status;
@@ -49,6 +50,11 @@ function recorder() {
       assert.match(event.data.message, /^[0-9a-f]{32}$/);
       if (!messages.has(event.data.message)) messages.set(event.data.message, messages.size);
       data = { ...event.data, message: messages.get(event.data.message) };
+    }
+    if (event.mode === "tools") {
+      assert.match(event.data.call, /^[0-9a-f]{32}$/);
+      if (!calls.has(event.data.call)) calls.set(event.data.call, calls.size);
+      data = { ...event.data, call: calls.get(event.data.call) };
     }
     events.push([event.mode, event.scope, event.task_reference, data]);
   };
@@ -117,7 +123,7 @@ test("data for an extension which only the Python engine has is outside this pro
     { name: "TypeError", message: "onObservation must be a function" });
   const { nativeExtensions, nativeExtensionsRequire } = literalExecutionCapabilities();
   assert.deepEqual({ nativeExtensions, nativeExtensionsRequire }, {
-    nativeExtensions: ["langgraph.streams@1.0.0", CUSTOM, "langgraph.streams.messages@1.0.0", "langgraph.streams.tasks@1.0.0"],
+    nativeExtensions: ["langgraph.streams@1.0.0", CUSTOM, "langgraph.streams.messages@1.0.0", "langgraph.streams.tasks@1.0.0", "langgraph.streams.tools@1.0.0"],
     nativeExtensionsRequire: "host_observer",
   });
 });
@@ -216,6 +222,24 @@ test("text that comes after a call was given up is not reported", SOON, async ()
   };
   assert.deepEqual(await reports([{ t: LLM }], 50), ["before"]);
   assert.deepEqual(await reports([{ f: { fork: { branches: [{ a: LLM }, { b: { ...LLM, with: { act: "fail" } } }] } } }]), ["before"]);
+});
+
+test("a tool event shows nothing that the tool got, returned or failed with", SOON, async () => {
+  const request = { tool_call: { name: "lookup", arguments: { q: "private" } } };
+  const agentTools = (invoke: () => Promise<unknown>) => [{ name: "lookup", invoke }];
+  for (const [status, code, tool] of [
+    ["completed", undefined, async () => "private"],
+    ["faulted", "workflow_execution_error", async () => { throw new Error("private"); }],
+    ["faulted", "workflow_execution_error", async () => new Promise(() => undefined)],
+  ] as const) {
+    const { events, onObservation } = recorder();
+    const source = workflow([{ t: { call: "agent:1.0.0@default" } }], extensions(["streams", "streams.tools"]));
+    const model = scriptedModel({ responses: [request, "done"] });
+    const { error } = await settle(executeLiteralWorkflow(source, {}, { model, agentTools: agentTools(tool), toolTimeoutMs: 50, onObservation }));
+    assert.equal((error as { code: string } | undefined)?.code, code);
+    const calls = events.filter(([mode]) => mode === "tools");
+    assert.deepEqual(calls.map(([, , , data]) => data), ["started", status].map((at) => ({ call: 0, tool: "lookup", status: at })));
+  }
 });
 
 test("an observer that fails gets no more events and does not affect the run", async () => {

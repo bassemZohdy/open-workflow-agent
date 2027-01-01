@@ -618,11 +618,13 @@ document:
         - {name: langgraph.streams, version: '1.0.0', required: true}
         - {name: langgraph.streams.tasks, version: '1.0.0', required: true}
         - {name: langgraph.streams.messages, version: '1.0.0', required: true}
+        - {name: langgraph.streams.tools, version: '1.0.0', required: true}
 ```
 
 The first reports the data of each scope (`values`) and the result of each task
-(`updates`). The other two need it and add when a task starts, completes or faults
-(`tasks`), and the text of model answers (`messages`). The host passes
+(`updates`). The others need it and add when a task starts, completes or faults
+(`tasks`), the text of model answers (`messages`), and when a tool call of an agent starts,
+completes or faults (`tools`). The host passes
 `options.onObservation`, a function that receives each event:
 
 ```ts
@@ -638,6 +640,9 @@ The first reports the data of each scope (`values`) and the result of each task
   answer or a string `content` is reported once the model has answered. Text is split into
   parts of at most 4096 characters, and the parts of one answer share a random ID. Text
   that comes after the call has ended or was given up is not reported.
+- A tool event holds a random call ID, the tool's name and its status. What the tool got,
+  returned or failed with is left out. A request for a tool that the host did not pass
+  reports nothing, and a call that the run stopped has a start and no end.
 - A workflow can declare 1 to 64 events of its own (`custom`) with
   `langgraph.streams.custom@1.0.0` and its bindings in `nativeExtensionData`, as in the
   [guide](native-streams.md). Each is reported just before the `updates` event of its
@@ -654,14 +659,15 @@ The first reports the data of each scope (`values`) and the result of each task
 
 Differences from Python: an event has no `schema`, `id` or `invocation_id`; events are not
 stored, replayed or limited in size; and text is not filtered for credentials, because this
-component is given none. The `debug`, `checkpoints` and `subgraphs` extensions, other data in
-`nativeExtensionData` and LangGraph JavaScript's own `tools` stream mode are not supported.
+component is given none. Tool events come from the component's own agent loop and not from the
+`tools` mode of LangGraph JavaScript. The `debug`, `checkpoints` and `subgraphs` extensions and
+other data in `nativeExtensionData` are not supported.
 ADK rejects all of these extensions.
 
-`tests/fixtures/javascript-native-streams.json` holds 92 runs with 1,043 events, and 162
-declarations of which 138 are refused. Node and LangGraph Python match on all of them;
+`tests/fixtures/javascript-native-streams.json` holds 104 runs with 1,163 events, and 168
+declarations of which 142 are refused. Node and LangGraph Python match on all of them;
 inside a fork, only the order within each scope is compared. Another 278 generated
-workflows with 4,192 events, which are not committed, were compared once:
+workflows with 4,192 events, which are not committed, were compared once, before tool events existed:
 
 - 263 gave the same outcome and events.
 - 14 gave the same outcome, but a failing fork's other branches were stopped at a

@@ -21,8 +21,10 @@ Local Linux evidence at `7ccd8ca`, with PostgreSQL 16:
 
 The skipped stream case needs LiteLLM, which this environment did not have. The other skips
 are cases of the engine that is not installed. ADK rejects the profile before an invocation
-starts. Tool output deltas are not projected, and a process restart was not tested for this
-mode on its own. Hosted qualification, T50 and S4-02 stay open.
+starts. Two later tests, on both stores, cover a process that stops after a tool call and a
+replay from a checkpoint: a finished call is not repeated or reported again. Tool output
+deltas are not projected. The JavaScript component reports the same events on 12 new
+[shared cases](s4-03-javascript-execution-acceptance.md#native-events). Hosted qualification, T50 and S4-02 stay open.
 
 ## All modes together — 2026-12-25
 

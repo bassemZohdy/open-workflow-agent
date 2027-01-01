@@ -64873,7 +64873,7 @@
         "stage": 4,
         "delivery_status": "Tracked",
         "python_delivery_status": "Partial: langgraph.streams.tools@1.0.0 projects the name and status of agent tool calls from the SDK tools stream with local SQLite/PostgreSQL evidence; hosted qualification, tool output deltas and full criteria remain pending",
-        "javascript_delivery_status": "Unimplemented; independent qualification pending",
+        "javascript_delivery_status": "Partial: the component reports the same langgraph.streams.tools@1.0.0 events to its host from its own agent loop, with local shared-fixture evidence; the SDK tools mode, hosted qualification and full criteria remain pending",
         "required_tests": "T50",
         "effort": "M",
         "gap": "Explicit capability contract; no hidden native object serialization",
