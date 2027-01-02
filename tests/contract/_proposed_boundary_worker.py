@@ -48,7 +48,7 @@ class Writes:
                 self.act()
 
 
-async def process(case, name, directory, mode, chosen):
+async def process(case, name, directory, mode, chosen, after_cancel):
     writes = Writes()
     services = RuntimeServices(RuntimeConfig(), model=FakeModel(), database_root=directory)
     module, engine_type = ENGINES[name]
@@ -100,13 +100,15 @@ async def process(case, name, directory, mode, chosen):
             )
         else:
             writes.act = stop
-        writes.chosen = chosen
+        writes.chosen = 0 if after_cancel else chosen
         await deliver(first)
         running.append(asyncio.create_task(engine.invoke(plan, handle, case["input"])))
         if case["scenario"] != "arrive":
             handle = await until(invocation, "waiting")
             if case["scenario"] == "cancel":
                 reached["cancelled"] = (await engine.cancel(handle)).status == "cancelled"
+                if after_cancel:
+                    writes.chosen = chosen
             await deliver(second)
             await deliver(first)
         elif chosen > 1:  # It may listen for the event only after its last write before that.
@@ -146,11 +148,11 @@ async def process(case, name, directory, mode, chosen):
     )
 
 
-def enter(case, name, directory, mode, chosen):
+def enter(case, name, directory, mode, chosen, after_cancel):
     log = os.open(directory / f"{mode}.log", os.O_CREAT | os.O_WRONLY)
     os.dup2(log, 1)
     os.dup2(log, 2)
-    asyncio.run(process(case, name, directory, mode, chosen))
+    asyncio.run(process(case, name, directory, mode, chosen, after_cancel))
 
 
 def main(root, name):
@@ -160,44 +162,49 @@ def main(root, name):
     context = multiprocessing.get_context("fork" if "fork" in methods else "spawn")
     results = {}
     active = []
-    chosen, finished = 0, False
+    number, chosen, finished = 0, 0, False
+    # Few writes follow a cancellation, and background writes move them. So a second round counts
+    # from the stored cancellation, and stops at each of them on every machine.
+    after_cancel = False
     deadline = time.monotonic() + 540
 
-    def launch(number, mode, at):
+    def launch(number, mode, at, after_cancel):
         directory = root / str(number)
-        arguments = (case, name, directory, mode, at)
+        arguments = (case, name, directory, mode, at, after_cancel)
         child = context.Process(target=enter, args=arguments, daemon=True)
         child.start()
-        active.append((child, number, mode, directory))
+        active.append((child, number, mode, directory, at))
 
     while active or not finished:
-        assert time.monotonic() < deadline, [(number, mode) for _, number, mode, _ in active]
+        assert time.monotonic() < deadline, [(number, mode) for _, number, mode, *_ in active]
         while len(active) < AT_ONCE and not finished:
-            chosen += 1
-            (root / str(chosen)).mkdir()
-            launch(chosen, "start", chosen)
+            number, chosen = number + 1, chosen + 1
+            (root / str(number)).mkdir()
+            launch(number, "start", chosen, after_cancel)
         multiprocessing.connection.wait([child.sentinel for child, *_ in active], timeout=1)
         for entry in [entry for entry in active if not entry[0].is_alive()]:
             active.remove(entry)
-            child, number, mode, directory = entry
+            child, ended, mode, directory, at = entry
             if mode == "start" and child.exitcode == STOPPED:
-                launch(number, "again", 0)
+                launch(ended, "again", 0, False)
                 continue
             assert child.exitcode == 0, (
-                number,
+                ended,
                 mode,
                 (directory / f"{mode}.log").read_text(encoding="utf-8")[-4000:],
             )
             result = json.loads((directory / f"{mode}.json").read_text(encoding="utf-8"))
             reached = directory / "reached.json"
-            results[number] = {
+            results[ended] = {
                 **result,
                 "reached": json.loads(reached.read_text(encoding="utf-8"))
                 if mode == "again"
                 else None,
             }
             # The run has fewer writes than this one was to act on.
-            finished = finished or (mode == "start" and result["writes"] < number)
+            finished = finished or (mode == "start" and result["writes"] < at)
+        if finished and not active and case["scenario"] == "cancel" and not after_cancel:
+            chosen, finished, after_cancel = 0, False, True
     write(root / "results.json", [results[number] for number in sorted(results)])
 
 
