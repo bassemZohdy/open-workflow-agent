@@ -5,6 +5,12 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) on the newest commit of main, which must have passed its checks
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -27,12 +33,13 @@ jobs:
   prepare:
     name: Resolve verified publication metadata
     if: >-
-      vars.OWA_AUTOMATIC_RELEASES == 'true' &&
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (vars.OWA_AUTOMATIC_RELEASES == 'true' &&
       vars.OWA_AUTOMATIC_CI == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       should_publish: ${{ steps.gate.outputs.companions_ok == 'true' && steps.final_head.outputs.current_head == 'true' && steps.release.outputs.should_publish == 'true' }}
@@ -45,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Resolve project version and optional SemVer release tag
@@ -53,7 +60,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           git fetch --force --tags
@@ -96,6 +104,12 @@ jobs:
           PY
 
           tag="$(git tag --points-at "$RELEASE_SHA" --list 'v*.*.*' --sort=-v:refname | head -n1)"
+          # A manual start publishes one formal release, never an untagged commit.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] &&
+            [[ -z "$REQUESTED_TAG" || "$tag" != "$REQUESTED_TAG" ]]; then
+            echo "The requested release tag is not the release tag of $RELEASE_SHA." >&2
+            exit 1
+          fi
           is_release=false
           should_create_release=false
 
@@ -129,7 +143,7 @@ jobs:
         id: initial_head
         shell: bash
         env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           current_head="$(git ls-remote origin refs/heads/main | cut -f1)"
@@ -143,21 +157,26 @@ jobs:
       # CI, dependency security, documentation, and both companion suites run
       # for every publishable main push. Agent Framework remains optional.
       # workflow_run can arrive before the companions finish, so wait for
-      # successful runs at this exact source commit.
+      # successful runs at this exact source commit. A manual start has no CI run
+      # behind it, so it requires CI here too.
       - name: Require exact-head companion acceptance runs
         id: gate
         if: steps.initial_head.outputs.current_head == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
+          workflows=(external-sandbox-ci.yml postgres-ci.yml security.yml docs.yml)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            workflows+=(ci.yml)
+          fi
           python -m ci.release_gate \
             --sha "$RELEASE_SHA" \
             --repository "$GITHUB_REPOSITORY" \
             --timeout-seconds 1800 \
-            external-sandbox-ci.yml postgres-ci.yml security.yml docs.yml
+            "${workflows[@]}"
           echo "companions_ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Skip commit superseded during acceptance wait
@@ -165,7 +184,7 @@ jobs:
         if: steps.gate.outputs.companions_ok == 'true'
         shell: bash
         env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           current_head="$(git ls-remote origin refs/heads/main | cut -f1)"
@@ -199,7 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -215,7 +234,7 @@ jobs:
           tags: owa-${{ matrix.image }}:${{ matrix.arch }}-${{ needs.prepare.outputs.short_sha }}
           build-args: |
             OWA_VERSION=${{ needs.prepare.outputs.version }}
-            VCS_REF=${{ github.event.workflow_run.head_sha }}
+            VCS_REF=${{ github.event.workflow_run.head_sha || github.sha }}
           cache-from: type=gha,scope=release-${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}-${{ matrix.arch }}
 
@@ -245,7 +264,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -288,7 +307,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Build once and push to GHCR and Docker Hub
         id: build
@@ -302,7 +321,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             OWA_VERSION=${{ needs.prepare.outputs.version }}
-            VCS_REF=${{ github.event.workflow_run.head_sha }}
+            VCS_REF=${{ github.event.workflow_run.head_sha || github.sha }}
           cache-from: |
             type=gha,scope=release-${{ matrix.engine }}-amd64
             type=gha,scope=release-${{ matrix.engine }}-arm64
@@ -337,7 +356,7 @@ jobs:
         env:
           IMAGE: open-workflow-agent-${{ matrix.engine }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           VERSION: ${{ needs.prepare.outputs.version }}
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
@@ -377,7 +396,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -420,7 +439,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Push controller image to GHCR
         id: build
@@ -449,7 +468,7 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           VERSION: ${{ needs.prepare.outputs.version }}
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
@@ -477,7 +496,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/download-artifact@v8
         with:
           pattern: release-image-*

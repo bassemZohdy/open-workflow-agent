@@ -128,7 +128,9 @@ def test_publication_requires_and_attaches_matched_manifest() -> None:
         steps = jobs[name]["steps"]
         record = next(step for step in steps if "ci.release_manifest image" in step.get("run", ""))
         assert record["env"]["DIGEST"] == "${{ steps.build.outputs.digest }}"
-        assert record["env"]["SOURCE_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+        assert (
+            record["env"]["SOURCE_SHA"] == "${{ github.event.workflow_run.head_sha || github.sha }}"
+        )
         assert any(
             step.get("uses") == "actions/upload-artifact@v7"
             and step.get("with", {}).get("name", "").startswith("release-image-")

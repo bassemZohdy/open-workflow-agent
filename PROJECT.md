@@ -18,13 +18,13 @@ of 0.2.0 are refused, and the [upgrade notes](docs/troubleshooting.md#upgrade-no
 
 Publication needs the decision of the owner, and then, in this order:
 
-1. Set the repository variables `OWA_AUTOMATIC_CI` and `OWA_AUTOMATIC_RELEASES` to `true`. The release workflow starts only after a CI run that
-   a push to `main` started, and not after one that was started by hand.
-2. Merge the release pull request, and put the tag `v0.3.0` on the merge commit before its CI run ends.
+1. Merge the release pull request and start the six validation workflows by hand on `main`.
+2. When they pass, put the tag `v0.3.0` on the merge commit and start the **Release** workflow by hand on `main` with this tag. It checks the
+   tag and the results at exactly this commit, so the repository variables for automation are not needed.
 3. Record the run numbers and the digests of the four images here, and say that `v0.3.0` is the current formal release here and in
    `Project Definition.md`.
 
-While both variables are `true`, each further push to `main` that starts CI also publishes `latest`. Rollback references are the images of
+Rollback references are the images of
 [v0.2.0](#formal-release-v020--2026-09-12).
 
 ## Development cleanup — 2026-10-25
