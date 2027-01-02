@@ -15,7 +15,7 @@ knowledge = ["open-workflow-agent[knowledge]"]
 model = ["open-workflow-agent[model]"]
 postgres = [
   "open-workflow-agent[postgres]",
-  "langgraph-checkpoint-postgres==3.3.0",
+  "langgraph-checkpoint-postgres==3.3.1",
 ]
 
 [build-system]
