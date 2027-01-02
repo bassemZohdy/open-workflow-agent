@@ -18,24 +18,23 @@ Rules: reuse native LangGraph graphs/tasks/checkpoints; start in one container w
 
 Effort: **S** small, **M** medium, **L** substantial. These are relative sizes, not time estimates.
 
-## Status — 2026-12-28
+## Status — 2027-01-02
 
-No pull request is open, and no task was completed or deferred since the audit of 2026-12-24: 31 of 37 tasks are verified. S4-02, S4-03
-and S4-04 are ready and open; S4-09, S4-10 and S4-11 stay conditional. The last work merged into `main`:
+Every entry below was compared with `main` at `ee88944`. **31 of 37 tasks are verified, 6 are open, none is deferred.**
 
-- PR #155 (`9d402c6`): stored runs, events, schedules, memory and lifecycle events in the JavaScript engine component (S4-03) and more
-  of the proposed tests (S4-04).
-- PR #156 (`d6a456a`): `delete_memory` refuses the ID `true`.
-- PR #157 (`3847351`), #158 (`891ee6f`), #160 (`f1e33eb`) and #161 (`49eef46`): the dependency and base image updates of December. The
-  [changelog](CHANGELOG.md) lists them.
+- **Verified:** for all 31, the commits named as evidence belong to a pull request that is merged into `main`, or the linked record exists
+  on `main`. No checked task was found unfinished.
+- **Open and ready:** S4-02, S4-03 and S4-04. None of them is already done. The [handoff](HANDOFF.md) lists the decisions of the owner that
+  S4-03 and a part of S4-04 wait for.
+- **Conditional:** S4-09, S4-10 and S4-11 wait for a concrete user or requirement.
 
-All six hosted workflows passed for PR #161 at `b48c665`, which has the same files as `main` at `49eef46`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167539111),
-[PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167541415),
-[Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167543543),
-[external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167545471),
-[docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167547670) and
-[security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/52167549621). This does not complete a task. The
-[handoff](HANDOFF.md) says what comes next and which decisions are open.
+All six hosted workflows passed at `ee88944`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259385258), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259387677),
+[external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259389730), [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259392101),
+[docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259394306) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53259396295).
+The root suite passed 7,704 tests with 90.43% coverage, the JavaScript engine 3,302, and the native streams on SQLite and PostgreSQL 549.
+This does not complete a task.
+
+Release 0.3.0 is prepared and merged with PR #167, but not published. It waits for the tag `v0.3.0`; see [PROJECT.md](PROJECT.md).
 
 ## Current plan — 2027-01-01
 
@@ -54,7 +53,7 @@ Maintenance first, then S4-02. An item is checked only after its tests passed.
 
 The runs of X1 and X2 at `612a3b0`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155885677), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155887760), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155889768), [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155891941), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155894101) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53155896241).
 
-M1 to M6 were merged with PR #163. All six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
+X1, X2 and the `tools` stream mode were merged with PR #164, and M1 to M6 with PR #163. For M1 to M6, all six hosted workflows passed at `0e45338`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089409758),
 [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089411632), [external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089413723),
 [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089415589), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089417324) and
 [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53089419409).
@@ -77,7 +76,7 @@ exact source `af4acd61c200787fb68248b2d180ba69efb8c837`; all six hosted
 workflows passed. The root suite passed 4,569 tests, skipped 2,950 and reached
 90.04% coverage; the Windows operation-recovery and timer suites passed 962/454
 and 718/769 tests respectively. PostgreSQL passed all ten jobs. See the [complete
-qualification record](docs/validation-history/pending-batch-results.md#exact-source-qualification-af4acd6)
+qualification record](docs/validation-history/pending-batch-results.md#exact-source-qualification--af4acd6)
 and the [S3-01 finite acceptance gates](docs/s3-01-mcp-acceptance.md).
 
 JavaScript, full MCP protocol coverage (including A145), proposed T29/T30/T31
@@ -135,21 +134,19 @@ treated as a deferred task or as additional feature completion.
   Accepted finite profile; [retained revisions, validations and exclusions](docs/validation-history/backlog-task-notes.md#s2-03).
 - [x] **S2-04** (M) — Complete retry predicates/backoff/jitter, task/workflow timeouts, deadlines and exception handling.
   Accepted finite profile; [retained revisions, validations and exclusions](docs/validation-history/backlog-task-notes.md#s2-04).
-  Current-source requalification note: Windows run `38632792174` failed the
-  duration-bound retry output assertion on both engines. Full local retry
-  selections pass on both engines; the assertion now captures output, error,
-  calls, sleeps, draws and clock for a hosted rerun. See the
+  Requalified: Windows run `38632792174` failed the duration-bound retry output
+  assertion on both engines. The retry cases now pass in the hosted Windows,
+  Linux and PostgreSQL jobs at `ee88944`. See the
   [exact-source history](docs/validation-history/pending-batch-results.md#windows-timing-suite-follow-up-at-8183776).
-  The checked finite profile remains the earlier accepted scope; this is a
-  later regression requalification against its corrected duration-bound witness.
+  The checked finite profile remains the earlier accepted scope.
 - [x] **S2-05** (L) — Add an embedded durable event inbox/outbox, correlation, duplicate/late-event handling and restart recovery.
   The finite profile is verified at runtime source `143d38a` and publication
   `58de90e`; all fourteen requirements and embedded capability reports passed.
   Regression requalification at `9d4d3ec` corrected the nondurable-listener
   test to expect capability rejection before ownership, with unchanged input
   and state. A pre-ownership invoke reorder broke Windows gRPC and PostgreSQL
-  approval gates and was reverted. Corrected local event/gRPC selectors pass;
-  exact-source hosted requalification remains pending. See the
+  approval gates and was reverted. The corrected event cases pass in the hosted
+  Windows and Linux jobs at `ee88944`. See the
   [verified profile](PROJECT.md#s2-05-embedded-event-work--2026-10-12-verified)
   and [regression record](docs/validation-history/pending-batch-results.md#event-backend-admission-order-follow-up-at-9d4d3ec).
 - [x] **S2-06** (L) — Add durable timers and missing schedule/event-trigger semantics; avoid keeping waits in sleeping tasks.
@@ -159,10 +156,9 @@ treated as a deferred task or as additional feature completion.
   image capability observations, Windows, native CTK/benchmarks and audits pass.
   A later PostgreSQL race at `5f11067` exposed an unbound `$resume_input` when
   timer delivery won a manual-resume race. Source `a77678a` sets or clears that
-  value on every inline and durable wait; its local grouped timer cases pass,
-  with exact-source hosted requalification pending. The checked finite profile
-  remains the earlier accepted scope; this is regression requalification of the
-  later timer-race correction.
+  value on every inline and durable wait. The timer cases pass in the hosted
+  Windows, Linux and PostgreSQL jobs at `ee88944`. The checked finite profile
+  remains the earlier accepted scope.
   See the [finite acceptance record](docs/s2-06-timer-schedule-acceptance.md).
   Child lifecycle, external transports, full proposed/JavaScript and broader
   deployment scaling remain separately gated.
@@ -208,7 +204,7 @@ treated as a deferred task or as additional feature completion.
   External Sandbox, Security and Docs all passed. Full MCP conformance,
   JavaScript and proposed T29/T30/T31 remain open. See the
   [acceptance record](docs/s3-01-mcp-acceptance.md) and
-  [exact-source results](docs/validation-history/pending-batch-results.md#exact-source-qualification-af4acd6).
+  [exact-source results](docs/validation-history/pending-batch-results.md#exact-source-qualification--af4acd6).
 - [x] **S3-02** (L) — Complete the finite Python profile for workflow-to-agent and agent-to-workflow A2A invocation, exposure, lifecycle and interoperability.
   Verified at exact source `3b6b32994d45bdb4cedb1135720da12fc4fe29ef` after
   all six hosted workflows passed: CI, PostgreSQL CI, Agent Framework CI,
@@ -439,7 +435,7 @@ treated as a deferred task or as additional feature completion.
   agents can call MCP, A2A and OpenAPI tools that the host configures, with 21 shared cases;
   the host receives the public identity of each run, with the fingerprint that core gives the workflow, in 24 shared cases, and core's common lifecycle events, in 25, or those of the specification, in 32;
   runs, schedules and events belong to an owner that the host authenticates;
-  the Node package has 3185 tests. This remains a component, not
+  the Node package has 3302 tests. This remains a component, not
   a complete engine adapter.
   Other durable services, the built-in knowledge tool, other protocol calls, and full runtime behavior
   remain missing. See the
