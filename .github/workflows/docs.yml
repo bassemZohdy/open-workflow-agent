@@ -22,12 +22,13 @@ jobs:
     steps:
       - name: Show what the workflows read
         env:
-          CI_VALUE: ${{ toJSON(vars.OWA_AUTOMATIC_CI) }}
-          RELEASES_VALUE: ${{ toJSON(vars.OWA_AUTOMATIC_RELEASES) }}
-          CI_MATCHES: ${{ vars.OWA_AUTOMATIC_CI == 'true' }}
-          RELEASES_MATCHES: ${{ vars.OWA_AUTOMATIC_RELEASES == 'true' }}
-          OTHER_VARIABLE_SET: ${{ vars.DOCKERHUB_USERNAME != '' }}
-        run: 'echo "ci=[$CI_VALUE] $CI_MATCHES releases=[$RELEASES_VALUE] $RELEASES_MATCHES dockerhub_name_set=$OTHER_VARIABLE_SET"'
+          N0: ${{ contains(toJSON(vars), 'OWA') }}
+          N1: ${{ contains(toJSON(vars), 'AUTOMATIC') }}
+          N2: ${{ contains(toJSON(vars), 'RELEASE') }}
+          N3: ${{ contains(toJSON(vars), '_CI') }}
+          N4: ${{ contains(toJSON(vars), 'OWN_') }}
+          N5: ${{ contains(toJSON(vars), '0WA') }}
+        run: 'echo "names: OWA=$N0 AUTOMATIC=$N1 RELEASE=$N2 _CI=$N3 OWN_=$N4 0WA=$N5"'
       - uses: actions/checkout@v7
       - name: Validate relative Markdown links
         run: python3 tests/ci/validate_docs.py
