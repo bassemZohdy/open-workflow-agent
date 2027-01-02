@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.3.0] - 2027-01-01
+## [0.3.0] - 2027-01-02
 
 Workflows now follow the Open Workflow 1.0.3 specification much more closely, and they survive a stop of the process. Some of these
 corrections change what an existing workflow does. Read the next section and the

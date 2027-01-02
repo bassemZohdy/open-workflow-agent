@@ -7,7 +7,7 @@
 - `TODO.md` — ordered backlog and any blocked-task deferrals.
 - `AGENTS.md` — mandatory repository/contributor rules.
 
-## Release candidate v0.3.0 — 2027-01-01
+## Release candidate v0.3.0 — 2027-01-02
 
 Prepared, not published. `v0.2.0` stays the current formal release until the publication is recorded here. The versions of all packages,
 images and documents are set to `0.3.0`. The candidate contains `main` at `3f4ecd3` and only changes versions, release documents and
