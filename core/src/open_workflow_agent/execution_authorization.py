@@ -24,6 +24,7 @@ from .effects import (
 )
 from .errors import InvocationStateConflict, InvocationStateError, OwaError, WorkflowExecutionError
 from .execution_authority import ExecutionAuthority, current_authority
+from .expressions import validate_expression_data
 from .lifecycle import VALID_INVOCATION_TRANSITIONS
 from .ownership import ExecutionLease, execution_write_guard, owned_write_transaction
 from .persistence import (
@@ -85,7 +86,7 @@ def _invalid(reason: str) -> InvocationStateError:
 
 
 def _encoded(value: Any, *, limit: int = MAX_RECORD_BYTES) -> str:
-    effect_request_digest(PROFILE, value)
+    validate_expression_data(value)
     result = json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     )
@@ -809,7 +810,9 @@ def verify_execution_authorization_business_receipt(
     receipt: EffectReceipt,
     *,
     authority_record: dict[str, Any] | None = None,
+    decisions: dict[str, dict[str, Any]] | None = None,
 ) -> None:
+    """Verify one sealed action; decisions are records already verified in this pass."""
     if not requires_authorization_seal(identity):
         return
     if not _table_exists(connection, "execution_authorities"):
@@ -914,7 +917,7 @@ def verify_execution_authorization_business_receipt(
     if keys != current:
         raise _invalid("authorization_decision_missing")
     for dependency in dependencies:
-        decision = _read_decision(
+        decision = (decisions or {}).get(dependency["key"]) or _read_decision(
             connection, invocations, dependency["key"], authority_record=authority
         )
         decision_id = decision_identity(
@@ -1657,9 +1660,20 @@ class ExecutionAuthorizationStore:
             ).fetchall()
             if len(rows) > MAX_DECISIONS:
                 raise _invalid("authority_limit")
-            for row in rows:
-                _read_decision(self.connection, self.invocations, row[0], authority_record=value)
+            # Every record is verified once in this pass. The index below then
+            # compares each receipt with its verified record, instead of searching
+            # and verifying the whole history again for every one of them. A record
+            # that another process added meanwhile is not in it and is verified alone.
+            decisions = {
+                row[0]: _read_decision(
+                    self.connection, self.invocations, row[0], authority_record=value
+                )
+                for row in rows
+            }
             if value["policy"]["enabled"]:
+                intent_receipts: dict[str, EffectReceipt] = {}
+                seal_receipts: dict[str, EffectReceipt] = {}
+                sealed: set[str] = set()
                 intents = self.connection.execute(
                     "SELECT business_key FROM execution_authorization_intents WHERE "
                     "invocation_id=? ORDER BY business_key LIMIT ?",
@@ -1688,8 +1702,14 @@ class ExecutionAuthorizationStore:
                         known,
                         limit=value["policy"]["max_business_receipt_bytes"],
                     )
-                    _read_intent(
-                        self.connection, self.invocations, business, known, authority_record=value
+                    intent_receipts[intent_identity(business).key] = _intent_receipt(
+                        _read_intent(
+                            self.connection,
+                            self.invocations,
+                            business,
+                            known,
+                            authority_record=value,
+                        )
                     )
                 outcomes = self.connection.execute(
                     "SELECT business_key FROM execution_authorization_outcomes WHERE "
@@ -1718,6 +1738,11 @@ class ExecutionAuthorizationStore:
                             limit=value["policy"]["max_business_receipt_bytes"],
                         ),
                         authority_record=value,
+                        decisions=decisions,
+                    )
+                    sealed.add(business.key)
+                    seal_receipts[replace(business, operation=SEAL_OPERATION).key] = _seal_receipt(
+                        outcome
                     )
                 length = (
                     "octet_length(i.payload)"
@@ -1736,6 +1761,8 @@ class ExecutionAuthorizationStore:
                 for business_row in business_rows:
                     identity = EffectIdentity.from_value(_parsed(business_row[0]))
                     if requires_authorization_seal(identity):
+                        if identity.key in sealed:
+                            continue
                         verify_execution_authorization_business_receipt(
                             self.connection,
                             self.invocations,
@@ -1746,25 +1773,32 @@ class ExecutionAuthorizationStore:
                                 limit=value["policy"]["max_business_receipt_bytes"],
                             ),
                             authority_record=value,
+                            decisions=decisions,
                         )
                     elif identity.operation.startswith(INTENT_OPERATION + ":"):
-                        verify_execution_authorization_intent_receipt(
-                            self.connection,
-                            self.invocations,
-                            identity,
-                            _known_receipt(self.connection, identity),
-                        )
+                        receipt = _known_receipt(self.connection, identity)
+                        if identity.key not in intent_receipts:
+                            verify_execution_authorization_intent_receipt(
+                                self.connection, self.invocations, identity, receipt
+                            )
+                        elif receipt != intent_receipts[identity.key]:
+                            raise _invalid("authorization_intent_changed")
                     elif identity.operation.startswith(DECISION_OPERATION + ":"):
-                        _read_decision(
-                            self.connection, self.invocations, identity.key, authority_record=value
-                        )
+                        if identity.key not in decisions:
+                            _read_decision(
+                                self.connection,
+                                self.invocations,
+                                identity.key,
+                                authority_record=value,
+                            )
                     elif identity.operation == SEAL_OPERATION:
-                        verify_execution_authorization_seal_receipt(
-                            self.connection,
-                            self.invocations,
-                            identity,
-                            _known_receipt(self.connection, identity),
-                        )
+                        receipt = _known_receipt(self.connection, identity)
+                        if identity.key not in seal_receipts:
+                            verify_execution_authorization_seal_receipt(
+                                self.connection, self.invocations, identity, receipt
+                            )
+                        elif receipt != seal_receipts[identity.key]:
+                            raise _invalid("authorization_outcome_seal_changed")
             return authority
         candidate = self.reserved_invocation(handle)
         if candidate is None and self._unbound_legacy(authority_identity(handle)):

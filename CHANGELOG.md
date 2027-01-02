@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A workflow with many calls under execution authorization is much faster. Each authorization check verified the same records
+  several times; it now verifies each record once.
+
 ## [0.3.0] - 2027-01-02
 
 Workflows now follow the Open Workflow 1.0.3 specification much more closely, and they survive a stop of the process. Some of these

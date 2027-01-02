@@ -9,6 +9,31 @@ limits. Default installations still reject required native memory; only an
 installed LangGraph binding enables the exact version. The official OWS schema
 and portable agent memory tool contract remain unchanged.
 
+## Whole public profile candidate — 2027-01-02
+
+[These tests](../tests/langgraph/test_native_memory_profile.py) use the installed functions together, each on SQLite
+and PostgreSQL, and stop and start the whole runtime between workflows:
+
+- put, get, search and delete in one workflow; the records are still there after a restart, for another session of the
+  same principal, and never for another principal. This is the input that T51 describes;
+- expiry, capacity and cleanup together, including how the owner gives up a write that a full namespace refused;
+- changed limits, which do not take over an existing namespace, and changed retention, which applies to later writes;
+- record size, key length, filter fields, result limit and writes per invocation, each at its limit and one above;
+- a process that stops after the native commit of a put, a delete or a cleanup. The next runtime does not repeat it,
+  also when another workflow has written the same key since;
+- access that was removed while a workflow was interrupted. Its next write does not run.
+
+The case with 64 writes showed that one workflow with many protected calls was very slow. Every authorization check
+verified the whole history of the invocation, and searched and verified it again for each record in it. Each record is now
+verified once per check. 32 memory reads in one workflow took 50 seconds before and 10 seconds after, on SQLite here.
+Damaged records are refused as before. Every check still reads the whole history, so a long workflow stays slower
+than a short one. Changing that is a separate security decision.
+
+The memory tests never ran with PostgreSQL on a hosted runner; they were skipped there. The PostgreSQL workflow now has a
+job for them, with the vector extension. Local Linux evidence for the same selection, with PostgreSQL 16 and
+pgvector 0.6.0: 417 passed and 2 skipped. The two need the packaged model. Hosted qualification is open, and so are T51, T68
+and S4-02: the JavaScript engine has no store.
+
 ## Implemented boundary
 
 `NativeMemoryReader` receives an already installed SDK `BaseStore` and a fixed

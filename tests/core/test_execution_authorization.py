@@ -1560,3 +1560,130 @@ def test_independent_snapshot_requires_its_minimum_storage_tables(
     with pytest.raises(OwaError):
         verify_authorized_business_snapshot(services.effect_journal.connection, identity, receipt)
     assert _snapshot(authority_tree) == before and handle.invocation_id
+
+
+def _finish_actions(tree, count):
+    """Complete several independent protected actions of one invocation."""
+    services, _, store, _, handle, _, identity = tree
+    actions = []
+    for number in range(1, count + 1):
+        action = replace(identity, occurrence=(("/do/0/action", number),))
+        request = effect_request_digest("permission", number)
+        decision = store.authorize(
+            handle,
+            action,
+            "protocol.call",
+            "http:https://peer.test/action",
+            request,
+            execution_lease=handle._execution_lease,
+        )
+        assert decision is not None
+        services.effect_journal.begin(
+            action,
+            effect_request_digest("http", number),
+            "first",
+            execution_lease=handle._execution_lease,
+        )
+        services.effect_journal.finish_owned(
+            action, "first", output=number, execution_lease=handle._execution_lease
+        )
+        actions.append((action, decision.identity))
+    return actions
+
+
+def test_one_history_verification_reads_each_record_a_bounded_number_of_times(
+    authority_tree, monkeypatch
+):
+    import open_workflow_agent.execution_authorization as module
+
+    _, _, store, _, handle, _, identity = authority_tree
+    _admit(authority_tree)
+    reads = []
+    original = module._record
+
+    def counted(connection, table, column, key):
+        reads.append((table, key))
+        return original(connection, table, column, key)
+
+    _finish_actions(authority_tree, 3)
+    monkeypatch.setattr(module, "_record", counted)
+    assert store.verify_invocation(handle) is not None
+    few = len(reads)
+    monkeypatch.setattr(module, "_record", original)
+    later = replace(identity, task_reference="/do/0/later")
+    _finish_actions((*authority_tree[:6], later), 6)
+    reads.clear()
+    monkeypatch.setattr(module, "_record", counted)
+    assert store.verify_invocation(handle) is not None
+    decisions = [item for item in reads if item[0] == "execution_authorization_decisions"]
+    assert len(decisions) == len(set(decisions)) == 9
+    authorities = [item for item in reads if item[0] == "execution_authorities"]
+    assert len(authorities) == 1
+    # Three times the history costs at most three times the reads.
+    assert len(reads) <= 3 * few
+
+
+@pytest.mark.parametrize("evidence", ["decision", "intent", "outcome", "seal", "business"])
+@pytest.mark.parametrize("damage", ["changed", "missing"])
+def test_history_verification_rejects_damage_to_any_one_of_several_actions(
+    authority_tree, evidence, damage
+):
+    import open_workflow_agent.execution_authorization as module
+
+    services, _, store, _, handle, _, _ = authority_tree
+    _admit(authority_tree)
+    action, decision = _finish_actions(authority_tree, 3)[1]
+    assert store.verify_invocation(handle) is not None
+    table, column, key = {
+        "decision": ("execution_authorization_decisions", "decision_key", decision.key),
+        "intent": ("workflow_effects", "identity", module.intent_identity(action).key),
+        "outcome": ("execution_authorization_outcomes", "business_key", action.key),
+        "seal": (
+            "workflow_effects",
+            "identity",
+            replace(action, operation=module.SEAL_OPERATION).key,
+        ),
+        "business": ("workflow_effects", "identity", action.key),
+    }[evidence]
+    connection = services.effect_journal.connection
+    if damage == "missing":
+        connection.execute(f"DELETE FROM {table} WHERE {column}=?", (key,))
+    else:
+        saved = connection.execute(
+            f"SELECT payload FROM {table} WHERE {column}=?", (key,)
+        ).fetchone()[0]
+        value = json.loads(saved)
+        field = "authority_digest" if "authority_digest" in value else "request_digest"
+        value[field] = "0" * 64
+        connection.execute(
+            f"UPDATE {table} SET payload=? WHERE {column}=?", (json.dumps(value), key)
+        )
+    connection.commit()
+    before = _snapshot(authority_tree)
+    with pytest.raises(OwaError):
+        store.verify_invocation(handle)
+    assert _snapshot(authority_tree) == before
+
+
+def test_a_record_added_during_a_history_verification_is_verified_on_its_own(
+    authority_tree, monkeypatch
+):
+    import open_workflow_agent.execution_authorization as module
+
+    _, _, store, _, handle, _, identity = authority_tree
+    _admit(authority_tree)
+    _finish_actions(authority_tree, 1)
+    original = module._read_intent
+    added = []
+
+    def concurrent(*args, **kwargs):
+        value = original(*args, **kwargs)
+        if not added:
+            added.append(True)
+            other = (*authority_tree[:6], replace(identity, task_reference="/do/0/other"))
+            _finish_actions(other, 1)
+        return value
+
+    monkeypatch.setattr(module, "_read_intent", concurrent)
+    assert store.verify_invocation(handle) is not None
+    assert added

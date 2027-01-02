@@ -53,6 +53,15 @@ bound. These bounds apply to the common JSON projection, not hard process memory
 or the SDK's initial record loading. Read deadlines cancel the awaiting call;
 they do not promise to stop an internal SDK batch already executing.
 
+A write that the store refuses changes nothing, but it pauses the workflow as
+`waiting` instead of failing it. This happens when the namespace is full, or when
+`max_records`, `max_value_bytes` or `cleanup_limit` of an existing binding were
+changed. An expired record uses its place until `memory.sweep` removes it. The paused
+write is not sent again once there is space: give it up as shown
+[below](#resolve-a-paused-write), and start the workflow again. To change one of those
+three limits, use a new `collection`. Changing `retention_seconds` is allowed and
+applies to later writes only.
+
 Read observations and write intents each have a ceiling of 64 per invocation.
 Replay retains the first committed read/search result, including absence, even
 after later writes or expiry. Completed public results require matching common

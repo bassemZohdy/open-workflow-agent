@@ -52,7 +52,18 @@ class EffectIdentity:
     @property
     def key(self) -> str:
         encoded = json.dumps(
-            ["owa/workflow-effect/v1", asdict(self)], sort_keys=True, separators=(",", ":")
+            [
+                "owa/workflow-effect/v1",
+                {
+                    "invocation_id": self.invocation_id,
+                    "workflow_fingerprint": self.workflow_fingerprint,
+                    "task_reference": self.task_reference,
+                    "occurrence": self.occurrence,
+                    "operation": self.operation,
+                },
+            ],
+            sort_keys=True,
+            separators=(",", ":"),
         )
         return hashlib.sha256(encoded.encode()).hexdigest()
 
