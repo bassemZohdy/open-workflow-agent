@@ -20,6 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Show what the workflows read
+        env:
+          CI_VALUE: ${{ toJSON(vars.OWA_AUTOMATIC_CI) }}
+          RELEASES_VALUE: ${{ toJSON(vars.OWA_AUTOMATIC_RELEASES) }}
+          CI_MATCHES: ${{ vars.OWA_AUTOMATIC_CI == 'true' }}
+          RELEASES_MATCHES: ${{ vars.OWA_AUTOMATIC_RELEASES == 'true' }}
+          OTHER_VARIABLE_SET: ${{ vars.DOCKERHUB_USERNAME != '' }}
+        run: 'echo "ci=[$CI_VALUE] $CI_MATCHES releases=[$RELEASES_VALUE] $RELEASES_MATCHES dockerhub_name_set=$OTHER_VARIABLE_SET"'
       - uses: actions/checkout@v7
       - name: Validate relative Markdown links
         run: python3 tests/ci/validate_docs.py
