@@ -6,8 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+Workflows now follow the Open Workflow 1.0.3 specification much more closely, and they survive a stop of the process. Some of these
+corrections change what an existing workflow does. Read the next section and the
+[upgrade notes](docs/troubleshooting.md#upgrade-notes) before you upgrade.
+
+### Changed behaviour that can affect existing workflows
+
+- Waiting invocations and schedules of 0.2.0 are not taken over. Finish or cancel them before the upgrade. Approvals and memory are kept.
+- Only `${ ... }` is an expression. A plain string such as `.value` or `$input` is now text. Previously it was evaluated. To keep the old
+  form, write `evaluate: {mode: loose}` in the workflow.
+- Expressions run on jq 1.8.2 instead of a small built-in subset, so pipes, functions and operators work. Previously an expression
+  that was not understood, such as `${ .list | map(. + 1) }`, came back as text.
+- `fork` returns the list of the results of its branches, in the order in which they are written. Previously it merged them into one object.
+- `POST /v1/invoke` answers `waiting` at once when a workflow reaches `wait` or `listen`. Previously the request stayed open until the end.
+  The [API guide](docs/api.md#resume-an-invocation) says how to get the result.
+- `run` returns the standard output as text unless `return` says otherwise, and the exit code is called `code`. Previously it always
+  returned an object with `exitCode`, `stdout` and `stderr`.
+- `raise` needs an error with `type` and `status`. A plain text as the error is refused.
+- A schedule with `after` repeats after each successful run. Previously it ran once. Runs of `every` may overlap.
+- A workflow file in which a key appears twice is refused.
+- The Compose file of the repository starts one engine with SQLite. PostgreSQL needs `-f compose.postgres.yaml`.
+
 ### Added
 
+- Waits, timers, events and schedules are stored and go on after a restart. Schedules also take `cron` and `on`, which starts a run for events.
+- `fork` with `compete: true`, retries with backoff, timeouts of tasks and workflows, named errors, timeouts, retries and functions in
+  `use`, and child workflows with limits for depth and number.
+- Recovery after a stop of the process: results of finished actions are kept and not repeated, and an action whose outcome is unknown is
+  reported instead of repeated. `GET /v1/invocations/{id}/recovery` says what an invocation is waiting for.
+- Calls to gRPC, AsyncAPI and local MCP servers over standard input and output, MCP and A2A through the official SDKs, and OpenAPI calls from a pinned
+  document. Scripts can also be JavaScript. All of these need a configuration.
+- Approvals with an assignee, reassignment, escalation and expiry, and permissions for each action of a workflow. Both are off by default.
+- Execution history, tracing and limits for model calls and memory. All are off by default.
+- Opt-in LangGraph profiles for channels, commands, memory, semantic memory, streams, and reading, changing, replaying and branching
+  the state of a workflow. They are still being extended, see [TODO.md](TODO.md).
 - LangGraph source profile `langgraph.streams.messages@1.0.0`: workflows that
   declare it stream model answer text to the original owner while the model call
   is running. LiteLLM requests use provider streaming only for these workflows.

@@ -90,6 +90,13 @@ Skipped jobs are not acceptance evidence.
 Automatic publication is separately paused unless `OWA_AUTOMATIC_RELEASES` and
 `OWA_AUTOMATIC_CI` are both exactly `true`. Its successful-main-push and exact-source companion
 gates still apply; manually dispatched validation cannot trigger publication.
+
+A formal release can also be published without these variables: run the six
+validation workflows on `main`, put the tag `vX.Y.Z` on that commit, and start
+the **Release** workflow on `main` with this tag. It accepts only the newest commit of
+`main`, and requires the tag and a successful CI, External Sandbox, PostgreSQL, Security and
+Docs run at exactly that commit.
+
 Restore normal automation by setting both variables to `true` in repository
 Settings > Secrets and variables > Actions > Variables. Run fresh validation
 on the intended main source before release. These changes take effect on GitHub

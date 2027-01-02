@@ -45,6 +45,21 @@ Approval endpoints require the bearer token of the security profile named by `ap
 
 ## Upgrade notes
 
+### From 0.2.x to 0.3.0
+
+0.3.0 opens the SQLite database of 0.2.0 and keeps approvals and memory. It does not take over work that was under way:
+
+- **Before the upgrade**, let waiting invocations finish or cancel them. 0.3.0 refuses to resume an invocation that 0.2.0 started
+  (`invalid_invocation_state`, `binding_missing`).
+- **Before the upgrade**, cancel every schedule, and create it again afterwards. 0.3.0 does not run a schedule that 0.2.0 created, and
+  it can neither show nor cancel it (`schedule_validation_error`). Such a schedule does not disturb new ones.
+- Check your workflows against the list of changed behaviour in the [changelog](../CHANGELOG.md), above all plain strings such as
+  `.value`, results of `fork` and calls that wait.
+- With the repository's Compose file, add `-f compose.postgres.yaml` if your data is in its PostgreSQL service.
+- Back up `/data` or the PostgreSQL database first. To go back, use the old images with this backup.
+
+### General
+
 - The runtime state directory (`/data`) holds SQLite stores, knowledge indexes, and memory. Back it up across upgrades; do not delete it between patch releases.
 - Engine checkpoints are engine-native: do not switch an existing persistent invocation between ADK and LangGraph images.
 - Controller images and runtime images share a private socket/API protocol per release — upgrade the sandbox controller to the same tag as the runtime and restart both together.
@@ -58,7 +73,7 @@ Approval endpoints require the bearer token of the security profile named by `ap
 | Python | `3.12` (floor for every package; CI, mypy, and images target 3.12) |
 | Runtime images | `bzohdy/open-workflow-agent-{adk,langgraph}` / `ghcr.io/bassemzohdy/open-workflow-agent-{adk,langgraph}` |
 | Model adapter | LiteLLM (bundled in images; deterministic `fake` provider for tests) |
-| Knowledge embeddings | FastEmbed 0.8.0 / ONNX, `sentence-transformers/all-MiniLM-L6-v2` (384-dim) |
+| Knowledge embeddings | FastEmbed 0.10.0 / ONNX, `sentence-transformers/all-MiniLM-L6-v2` (384-dim) |
 | Persistence | SQLite (reference) and PostgreSQL via locked `postgres` extras |
 | Engines | ADK and LangGraph (production-accepted); Microsoft Agent Framework adapter (optional, not a release target; see the [production-readiness plan](engine-adapter-evaluation.md)) |
 | Sandbox backends | internal (accepted), Docker (accepted), Kubernetes/OpenShift (accepted for the verified real-cluster profile) |

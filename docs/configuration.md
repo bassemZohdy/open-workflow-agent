@@ -80,7 +80,7 @@ a2a:
   path: /a2a
   agent_name: Open Workflow Agent
   agent_description: Configuration-driven Open Workflow runtime over A2A.
-  agent_version: 0.2.0
+  agent_version: 0.3.0
   public_base_url: null
   max_message_chars: 100000
 
@@ -287,7 +287,7 @@ A security profile answers who the caller is and what it may do; traffic policy 
 
 ## `model`
 
-When `model.provider` is omitted, `fake/` names select the deterministic fake adapter and other names select LiteLLM. Explicit provider selection is preserved. A missing model block selects `fake/default` in the staged source build.
+When `model.provider` is omitted, `fake/` names select the deterministic fake adapter and other names select LiteLLM. Explicit provider selection is preserved. A missing model block selects `fake/default`.
 
 For deterministic validation without a provider API:
 
@@ -335,8 +335,7 @@ persistence and enabled original execution authorization. It installs versioned
 `langgraph.memory@1.0.0` only while its installed providers/handlers remain valid.
 An empty list preserves default serialization and capabilities. ADK rejects
 configured native bindings before starting services. See the [native memory
-profile and configuration-only example](native-memory.md); this profile is not
-yet in a published image.
+profile and configuration-only example](native-memory.md).
 
 | Binding field | Default | Bound |
 | --- | --- | --- |

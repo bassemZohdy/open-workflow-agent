@@ -13,7 +13,7 @@ import { eventData, parseJson } from "./json-text.js";
 import { OutcomeUnknown } from "./model-call.js";
 
 export const MCP_VERSION = "2026-07-28";
-const CLIENT = { name: "open-workflow-agent", version: "0.2.0" };
+const CLIENT = { name: "open-workflow-agent", version: "0.3.0" };
 const META = "io.modelcontextprotocol/";
 const RESERVED_META = ["protocolVersion", "clientInfo", "clientCapabilities"].map((name) => META + name);
 const ERROR_TYPE = "https://serverlessworkflow.io/spec/1.0.0/errors/runtime";

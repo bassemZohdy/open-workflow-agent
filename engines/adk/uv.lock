@@ -2167,7 +2167,7 @@ wheels = [
 
 [[package]]
 name = "open-workflow-agent"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "../../" }
 dependencies = [
     { name = "a2a-sdk" },
@@ -2236,7 +2236,7 @@ mutation = [{ name = "mutmut", specifier = "==3.10.0" }]
 
 [[package]]
 name = "open-workflow-agent-adk"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "open-workflow-agent" },

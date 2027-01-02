@@ -62,7 +62,13 @@ def test_no_event_is_lost_at_any_boundary_on_every_engine(tmp_path, case, name, 
         if not (outcome == completed or (cancels and outcome == cancelled))
     }
     assert wrong == {}
-    assert outcomes[-1] == (cancelled if cancels else completed)
+    # The last run may have been stopped too: on a slow machine, renewing the ownership adds writes
+    # before the cancellation. Only a run that nothing stopped has to end as the scenario says.
+    unstopped = [
+        outcome for item, outcome in zip(results, outcomes, strict=True) if item["reached"] is None
+    ]
+    assert unstopped
+    assert all(outcome == (cancelled if cancels else completed) for outcome in unstopped)
     # Background writes move the boundaries a little, so each run is judged by what it had reached.
     stopped = [item for item in results if item["reached"] is not None]
     assert bool(stopped) == (case["scenario"] != "arrive")

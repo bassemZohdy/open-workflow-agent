@@ -170,7 +170,7 @@ def test_every_published_image_carries_verified_source_version_and_revision() ->
     expected_labels = {
         "org.opencontainers.image.source=https://github.com/${{ github.repository }}",
         "org.opencontainers.image.version=${{ needs.prepare.outputs.version }}",
-        "org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}",
+        "org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}",
     }
 
     for job_name in ("publish", "publish-controllers"):

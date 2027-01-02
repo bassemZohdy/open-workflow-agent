@@ -7,7 +7,7 @@ embedded by default; PostgreSQL is optional. Existing agent memory tools retain
 their separate portable contract. S4-02 remains open. A separate declared
 [local semantic profile](native-semantic-memory.md) adds versioned indexed search.
 See the [acceptance record](s4-02-native-memory-acceptance.md) for source-specific
-verification and remaining limits. This profile is not yet in a published image.
+verification and remaining limits. The images include this profile from 0.3.0 on.
 
 Mount [native-memory.yaml](../examples/native-memory.yaml) as `/config/agent.yaml`
 and [its workflow](../examples/native-memory-workflow.yaml) at the configured path

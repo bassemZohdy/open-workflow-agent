@@ -37,11 +37,11 @@ Publication tags are:
 ```text
 latest       latest verified main build
 sha-<sha>    source-addressed main build; tag can be republished
-0.2.0        current exact SemVer release
-0.2          current minor series
+0.3.0        current exact SemVer release
+0.3          current minor series
 ```
 
-For production, pin an exact SemVer tag (`0.2.0` or newer) or an image digest rather than `latest`. Use a digest when immutability is required; a rerun can republish `sha-<sha>`. Both registries receive the same verified build and tags.
+For production, pin an exact SemVer tag (`0.3.0` or newer) or an image digest rather than `latest`. Use a digest when immutability is required; a rerun can republish `sha-<sha>`. Both registries receive the same verified build and tags.
 
 The release-workflow candidate retains `owa-release-manifest.json` with a matched
 set of digest-pinned runtime and controller references, source commit, version
@@ -125,7 +125,7 @@ docker run -d --name open-workflow-agent-langgraph \
   bzohdy/open-workflow-agent-langgraph:latest
 ```
 
-No source checkout or Docker build is required. Replace `latest` with a release tag (`0.2.0` or newer) or an image digest for production deployments. Use the corresponding `ghcr.io/bassemzohdy/...` image if GHCR is preferred by your platform or supply-chain policy.
+No source checkout or Docker build is required. Replace `latest` with a release tag (`0.3.0` or newer) or an image digest for production deployments. Use the corresponding `ghcr.io/bassemzohdy/...` image if GHCR is preferred by your platform or supply-chain policy.
 
 ## Docker Compose without source checkout
 

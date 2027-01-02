@@ -47,11 +47,11 @@ ghcr.io/bassemzohdy/open-workflow-agent-langgraph:<tag>
 For the current release:
 
 ```bash
-docker pull bzohdy/open-workflow-agent-adk:0.2.0
-docker pull bzohdy/open-workflow-agent-langgraph:0.2.0
+docker pull bzohdy/open-workflow-agent-adk:0.3.0
+docker pull bzohdy/open-workflow-agent-langgraph:0.3.0
 ```
 
-The release queue publishes verified `main` builds that are still current after companion acceptance, using `latest` and a source-addressed `sha-<sha>` tag in both registries. A workflow rerun can republish a tag; use an image digest when the deployment needs an immutable reference. The formal release `v0.2.0` additionally publishes `0.2.0` and `0.2`.
+The release queue publishes verified `main` builds that are still current after companion acceptance, using `latest` and a source-addressed `sha-<sha>` tag in both registries. A workflow rerun can republish a tag; use an image digest when the deployment needs an immutable reference. The formal release `v0.3.0` additionally publishes `0.3.0` and `0.3`.
 
 Images are published only after the GitHub Actions quality, engine, CTK, Docker, restart/resume, and exact-commit sandbox/PostgreSQL acceptance gates succeed, followed by High/Critical vulnerability scans of all four images on both published architectures. Both registries receive the same build and tags. OCI SBOM/provenance metadata is generated during the build, and GitHub build provenance attestations are published against the canonical GHCR image.
 
@@ -81,27 +81,27 @@ The deterministic `fake/default` model lets you validate the runtime without an 
 ADK:
 
 ```bash
-docker pull bzohdy/open-workflow-agent-adk:0.2.0
+docker pull bzohdy/open-workflow-agent-adk:0.3.0
 
 docker run --rm --name open-workflow-agent \
   -p 8080:8080 \
   -v "$(pwd)/config:/config:ro" \
   -v "$(pwd)/knowledge:/knowledge:ro" \
   -v "$(pwd)/data:/data" \
-  bzohdy/open-workflow-agent-adk:0.2.0
+  bzohdy/open-workflow-agent-adk:0.3.0
 ```
 
 LangGraph uses the same configuration and mounts; only the image changes:
 
 ```bash
-docker pull bzohdy/open-workflow-agent-langgraph:0.2.0
+docker pull bzohdy/open-workflow-agent-langgraph:0.3.0
 
 docker run --rm --name open-workflow-agent \
   -p 8080:8080 \
   -v "$(pwd)/config:/config:ro" \
   -v "$(pwd)/knowledge:/knowledge:ro" \
   -v "$(pwd)/data:/data" \
-  bzohdy/open-workflow-agent-langgraph:0.2.0
+  bzohdy/open-workflow-agent-langgraph:0.3.0
 ```
 
 If you prefer GHCR, replace the image with the corresponding `ghcr.io/bassemzohdy/...` image and keep the same tag.
