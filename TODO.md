@@ -309,7 +309,7 @@ treated as a deferred task or as additional feature completion.
   Its existing loop/nesting limits and rejection gates are preserved.
   The JavaScript component reports the base, task, message, custom and tool events to its host only.
   Native memory now has [tests of the whole public profile](docs/s4-02-native-memory-acceptance.md#whole-public-profile-candidate--2027-01-02)
-  on both stores, a hosted PostgreSQL job, and much faster authorization checks. This is local evidence; the hosted run is open.
+  on both stores, a hosted PostgreSQL job, and much faster authorization checks. All six hosted workflows pass at `3c8c0b2`.
   The first full qualification exposed CI setup, dependency-audit and aggregate
   stream-job allowance gaps; corrections and retained failures are recorded in
   the [2026-11-19 audit](docs/validation-history/project-status-2026-11-19.md).

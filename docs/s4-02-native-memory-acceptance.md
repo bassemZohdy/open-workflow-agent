@@ -31,8 +31,11 @@ than a short one. Changing that is a separate security decision.
 
 The memory tests never ran with PostgreSQL on a hosted runner; they were skipped there. The PostgreSQL workflow now has a
 job for them, with the vector extension. Local Linux evidence for the same selection, with PostgreSQL 16 and
-pgvector 0.6.0: 417 passed and 2 skipped. The two need the packaged model. Hosted qualification is open, and so are T51, T68
-and S4-02: the JavaScript engine has no store.
+pgvector 0.6.0: 417 passed and 2 skipped. The two need the packaged model.
+
+All six hosted workflows pass at `3c8c0b2`: [CI](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339249213), [PostgreSQL](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339251516) with the new memory job,
+[external sandbox](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339254120), [Agent Framework](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339256362), [docs](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339258549) and [security](https://github.com/bassemZohdy/open-workflow-agent/actions/runs/53339260815).
+T51, T68 and S4-02 stay open: the JavaScript engine has no store.
 
 ## Implemented boundary
 
